@@ -2,6 +2,12 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.38.0 (versionCode 103)
+An optional AI helper for Oli, alarms in your clock app, and your events in the phone calendar.
+- **AI assistant (optional):** Settings → AI assistant takes your own key, endpoint (any OpenAI-compatible provider, https only) and model; tapping the version in App & maintenance opens the same box. When Oli does not understand, it asks the AI. The AI can look up your classes, deadlines, reminders, the shuttle, weather and the academic calendar through the app, and can propose a reminder, an alarm, a phone-calendar entry or marking a task done. Nothing changes until you tap Yes. Your message and the looked-up answers are sent to your provider; your login and keys never are. Without a key Oli works as before.
+- **Alarm:** an Alarm button on each event opens the phone's clock app with the time and name filled in, and "set an alarm for 7am" does the same from Oli.
+- **Phone calendar:** an Add to phone calendar button on each event (all-day, weekly repeat, last day, reminders and time zone are kept), and a Settings switch to keep your events in step (edits and deletes follow). If you do not allow calendar access, the calendar app's own new-event screen opens instead. One way only: changes made in the calendar app do not come back.
+
 ## 0.37.0 (versionCode 102)
 One place for your class links, alerts only for your Occ, and a hero card you can swipe.
 - **Alerts only for your Occ:** an attendance page that names only other Occs no longer sends you an alert, or shows on Home, the widget, the summaries or Oli. This works for courses where you have set or confirmed your Occ.

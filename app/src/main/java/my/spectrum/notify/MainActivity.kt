@@ -577,7 +577,7 @@ class MainActivity : BaseActivity() {
             val col = Timetable.colours(this, setOf(c.course))[c.course] ?: white
             card.addView(label(if (live) "HAPPENING NOW" else if (isToday(c.start)) "UP NEXT TODAY" else "NEXT CLASS").apply {
             })
-            // the course's own colour as a short strip before its code (the card itself is always jade)
+            // the course's own colour as a short strip before its code (the card itself is always blue)
             card.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -740,7 +740,7 @@ class MainActivity : BaseActivity() {
                         isEnabled = enabled
                         background = GradientDrawable().apply {
                             shape = GradientDrawable.OVAL
-                            setColor(if (enabled) Ui.tint(if (Ui.dark) 0xFFFFFFFF.toInt() else 0xFF26251F.toInt(), 0x14) else 0x00000000)
+                            setColor(if (enabled) Ui.tint(if (Ui.dark) 0xFFFFFFFF.toInt() else 0xFF17212C.toInt(), 0x14) else 0x00000000)
                             setStroke(outline(), if (enabled) Ui.CYAN else Ui.tint(Ui.DIM, 0x66))
                         }
                         if (enabled) setOnClickListener { onClick() }

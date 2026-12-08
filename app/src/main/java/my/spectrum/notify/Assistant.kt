@@ -198,6 +198,8 @@ object Assistant {
         if ((TASK_DONE.containsMatchIn(q) || TASK_HIDE.containsMatchIn(q)) && !REMIND.containsMatchIn(q)) return taskChange(ctx, q)
         // "where are fsktm" looked for a class called FSKTM: a place named exactly gets the place
         WHERE_IS.find(q)?.let { m -> exactPlace(ctx, m.groupValues[1])?.let { return placeReply(ctx, it) } }
+        // "set an alarm for 7am": opens the phone's clock app with the alarm filled in
+        if (ALARM_Q.containsMatchIn(q) && !REMIND.containsMatchIn(q)) return alarm(q)
         if (REMIND.containsMatchIn(q)) {
             // "remind me 2 days before" answers the reminder question just asked
             if (previous != null && ReminderRules.OFFSET.containsMatchIn(q) && absDate(q) == null && REMIND.containsMatchIn(previous)) return answer(ctx, "$previous $q")
@@ -233,7 +235,7 @@ object Assistant {
         if (p.confidence < SURE) {
             // a short follow-up makes sense with the question before it: "go to kps" + "from kk10"
             if (previous != null && q.split(Regex("\\s+")).size <= 5) return answer(ctx, "$previous $q")
-            return unsure(q)
+            return aiFallback(ctx, q) ?: unsure(q)
         }
         return when (p.intent) {
             "next_class" -> nextClass(ctx, p)
@@ -246,9 +248,40 @@ object Assistant {
             "help" -> Reply("I'm Oli. I can tell you about your classes, deadlines, reminders, semester breaks and the UM shuttle, and set a reminder for you. " +
                 "Everything I say comes from what this app has synced from Spectrum. Try one of these:", suggestions = EXAMPLES.take(4))
             "schoolwork" -> schoolwork(ctx, p)
-            else -> other(q)
+            else -> aiFallback(ctx, q) ?: other(q)
         }
     }
+
+    private val ALARM_Q = Regex("""\b(set|make|add|create|wake me)\b.{0,20}\balarm\b|\balarm\s+(for|at)\b""", RegexOption.IGNORE_CASE)
+    private val ALARM_TIME = Regex("""\b\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b""", RegexOption.IGNORE_CASE)
+
+    internal fun alarmReply(min: Int, label: String): Reply {
+        val at = "%02d:%02d".format(min / 60, min % 60)
+        return Reply("I can open your clock app with an alarm at $at. You confirm it there.",
+            actions = listOf(Action("Set alarm for $at") { ClockAlarm.set(it, min, label) }))
+    }
+
+    private fun alarm(q: String): Reply {
+        val min = ALARM_TIME.find(q)?.value?.let { minutes(it) }
+            ?: return Reply("What time should the alarm be? For example: \"set an alarm for 7am\".")
+        return alarmReply(min, "Alarm")
+    }
+
+    /**
+     * Last resort when no rule or model intent fits: asks the user's own AI provider (Settings -> AI assistant), if a key is set.
+     * The AI may call the app's read functions (AiTools) and propose changes; a change only happens after the user taps Yes.
+     * null = no key, or the call failed: the caller gives the usual reply.
+     */
+    private fun aiFallback(ctx: Context, q: String): Reply? {
+        val out = Ai.ask(ctx, q) ?: return null
+        val text = (out.proposals.map { it.text } + out.text).filter { it.isNotBlank() }.joinToString("\n\n").take(1500)
+        if (text.isEmpty()) return null
+        // like unsure(): a wrong answer can still be sent to the developer, and the example chips stay
+        return Reply(text, source = AI_SOURCE, actions = out.proposals.flatMap { it.actions }, confirm = out.proposals.firstNotNullOfOrNull { it.confirm },
+            suggestions = EXAMPLES.take(3), feedback = q)
+    }
+
+    private const val AI_SOURCE = "AI answer, not from your app data. Check anything important."
 
     // rule 10 by its words too: the model is unsure on short requests like "do my essay"
     private val SCHOOLWORK = Regex("""\b(do|write|finish|solve|answer|complete)\s+(my|the|this|these|our)\s+""" +
@@ -275,7 +308,7 @@ object Assistant {
     private val CARE = Regex("""\b(stress(ed|ful)?|tired|exhausted|burn(ed|t) ?out|anxious|nervous|worried|overwhelmed|sad|lonely|""" +
         """homesick|can'?t cope|give up|demotivated|unmotivated|penat|sedih|risau|tertekan)\b""", RegexOption.IGNORE_CASE)
 
-    private fun weather(ctx: Context, q: String): Reply {
+    internal fun weather(ctx: Context, q: String): Reply {
         val today = LocalDate.now(zone())
         val tomorrow = Regex("""\b(tomorrow|esok)\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
         val day = if (tomorrow) today.plusDays(1) else today
@@ -521,7 +554,7 @@ object Assistant {
 
     private val openTimetable = Action("Open Timetable") { it.startActivity(Intent(it, TimetableActivity::class.java)) }
 
-    private fun nextClass(ctx: Context, p: Parsed, after: Boolean = false): Reply {
+    internal fun nextClass(ctx: Context, p: Parsed, after: Boolean = false): Reply {
         val now = System.currentTimeMillis() / 1000
         // "after the lecture" means after the one on now: skip it, not the one on now again
         val classes = Checker.overview(ctx).classes
@@ -589,6 +622,10 @@ object Assistant {
     /** A day range from the DATE words ("tomorrow", "friday", "next week"); today when there are none. */
     fun dates(text: String?, today: LocalDate = LocalDate.now(zone())): Pair<LocalDate, LocalDate> {
         val t = text?.lowercase(Locale.ROOT)?.removePrefix("on ")?.trim().orEmpty()
+        // "2026-12-07" or "2026-12-07..2026-12-13": what the AI tools pass
+        Regex("""^(\d{4}-\d{2}-\d{2})(?:\.\.(\d{4}-\d{2}-\d{2}))?$""").find(t)?.let { m ->
+            try { LocalDate.parse(m.groupValues[1]).let { a -> return a to (m.groupValues[2].takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it) } ?: a) } } catch (_: java.time.DateTimeException) { }
+        }
         val days = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
         val nextWord = t.startsWith("next ")
         val core = t.removePrefix("next ").removePrefix("this ")
@@ -617,7 +654,7 @@ object Assistant {
         else -> r.first.format(DAY_FMT) + " – " + r.second.format(DAY_FMT)
     }
 
-    private fun classesOn(ctx: Context, p: Parsed, q: String): Reply {
+    internal fun classesOn(ctx: Context, p: Parsed, q: String): Reply {
         // the model can miss the day ("list my class in monday" answered for today)
         val r = dates(p.slots["DATE"] ?: DATE_WORDS.find(q)?.value)
         val today = LocalDate.now(zone())
@@ -690,7 +727,7 @@ object Assistant {
             ?: ShuttleModel.guessPlace(d, code)
     }
 
-    private fun route(ctx: Context, p: Parsed, q: String): Reply {
+    internal fun route(ctx: Context, p: Parsed, q: String): Reply {
         if (!Shuttle.enabled(ctx)) return Reply("The UM shuttle is switched off in Settings → UM shuttle.")
         val d = Shuttle.data(ctx)
         val (fromWords, toWords) = fromTo(q)
@@ -732,7 +769,7 @@ object Assistant {
             }))
     }
 
-    private fun deadlines(ctx: Context, p: Parsed, q: String): Reply {
+    internal fun deadlines(ctx: Context, p: Parsed, q: String): Reply {
         val today = LocalDate.now(zone())
         // the model's DATE words, else the ones in the question ("next week", "tomorrow", "friday")
         val r = (p.slots["DATE"] ?: DATE_WORDS.find(q)?.value)?.let { dates(it) }
@@ -751,7 +788,7 @@ object Assistant {
     private fun matchesCourseName(course: String, want: String?) =
         want.isNullOrBlank() || course.replace(" ", "").lowercase(Locale.ROOT).contains(want.replace(" ", "").lowercase(Locale.ROOT))
 
-    private fun reminders(ctx: Context, p: Parsed): Reply {
+    internal fun reminders(ctx: Context, p: Parsed): Reply {
         val today = LocalDate.now(zone())
         val r = p.slots["DATE"]?.let { dates(it) } ?: (today to today.plusDays(6))
         val items = Events.all(ctx).flatMap { e -> e.upcoming(today, 30).map { (d, t) -> Triple(e, d, t) } }

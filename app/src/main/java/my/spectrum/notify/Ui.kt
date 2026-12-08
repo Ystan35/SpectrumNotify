@@ -38,16 +38,16 @@ object Ui {
     var RAISED_BORDER = 0
     var TEXT = 0
     var DIM = 0
-    var CYAN = 0         // interactive accent (links, outlines, selected chips): jade
-    var SIGNAL = 0       // mint fill: the one primary action on a screen and "now" (dark jade text on it)
+    var CYAN = 0         // interactive accent (links, outlines, selected chips): slate blue
+    var SIGNAL = 0       // pale-blue fill: the one primary action on a screen and "now" (deep blue text on it)
     var GREEN = 0
     var RED = 0
     var YELLOW = 0
     var ORANGE = 0
     var PURPLE = 0
-    // Jade Horizon: the hero (when the class has no colour of its own) runs jade to deep jade
-    val HERO_A = 0xFF288760.toInt()
-    val HERO_B = 0xFF1A5140.toInt()
+    // Slate Horizon: the hero (when the class has no colour of its own) runs blue to deep blue
+    val HERO_A = 0xFF2F6FB5.toInt()
+    val HERO_B = 0xFF1B3F6B.toInt()
 
     /** Multiply every textSize by this (1.0 / 1.2 / 1.4 from Settings > Appearance). */
     @Volatile var fontScale = 1.0f
@@ -65,34 +65,34 @@ object Ui {
     private fun palette(d: Boolean, hc: Boolean) {
         dark = d
         if (d) {
-            // jade night: the Jade Horizon ramp (#1A5140 deepest) taken down to a page colour
-            BG = 0xFF10231C.toInt(); BAR = 0xFF17332A.toInt(); BORDER = 0xFF24493B.toInt()
-            BORDER_STRONG = 0xFF5E8A76.toInt(); RAISED = 0xFF1C3D32.toInt(); RAISED_BORDER = 0xFF2E5A49.toInt()
-            TEXT = 0xFFEAF4EC.toInt(); DIM = 0xFFA3C2AF.toInt(); CYAN = 0xFF9BD8A6.toInt(); SIGNAL = 0xFFB7E5BA.toInt()
+            // slate night: the Slate Horizon ramp (#1B3F6B deepest) taken down to a page colour
+            BG = 0xFF0F1722.toInt(); BAR = 0xFF162231.toInt(); BORDER = 0xFF243246.toInt()
+            BORDER_STRONG = 0xFF6483A3.toInt(); RAISED = 0xFF1B2B3E.toInt(); RAISED_BORDER = 0xFF2D4560.toInt()
+            TEXT = 0xFFEAF1F8.toInt(); DIM = 0xFF9FB3C8.toInt(); CYAN = 0xFF7CC4F5.toInt(); SIGNAL = 0xFFA9DAFB.toInt()
             GREEN = 0xFF5FD5A0.toInt(); RED = 0xFFF88C8C.toInt(); YELLOW = 0xFFEFC878.toInt()
-            ORANGE = 0xFFF2A96A.toInt(); PURPLE = 0xFFC0A5FF.toInt()
+            ORANGE = 0xFFF2A96A.toInt(); PURPLE = 0xFFD4A5F7.toInt()
         } else {
-            // putty: soft grey page, lighter raised cards, jade ink (after the soft product styleguide).
+            // cool grey page, lighter raised cards, slate-blue ink.
             // every text colour reads at 4.5:1 or more on both BG and BAR
-            BG = 0xFFE9E8E3.toInt(); BAR = 0xFFF5F4F0.toInt(); BORDER = 0xFFD9D7D0.toInt()
-            BORDER_STRONG = 0xFF7F857F.toInt(); RAISED = 0xFFFBFAF7.toInt(); RAISED_BORDER = 0xFFD2D0C9.toInt()
-            TEXT = 0xFF1E2B25.toInt(); DIM = 0xFF56625B.toInt(); CYAN = 0xFF1F7A55.toInt(); SIGNAL = 0xFFB7E5BA.toInt()
-            GREEN = 0xFF2E7D5B.toInt(); RED = 0xFFB44A4A.toInt(); YELLOW = 0xFF85600C.toInt()
-            ORANGE = 0xFF985417.toInt(); PURPLE = 0xFF7452B8.toInt()
+            BG = 0xFFE6EBF1.toInt(); BAR = 0xFFF3F6FA.toInt(); BORDER = 0xFFD3DBE5.toInt()
+            BORDER_STRONG = 0xFF7A8796.toInt(); RAISED = 0xFFFAFBFD.toInt(); RAISED_BORDER = 0xFFCBD4DF.toInt()
+            TEXT = 0xFF17212C.toInt(); DIM = 0xFF4F5C6B.toInt(); CYAN = 0xFF1B5FA8.toInt(); SIGNAL = 0xFFA9DAFB.toInt()
+            GREEN = 0xFF2B7757.toInt(); RED = 0xFFB04747.toInt(); YELLOW = 0xFF85600C.toInt()
+            ORANGE = 0xFF985417.toInt(); PURPLE = 0xFF8446AE.toInt()
         }
         if (!hc) return
         if (d) {
-            // high contrast dark: brighter text/dim, stronger accents (still warm-tinted, never pure white)
-            TEXT = 0xFFFAFFFB.toInt(); DIM = 0xFFC8DED0.toInt(); CYAN = 0xFFC9F0CC.toInt(); SIGNAL = 0xFFCFF2D1.toInt()
+            // high contrast dark: brighter text/dim, stronger accents (still cool-tinted, never pure white)
+            TEXT = 0xFFFAFDFF.toInt(); DIM = 0xFFC8D9EA.toInt(); CYAN = 0xFFC4E6FD.toInt(); SIGNAL = 0xFFCDE9FD.toInt()
             GREEN = 0xFF83E8B8.toInt(); RED = 0xFFFFA8A8.toInt(); YELLOW = 0xFFFFD98F.toInt()
-            ORANGE = 0xFFFFC08A.toInt(); PURPLE = 0xFFD6C0FF.toInt()
-            BORDER = 0xFF3F6A58.toInt(); BORDER_STRONG = 0xFF8DB5A2.toInt(); RAISED_BORDER = 0xFF5E8A76.toInt()
+            ORANGE = 0xFFFFC08A.toInt(); PURPLE = 0xFFE2C0FA.toInt()
+            BORDER = 0xFF3C5675.toInt(); BORDER_STRONG = 0xFF8FB0D0.toInt(); RAISED_BORDER = 0xFF6483A3.toInt()
         } else {
-            // high contrast light: near-black warm text, darker greys and accents
-            TEXT = 0xFF0E1813.toInt(); DIM = 0xFF3E4A44.toInt(); CYAN = 0xFF155E40.toInt()
+            // high contrast light: near-black cool text, darker greys and accents
+            TEXT = 0xFF0B131B.toInt(); DIM = 0xFF38444F.toInt(); CYAN = 0xFF124A86.toInt()
             GREEN = 0xFF1F5C42.toInt(); RED = 0xFF8F3030.toInt(); YELLOW = 0xFF6E4C08.toInt()
-            ORANGE = 0xFF83490F.toInt(); PURPLE = 0xFF5A3E92.toInt()
-            BORDER = 0xFFB9B7AF.toInt(); BORDER_STRONG = 0xFF575D57.toInt(); RAISED_BORDER = 0xFF7F857F.toInt()
+            ORANGE = 0xFF83490F.toInt(); PURPLE = 0xFF6A2F92.toInt()
+            BORDER = 0xFFB3BECB.toInt(); BORDER_STRONG = 0xFF4D5966.toInt(); RAISED_BORDER = 0xFF7A8796.toInt()
         }
     }
 
@@ -292,7 +292,7 @@ fun Activity.headerRow(title: String, toolbox: Boolean, back: Boolean = false): 
         isClickable = true
         setOnClickListener { openToolbox(this) }
     }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))))
-    // Oli, the assistant: on every tab, in the same place (rose on a dark jade disc in both modes)
+    // Oli, the assistant: on every tab, in the same place (rose on a deep blue disc in both modes)
     if (toolbox) titleRow.addView(ImageButton(this).apply {
         tag = "guide:ask"
         setImageResource(R.drawable.ic_oli)
@@ -516,8 +516,8 @@ fun LinearLayout.action(text: String, help: String, onClick: () -> Unit): Button
 /** Text on top of an accent-coloured fill (selected chip, "NOW" badge). */
 fun onAccent(): Int = if (Ui.dark) Ui.BG else 0xFFFFFFFF.toInt()
 
-/** Text on a filled button: deep jade on the mint fill (in both modes), else as [onAccent]. */
-fun onFill(fill: Int): Int = if (fill == Ui.SIGNAL) 0xFF1A5140.toInt() else onAccent()
+/** Text on a filled button: deep blue on the pale-blue fill (in both modes), else as [onAccent]. */
+fun onFill(fill: Int): Int = if (fill == Ui.SIGNAL) Ui.HERO_B else onAccent()
 
 /** A selectable chip: filled with the accent when selected, outlined otherwise. */
 fun Context.chip(
@@ -957,7 +957,7 @@ fun Activity.undoBar(message: String, onUndo: () -> Unit) {
     bar.addView(TextView(this).apply {
         text = "UNDO"
         textSize = Type.BODY * Ui.fontScale
-        setTextColor(if (Ui.dark) Ui.HERO_A else 0xFF9DB2FF.toInt())
+        setTextColor(if (Ui.dark) Ui.HERO_B else 0xFF7CC4F5.toInt())
         setTypeface(typeface, Typeface.BOLD)
         gravity = Gravity.CENTER
         minHeight = dp(Ui.touch(48)); minWidth = dp(Ui.touch(64))
