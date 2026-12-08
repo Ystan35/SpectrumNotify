@@ -110,6 +110,20 @@ class Prefs(ctx: Context) {
     var workerKey: String
         get() = try { secure?.getString("workerKey", "") ?: "" } catch (e: Exception) { "" }
         set(v) { try { secure?.edit()?.putString("workerKey", v)?.commit() } catch (e: Exception) { } }
+    /** AI assistant (OpenAI-format provider, bring your own key). Empty key = AI off. */
+    var aiKey: String
+        get() = try { secure?.getString("aiKey", "") ?: "" } catch (e: Exception) { "" }
+        set(v) { try { secure?.edit()?.putString("aiKey", v.trim())?.commit() } catch (e: Exception) { } }
+    var aiBaseUrl: String
+        get() = try { secure?.getString("aiBaseUrl", "") ?: "" } catch (e: Exception) { "" }.ifEmpty { "https://api.openai.com/v1" }
+        set(v) { try { secure?.edit()?.putString("aiBaseUrl", v.trim())?.commit() } catch (e: Exception) { } }
+    var aiModel: String
+        get() = try { secure?.getString("aiModel", "") ?: "" } catch (e: Exception) { "" }.ifEmpty { "gpt-4o-mini" }
+        set(v) { try { secure?.edit()?.putString("aiModel", v.trim())?.commit() } catch (e: Exception) { } }
+    /** One-way sync of the user's events into the phone calendar. */
+    var calendarSync: Boolean
+        get() = sp.getBoolean("calendarSync", false)
+        set(v) { sp.edit().putBoolean("calendarSync", v).apply() }
     /** FCM device token, filled by PushService.onNewToken. */
     var fcmToken: String
         get() = sp.getString("fcmToken", "") ?: ""

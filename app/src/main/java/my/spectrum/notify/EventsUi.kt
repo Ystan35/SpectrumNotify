@@ -65,6 +65,18 @@ object EventsUi {
             if (e.reminders.isNotEmpty()) meta.add(Events.remindSummary(e))
             if (e.note.isNotEmpty()) meta.add(e.note)
             if (meta.isNotEmpty()) card.addView(tv(activity, meta.joinToString(" · "), Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(3), 0, 0); maxLines = 2 })
+            val actions = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            // the clock app only rings at the next such time, so a one-off event days away gets no Alarm chip
+            val soon = d.atTime(min / 60, min % 60).atZone(zone()).toInstant().toEpochMilli() < System.currentTimeMillis() + 24 * 3600_000L
+            if (e.repeat == Events.REPEAT_WEEKLY || soon) actions.addView(activity.chip("Alarm", false, size = Type.LABEL) { alarmDialog(activity, e) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+            val phoneChip = activity.chip(if (e.calendarId != null) "In phone calendar" else "Add to phone calendar", false, size = Type.LABEL) { }
+            phoneChip.setOnClickListener {
+                phoneChip.isEnabled = false  // one tap at a time while it is being written
+                CalendarSync.addToPhone(activity, e) { phoneChip.isEnabled = true; onChanged() }
+            }
+            actions.addView(phoneChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            card.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
             box.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         }
         box.btn("Add an event") { editor(activity, null, onChanged) }
@@ -244,7 +256,7 @@ object EventsUi {
                     Events.save(activity, Events.Event(
                         existing?.id ?: Events.newId(), title, noteF.text.toString().trim(),
                         date, if (allDay) 0 else st, if (allDay) DAY else en, repeat, reminders.sorted(), allDay, colour,
-                        endDate.takeIf { allDay },
+                        endDate.takeIf { allDay }, existing?.calendarId,
                     ))
                     Toast.makeText(activity, "Event saved.", Toast.LENGTH_SHORT).show()
                     dialog.dismiss()
@@ -265,6 +277,24 @@ object EventsUi {
                 .setNegativeButton("Keep", null)
                 .show()
         }
+    }
+
+    /** "Alarm": pick how long before the start, then the phone's clock app opens with the alarm filled in. */
+    private fun alarmDialog(activity: Activity, e: Events.Event) {
+        val leads = listOf(0, 10, 30, 60)
+        fun ring(lead: Int) = Math.floorMod(e.remindFrom() - lead, DAY)
+        AlertDialog.Builder(activity, Ui.dialogTheme)
+            .setTitle("Alarm for “${e.title}”")
+            .setItems(leads.map {
+                (if (it == 0) (if (e.allDay) "On the day" else "At the start") else "${Events.remindLabel(it)} before") + ": rings at the next " + fmt(ring(it))
+            }.toTypedArray()) { _, i ->
+                // weekly: repeat on that weekday (the day before when the lead crosses midnight)
+                val days = if (e.repeat != Events.REPEAT_WEEKLY) null
+                    else listOf(e.date.dayOfWeek.plus(if (e.remindFrom() - leads[i] < 0) -1L else 0L).value % 7 + 1)
+                ClockAlarm.set(activity, ring(leads[i]), e.title, days)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     /** "+ Custom": a number and a unit, e.g. 5 days. Minutes and hours only make sense with a start time. */

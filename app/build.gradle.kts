@@ -12,8 +12,8 @@ android {
         applicationId = "my.spectrum.notify"
         minSdk = 26
         targetSdk = 34
-        versionCode = 102
-        versionName = "0.37.0"
+        versionCode = 103
+        versionName = "0.38.0"
     }
 
     signingConfigs {
@@ -53,4 +53,6 @@ dependencies {
     // the assistant's on-device model (assets/assistant.tflite, trained in tools/assistant)
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
     testImplementation("junit:junit:4.13.2")
+    // android.jar only has stubs of org.json; the AI reply parser is tested on the JVM
+    testImplementation("org.json:json:20240303")
 }

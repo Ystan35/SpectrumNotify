@@ -363,6 +363,12 @@ class SettingsActivity : BaseActivity() {
             }
         }
         target.label("High contrast uses stronger text colours. Big touch targets make every button and box 56 dp tall.", Type.CAPTION, Ui.DIM, 8)
+        target = accordion(col, "AI ASSISTANT", key = "ai", icon = R.drawable.ic_settings,
+            contents = listOf("API key", "Endpoint", "Model"),
+            summary = if (p.aiKey.isEmpty()) "Off" else "On: " + p.aiModel)
+        target.label("Optional. When Oli does not understand, it can ask an AI provider you choose (any OpenAI-compatible one). " +
+            "The AI can look up your classes, deadlines and reminders through the app, so those answers and your message are sent to that provider. It can only propose changes; nothing changes until you tap Yes. You pay your own provider; the key stays encrypted on this phone.", Type.CAPTION, Ui.DIM, 6)
+        aiForm(target)
         target = accordion(col, "HELP & FEEDBACK", icon = R.drawable.lk_help, contents = listOf("Guide", "Feedback"),
             summary = "Tour of the app, report a problem")
         target.action("Show the guide again", "The short tour of Home and the tabs, from the start.") {
@@ -373,8 +379,27 @@ class SettingsActivity : BaseActivity() {
             FeedbackActivity.open(this)
         }
         target = accordion(col, "APP & MAINTENANCE", icon = R.drawable.ic_settings,
-            contents = listOf("Check now", "Update", "Test notification", "Alarms", "Battery", "Diagnostic lines"),
+            contents = listOf("Check now", "Update", "Test notification", "Alarms", "Battery", "Diagnostic lines", "Phone calendar"),
             summary = "Version " + packageManager.getPackageInfo(packageName, 0).versionName)
+        // tapping the version opens the AI key dialog as a shortcut
+        target.label("Version " + packageManager.getPackageInfo(packageName, 0).versionName, Type.CAPTION, Ui.DIM, 4).setOnClickListener { showAiDialog() }
+        target.addView(android.widget.Switch(this).apply {
+            text = "Sync my events to the phone calendar"
+            textSize = Type.BODY * Ui.fontScale
+            setTextColor(Ui.TEXT)
+            minHeight = dp(Ui.touch(48))
+            isChecked = p.calendarSync
+            setOnCheckedChangeListener { _, on ->
+                if (!on) { p.calendarSync = false; return@setOnCheckedChangeListener }
+                // one-way, app to phone: ask once, then copy the events you have now; later edits follow
+                CalendarSync.withPermission(this@SettingsActivity) { ok ->
+                    if (!ok) { isChecked = false; Toast.makeText(context, "Calendar access was not allowed.", Toast.LENGTH_LONG).show(); return@withPermission }
+                    p.calendarSync = true
+                    Thread { Events.all(this@SettingsActivity).forEach { Events.syncToPhone(this@SettingsActivity, it.id, false) } }.start()
+                }
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        target.label("Copies your own events (not classes) to the phone calendar, and keeps edits and deletes in step. Changes made in the calendar app do not come back.", Type.CAPTION, Ui.DIM, 2)
         target.action("Check now", "Looks at Spectrum right away. A new notification appears in the list if something is new.") {
             save()
             Scheduler.pollNow(this)
@@ -450,6 +475,42 @@ class SettingsActivity : BaseActivity() {
                 }
             }
         }
+    }
+
+    /** Key (masked), endpoint and model with Save / Test connection / Clear; used in Settings and in the version-tap dialog. */
+    private fun aiForm(into: LinearLayout) {
+        val key = into.field("", if (p.aiKey.isEmpty()) "API key" else "Saved ••••" + p.aiKey.takeLast(4) + " (leave empty to keep)", password = true)
+        val base = into.field(p.aiBaseUrl, "Endpoint, e.g. https://api.openai.com/v1")
+        val model = into.field(p.aiModel, "Model, e.g. gpt-4o-mini")
+        fun save(): Boolean {
+            if (!Ai.httpsOnly(base.text.toString())) { base.error = "Must start with https://"; return false }
+            if (key.text.isNotBlank()) { p.aiKey = key.text.toString(); key.setText("") }
+            p.aiBaseUrl = base.text.toString(); p.aiModel = model.text.toString()
+            return true
+        }
+        into.btn("Save") { if (save()) Toast.makeText(this, "Saved. Oli will use it when it does not understand.", Toast.LENGTH_SHORT).show() }
+        into.btn("Test connection") {
+            if (!Ai.httpsOnly(base.text.toString())) { base.error = "Must start with https://"; return@btn }
+            val k = key.text.toString().trim().ifEmpty { p.aiKey }
+            if (k.isEmpty()) { key.error = "Enter a key first"; return@btn }
+            val b = base.text.toString(); val m = model.text.toString().trim().ifEmpty { "gpt-4o-mini" }
+            Thread {
+                val msg = try { Ai.chat(b, k, m, "Reply with the word OK.", "ping"); "Connected." } catch (e: Exception) { "Failed: " + (e.message ?: "no answer") }
+                runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+            }.start()
+        }
+        into.btn("Clear") {
+            p.aiKey = ""; p.aiBaseUrl = ""; p.aiModel = ""
+            key.setText(""); key.hint = "API key"; base.setText(p.aiBaseUrl); model.setText(p.aiModel)
+            Toast.makeText(this, "AI key removed.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showAiDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(10), dp(24), 0) }
+        aiForm(box)
+        android.app.AlertDialog.Builder(this, Ui.dialogTheme).setTitle("AI assistant").setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setNegativeButton("Close", null).show()
     }
 
     /** "UM LINKS" → "UM links": sentence case for headings, keeping the UM acronym. */

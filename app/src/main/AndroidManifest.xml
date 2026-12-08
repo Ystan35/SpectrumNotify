@@ -14,6 +14,14 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- lets the setup card show Android's one-tap "allow in background" prompt -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- "Alarm" on an event opens the phone's clock app; the calendar permissions are asked when you add an event to the phone calendar -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+
+    <queries>
+        <intent><action android:name="android.intent.action.SET_ALARM" /></intent>
+    </queries>
 
     <application
         android:name=".App"
@@ -50,6 +58,9 @@
         <activity android:name=".SectionsActivity" android:exported="false" />
         <activity android:name=".AccountActivity" android:exported="false" />
         <activity android:name=".LoginWebActivity" android:exported="false" />
+        <!-- only shows Android's calendar permission question (CalendarSync) -->
+        <activity android:name=".CalendarSync$PermissionActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- shared to from Google Maps (Share → "Add a shuttle place"): saves the place as one of yours -->
         <activity android:name=".ShuttleActivity" android:exported="true">
             <intent-filter android:label="Add a shuttle place">

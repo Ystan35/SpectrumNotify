@@ -27,6 +27,7 @@ object Events {
         val allDay: Boolean = false,
         val color: Int = -1,       // index in the timetable palette; -1 = the usual event colour
         val endDate: LocalDate? = null,   // last day of an all-day event across several days; null = one day
+        val calendarId: Long? = null,     // this event's id in the phone calendar, once added; null = not there
     ) {
         /** How many days each occurrence lasts. */
         val days: Int get() = if (endDate == null) 1 else (java.time.temporal.ChronoUnit.DAYS.between(date, endDate).toInt() + 1).coerceAtLeast(1)
@@ -116,38 +117,102 @@ object Events {
                     o.optString("repeat", REPEAT_NONE), remindersOf(o),
                     o.optBoolean("allDay", false), o.optInt("color", -1),
                     o.optString("endDate").takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it, DATE_FMT) },
+                    if (o.has("calId")) o.optLong("calId") else null,
                 )
             )
         }
         return out.sortedWith(compareBy({ it.date }, { it.startTime }))
     }
 
+    /** Saves locally at once. The phone calendar link (calId) is the stored one, never the caller's copy; the calendar work runs in the background. */
+    fun save(ctx: Context, saved: Event) {
+        val id = saved.id
+        val stored = saveLocal(ctx, saved)
+        // an event already in the phone calendar keeps following edits, whatever the Settings switch says
+        if (Prefs(ctx).calendarSync || stored != null) Thread { syncToPhone(ctx, id, false) }.start()
+    }
+
     @Synchronized
-    fun save(ctx: Context, e: Event) {
+    private fun saveLocal(ctx: Context, saved: Event): Long? {
+        var stored: Long? = null
         val arr = JSONArray(sp(ctx).getString("list", "[]") ?: "[]")
         val out = JSONArray()
         var replaced = false
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            if (o.optLong("id") == e.id) {
-                out.put(toJson(e)); replaced = true
+            if (o.optLong("id") == saved.id) {
+                stored = if (o.has("calId")) o.optLong("calId") else null
+                out.put(toJson(saved.copy(calendarId = stored))); replaced = true
             } else out.put(o)
         }
-        if (!replaced) out.put(toJson(e))
+        if (!replaced) out.put(toJson(saved.copy(calendarId = null)))
         sp(ctx).edit().putString("list", out.toString()).apply()
         Scheduler.scheduleEventReminders(ctx)
+        return stored
+    }
+
+    /** Only one phone-calendar job at a time, so a double tap updates the entry instead of adding it twice. */
+    private val calLock = Any()
+
+    /**
+     * Copies the stored event [id] to the phone calendar (blocking: call off the main thread). Does nothing when the event is gone,
+     * so a deleted event is never brought back; [force] = the user tapped "Add to phone calendar", else only when the Settings switch is on.
+     */
+    fun syncToPhone(ctx: Context, id: Long, force: Boolean) = synchronized(calLock) {
+        retryOrphans(ctx)
+        val e = all(ctx).firstOrNull { it.id == id } ?: return@synchronized
+        if (!force && !Prefs(ctx).calendarSync && e.calendarId == null) return@synchronized
+        val cid = CalendarSync.write(ctx, e)
+        if (cid != e.calendarId && !setCalId(ctx, id, cid) && cid != null) {
+            // the event was deleted while it was being written: take the new entry out again
+            if (!CalendarSync.remove(ctx, cid)) sp(ctx).edit().putStringSet("calOrphans", (sp(ctx).getStringSet("calOrphans", emptySet()) ?: emptySet()) + cid.toString()).apply()
+        }
     }
 
     @Synchronized
+    private fun setCalId(ctx: Context, id: Long, calId: Long?): Boolean {
+        val arr = JSONArray(sp(ctx).getString("list", "[]") ?: "[]")
+        var found = false
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optLong("id") != id) continue
+            found = true
+            if (calId == null) o.remove("calId") else o.put("calId", calId)
+        }
+        if (found) sp(ctx).edit().putString("list", arr.toString()).apply()
+        return found
+    }
+
+    /** Calendar entries whose event was deleted while they could not be removed (no permission yet): tried again on the next sync. */
+    private fun retryOrphans(ctx: Context) {
+        val left = (sp(ctx).getStringSet("calOrphans", emptySet()) ?: emptySet()).filter { id -> !CalendarSync.remove(ctx, id.toLong()) }.toSet()
+        sp(ctx).edit().putStringSet("calOrphans", left).apply()
+    }
+
     fun delete(ctx: Context, id: Long) {
+        val calId = deleteLocal(ctx, id)
+        if (calId != null) Thread {
+            synchronized(calLock) {
+                if (!CalendarSync.remove(ctx, calId))
+                    sp(ctx).edit().putStringSet("calOrphans", (sp(ctx).getStringSet("calOrphans", emptySet()) ?: emptySet()) + calId.toString()).apply()
+            }
+        }.start()
+    }
+
+    /** Removes the event from the list; returns its phone calendar id, if it had one. */
+    @Synchronized
+    private fun deleteLocal(ctx: Context, id: Long): Long? {
         val arr = JSONArray(sp(ctx).getString("list", "[]") ?: "[]")
         val out = JSONArray()
+        var calId: Long? = null
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             if (o.optLong("id") != id) out.put(o)
+            else if (o.has("calId")) calId = o.optLong("calId")
         }
         sp(ctx).edit().putString("list", out.toString()).apply()
         Scheduler.scheduleEventReminders(ctx)
+        return calId
     }
 
     fun newId(): Long = System.nanoTime()
@@ -157,6 +222,7 @@ object Events {
         .put("date", e.date.format(DATE_FMT)).put("start", e.startTime).put("end", e.endTime)
         .put("repeat", e.repeat).put("reminders", JSONArray(e.reminders))
         .put("allDay", e.allDay).put("color", e.color).put("endDate", e.endDate?.format(DATE_FMT) ?: "")
+        .apply { if (e.calendarId != null) put("calId", e.calendarId) }
 
     /** Next occurrence epoch seconds (for alarm scheduling); null if none upcoming. */
     fun nextOccurrenceEpoch(e: Event, now: java.time.ZonedDateTime): Long? {

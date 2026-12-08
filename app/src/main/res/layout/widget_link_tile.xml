@@ -17,7 +17,7 @@
         android:layout_height="22dp"
         android:importantForAccessibility="no"
         android:src="@drawable/lk_link"
-        android:tint="#8FA8FF" />
+        android:tint="#7CC4F5" />
 
     <TextView
         android:id="@+id/widget_tile_name"
@@ -28,6 +28,6 @@
         android:gravity="center"
         android:maxLines="1"
         android:text="Link"
-        android:textColor="#E4E2DD"
+        android:textColor="#EAF1F8"
         android:textSize="12sp" />
 </LinearLayout>

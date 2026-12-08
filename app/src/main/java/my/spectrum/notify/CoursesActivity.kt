@@ -148,7 +148,7 @@ class CoursesActivity : BaseActivity() {
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
         // the Occ is picked on the course page only; the list just names it
         if (full && occs.isNotEmpty()) {
-            // not set: a mint "Set Occ" you cannot miss; set: a quiet outlined "Occ 3"
+            // not set: a pale-blue "Set Occ" you cannot miss; set: a quiet outlined "Occ 3"
             head.addView(chip(if (occMissing) "Set Occ" else "Occ $current", occMissing, Ui.SIGNAL, Type.LABEL, 14) {
                 pickOcc(c.code, occs, current, catOccs.isEmpty())
             }.apply {

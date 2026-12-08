@@ -7,18 +7,18 @@
     <!-- dialogs follow the app's own light/dark choice (Ui.dialogTheme), so each mode has its colours here -->
     <style name="AppDialog" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
         <item name="android:fontFamily">@font/atkinson</item>
-        <item name="android:colorBackground">#FF1C3D32</item>
-        <item name="android:colorAccent">#FF9BD8A6</item>
-        <item name="android:colorPrimary">#FF9BD8A6</item>
-        <item name="android:textColorPrimary">#FFEAF4EC</item>
-        <item name="android:textColorSecondary">#FFA3C2AF</item>
+        <item name="android:colorBackground">#FF1B2B3E</item>
+        <item name="android:colorAccent">#FF7CC4F5</item>
+        <item name="android:colorPrimary">#FF7CC4F5</item>
+        <item name="android:textColorPrimary">#FFEAF1F8</item>
+        <item name="android:textColorSecondary">#FF9FB3C8</item>
     </style>
     <style name="AppDialog.Light" parent="@android:style/Theme.DeviceDefault.Light.Dialog.Alert">
         <item name="android:fontFamily">@font/atkinson</item>
-        <item name="android:colorBackground">#FFFBFAF7</item>
-        <item name="android:colorAccent">#FF1F7A55</item>
-        <item name="android:colorPrimary">#FF1F7A55</item>
-        <item name="android:textColorPrimary">#FF1E2B25</item>
-        <item name="android:textColorSecondary">#FF56625B</item>
+        <item name="android:colorBackground">#FFFAFBFD</item>
+        <item name="android:colorAccent">#FF1B5FA8</item>
+        <item name="android:colorPrimary">#FF1B5FA8</item>
+        <item name="android:textColorPrimary">#FF17212C</item>
+        <item name="android:textColorSecondary">#FF4F5C6B</item>
     </style>
 </resources>
