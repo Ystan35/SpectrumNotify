@@ -45,6 +45,8 @@ android {
     // the Robolectric tests read the bundled UM list and bus data (assets), as the app does
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Robolectric downloads its Android jars while the tests run: from the same mirror (see settings.gradle.kts)
+        unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/") }
     }
 }
 
