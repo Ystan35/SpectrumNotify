@@ -122,15 +122,15 @@ object Scheduler {
         // without the classes you removed on the Timetable
         val cal = Checker.activeCalendar(ctx, st, p)
         val codes = LinkedHashSet<Int>()
-        for (e in cal) {
-            if (!Checker.isAttEvent(e)) continue
+        for (e in cal) Guard.step(ctx, "class alarm") one@{   // one bad event must not stop the rest
+            if (!Checker.isAttEvent(e)) return@one
             val start = Alerts.classTimes(ctx, e).first   // honours your Time Override
             // holiday mode: no class alarms on days outside teaching weeks (decided by the class's own date)
-            if (!AcademicCalendar.inTeaching(ctx, localDt(start).toLocalDate())) continue
+            if (!AcademicCalendar.inTeaching(ctx, localDt(start).toLocalDate())) return@one
             val end = Alerts.classTimes(ctx, e).second
             val at = start - 590  // fires just inside the 10-minute window
             // kept until the class ends: the last-chance attendance alarm comes during it
-            if (end <= now || at > now + 3 * 86400) continue
+            if (end <= now || at > now + 3 * 86400) return@one
             val code = (e.optLong("id") * 31 + start).hashCode()
             if (at > now) {
                 setAlarm(ctx, at * 1000, code)
@@ -170,7 +170,7 @@ object Scheduler {
             }
         }
         // the same two attendance alerts for classes Spectrum's calendar does not list
-        if (p.attStartAlert) for (n in 0L..2L) {
+        if (p.attStartAlert) for (n in 0L..2L) Guard.step(ctx, "class alarm without a Spectrum event") {
             val date = java.time.LocalDate.now(zone()).plusDays(n)
             for (s in Alerts.slotsWithoutAttEvent(ctx, p, cal, date)) {
                 val start = date.atTime(s.start / 60, s.start % 60).atZone(zone()).toEpochSecond()

@@ -847,6 +847,7 @@ object Timetable {
         val weekStart = LocalDate.now(zone()).with(DayOfWeek.MONDAY)
         val stored = merge(readStored(st), cur, now)
         migrateOrphans(ctx, stored.map { it.slot })
+        val sure = HashMap<String, Set<String>>()
         val merged = stored.mapNotNull { m ->
             // a learned slot belongs to the semester it was last seen in
             val lastSeen = m.dates?.maxOrNull() ?: localDt(m.seen).toLocalDate()
@@ -854,6 +855,10 @@ object Timetable {
             if (weekly(m.dates)) tagged
             else m.dates?.maxOrNull()?.takeIf { !it.isBefore(weekStart) }?.let { tagged.copy(date = it) }
         }.filter { inSem(it, sem) }
+            // another Occ's session ("Attendance OCC13, 15") is not your class, here as on Home (Checker.activeCalendar):
+            // learned from, it showed on the Timetable and got "sign your attendance" alerts as a class Spectrum does
+            // not list (ticket SN-J6ACW). Only for an Occ you set or confirmed, as there.
+            .filter { s -> !Groups.isForeign(s.title, sure.getOrPut(s.course) { Groups.mineSure(p, s.course) }) }
         val hidden = hiddenKeys(ctx)
         val overrides = readObj(ctx, "kinds")
         // a course picked from the UM timetable follows it alone: Spectrum's attendance sessions name other Occs too,

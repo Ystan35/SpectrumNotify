@@ -42,6 +42,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // the Robolectric tests read the bundled UM list and bus data (assets), as the app does
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {

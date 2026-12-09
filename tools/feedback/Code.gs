@@ -56,6 +56,8 @@ function createTicket(b, props) {
     var msg = redact(b.message);
     var title = "[" + b.ticket + "] " + cap(b.kind) + ": " + msg.replace(/\s+/g, " ").slice(0, 60);
     var body = msg + "\n\n---\nTicket: " + b.ticket + "\nApp: " + clean(b.app) + "\nDevice: " + clean(b.device);
+    // 0.38.1+: the app's last errors for a bug ("3× poll: IOException at Moodle.kt:88"), one per line
+    if (b.errors) body += "\n\nRecent errors:\n```\n" + String(b.errors).split("\n").slice(0, 5).map(clean).join("\n") + "\n```";
     // screenshots: checked to be real images, saved in the repo, shown in the issue and attached to the email
     var blobs = [];
     (b.images || []).forEach(function (s, i) {

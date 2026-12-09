@@ -1,0 +1,95 @@
+name: Checks
+# Every branch and pull request, so a problem is caught before it reaches main (Build APK runs on main and releases):
+#  - build: the unit tests (ClassTimesAgreeTest: every screen shows a class the same way; NotificationRulesTest;
+#    RobustnessTest), then the debug and release APKs; the debug APK is kept for trying on a phone
+#  - scans: the workflow files (actionlint), committed secrets (gitleaks), and the release guard as a warning
+#  - dependency review: pull requests only, new dependencies with known vulnerabilities
+on:
+  push:
+    branches-ignore: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      # Robolectric's Android jar (~150 MB) is fetched when the tests start; Maven Central limits how often one IP
+      # may download it, and runners share IPs, so it is kept between runs
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-
+      - name: Placeholder Firebase config (no secret needed; an APK built with it gets no push messages)
+        run: cp tools/ci/google-services.placeholder.json app/google-services.json
+      - name: Unit tests, debug and release APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleDebug assembleRelease --no-daemon --stacktrace
+      - name: Debug APK (to try on a phone)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpectrumNotify-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+      - name: Test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest
+
+  scans:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the whole history for the secrets scan, and the release tags for the guard
+      - name: Workflow files (actionlint 1.7.7)
+        run: |
+          curl -sSfL -o /tmp/actionlint.tgz https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
+          echo "023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757  /tmp/actionlint.tgz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tgz -C /tmp actionlint
+          /tmp/actionlint -color
+      - name: Committed secrets (gitleaks 8.21.2, whole history)
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz
+          echo "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks git --no-banner --redact -v .
+      - name: Release guard (a warning here; Build APK stops a release that breaks it)
+        run: tools/release_guard.sh --warn
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # the Gradle dependency list is submitted to GitHub's dependency graph
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Placeholder Firebase config
+        run: cp tools/ci/google-services.placeholder.json app/google-services.json
+      - uses: gradle/actions/dependency-submission@v4
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure

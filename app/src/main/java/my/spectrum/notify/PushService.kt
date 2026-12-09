@@ -15,7 +15,9 @@ import java.time.ZonedDateTime
  */
 class PushService : FirebaseMessagingService() {
 
-    override fun onMessageReceived(msg: RemoteMessage) {
+    override fun onMessageReceived(msg: RemoteMessage) = Guard.step(this, "push") { receive(msg) }
+
+    private fun receive(msg: RemoteMessage) {
         val p = Prefs(this)
         if (!p.cloudPush) return
         val now = ZonedDateTime.now(zone())

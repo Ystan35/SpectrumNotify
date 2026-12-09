@@ -100,6 +100,8 @@ object Feedback {
             try {
                 val body = JSONObject().put("ticket", t.id).put("kind", t.kind).put("message", t.message)
                     .put("app", appLine(ctx)).put("device", deviceLine()).put("install", install(ctx))
+                // bugs only: the app's last errors (type and app file:line, never their text), so a recurring one shows up
+                if (t.kind == "bug") Guard.summary(ctx).takeIf { it.isNotEmpty() }?.let { body.put("errors", it) }
                 val pics = t.images.map { java.io.File(it) }.filter { it.exists() }
                 if (pics.isNotEmpty()) body.put("images", JSONArray(pics.map { android.util.Base64.encodeToString(it.readBytes(), android.util.Base64.NO_WRAP) }))
                 val res = JSONObject(post(body.toString()))
@@ -258,7 +260,8 @@ class FeedbackActivity : BaseActivity() {
         }
         val warn = col.label("", Type.CAPTION, Ui.RED, 6)
         col.label("What will be sent", Type.LABEL, Ui.TEXT, 16).setTypeface(null, android.graphics.Typeface.BOLD)
-        col.label("Your message, any screenshots, ${Feedback.appLine(this)} and ${Feedback.deviceLine()}. Never your login or password. " +
+        col.label("Your message, any screenshots, ${Feedback.appLine(this)} and ${Feedback.deviceLine()}. For a bug, also the names of the " +
+            "app's last errors (where in the app, not your data). Never your login or password. " +
             "It goes to the app's developer as a private ticket. Check a screenshot shows nothing private (names, matric number, messages).",
             Type.CAPTION, Ui.DIM, 4)
         thumbs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

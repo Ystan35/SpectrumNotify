@@ -433,16 +433,15 @@ object Alerts {
     }
 
     /** Uses the cached calendar/links, so it also works from an alarm with no network. */
-    internal fun sendDue(ctx: Context, st: State, p: Prefs) {
-        val now = ZonedDateTime.now(zone())
+    internal fun sendDue(ctx: Context, st: State, p: Prefs, now: ZonedDateTime = ZonedDateTime.now(zone())) {
         val cal = Checker.activeCalendar(ctx, st, p)
         val dl = (st.j.optJSONArray("deadlines") ?: JSONArray()).objs().filter { !Checker.isHiddenDeadline(ctx, it) }
         val links = Links.linksFromJson(st.j.optJSONObject("links") ?: JSONObject())
-        try { checkClassLinks(ctx, st, p, cal, links, now.toEpochSecond()) } catch (e: Exception) { Log.w(TAG, "class links: $e") }
-        try { sendMorningSummary(ctx, st, p, cal, dl, now) } catch (e: Exception) { Log.w(TAG, "summary: $e") }
-        try { sendAfternoon(ctx, st, p, now) } catch (e: Exception) { Log.w(TAG, "afternoon: $e") }
-        try { sendUmbrella(ctx, st, p, now) } catch (e: Exception) { Log.w(TAG, "umbrella: $e") }
-        try { checkAttendanceStart(ctx, st, p, cal, now.toEpochSecond()) } catch (e: Exception) { Log.w(TAG, "attendance start: $e") }
-        try { checkLeaveBy(ctx, st, p, cal, now.toEpochSecond()) } catch (e: Exception) { Log.w(TAG, "leave by: $e") }
+        Guard.step(ctx, "class links") { checkClassLinks(ctx, st, p, cal, links, now.toEpochSecond()) }
+        Guard.step(ctx, "summary") { sendMorningSummary(ctx, st, p, cal, dl, now) }
+        Guard.step(ctx, "afternoon") { sendAfternoon(ctx, st, p, now) }
+        Guard.step(ctx, "umbrella") { sendUmbrella(ctx, st, p, now) }
+        Guard.step(ctx, "attendance start") { checkAttendanceStart(ctx, st, p, cal, now.toEpochSecond()) }
+        Guard.step(ctx, "leave by") { checkLeaveBy(ctx, st, p, cal, now.toEpochSecond()) }
     }
 }

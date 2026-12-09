@@ -18,13 +18,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the release tags, for the release guard
+      # stops here when the app changed under an old version number: phones would never be offered it
+      - name: Release guard
+        run: tools/release_guard.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
       # the Gradle version comes from the wrapper (gradle/wrapper/gradle-wrapper.properties), the same one a local build uses
       - uses: gradle/actions/setup-gradle@v4
-      # Robolectric's Android jar for the unit tests: Maven Central limits downloads per IP (see test.yml)
+      # Robolectric's Android jar for the unit tests: Maven Central limits downloads per IP (see checks.yml)
       - uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
