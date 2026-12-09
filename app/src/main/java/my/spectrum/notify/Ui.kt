@@ -516,6 +516,25 @@ fun LinearLayout.action(text: String, help: String, onClick: () -> Unit): Button
 /** Text on top of an accent-coloured fill (selected chip, "NOW" badge). */
 fun onAccent(): Int = if (Ui.dark) Ui.BG else 0xFFFFFFFF.toInt()
 
+/** WCAG contrast ratio of two opaque colours, 1 to 21. */
+fun contrast(a: Int, b: Int): Double {
+    fun lum(c: Int): Double {
+        fun ch(v: Int) = (v / 255.0).let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
+        return 0.2126 * ch(c shr 16 and 0xFF) + 0.7152 * ch(c shr 8 and 0xFF) + 0.0722 * ch(c and 0xFF)
+    }
+    val (x, y) = lum(a) to lum(b)
+    return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
+}
+
+/** Of two text colours, the one that reads better on [fill]; [usual] on a tie. */
+fun readableOn(fill: Int, usual: Int, other: Int): Int = if (contrast(other, fill) > contrast(usual, fill)) other else usual
+
+/** [tint] as text on [bg]; [fallback] when it reads under 3:1 (a pale phone-calendar colour). */
+fun tintText(tint: Int, bg: Int, fallback: Int): Int = if (contrast(tint, bg) >= 3.0) tint else fallback
+
+/** Text on a fill of any colour (a phone calendar's included): [onAccent] unless the theme's text colour reads better. */
+fun onTint(fill: Int): Int = readableOn(fill, onAccent(), Ui.TEXT)
+
 /** Text on a filled button: deep blue on the pale-blue fill (in both modes), else as [onAccent]. */
 fun onFill(fill: Int): Int = if (fill == Ui.SIGNAL) Ui.HERO_B else onAccent()
 

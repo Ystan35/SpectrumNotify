@@ -89,6 +89,15 @@ object EventsUi {
     /** "All day", or "10:00–11:00". */
     fun timeRange(e: Events.Event): String = if (e.allDay) "All day" else "${fmt(e.startTime)}–${fmt(e.endTime)}"
 
+    /** One tap path for an existing event: yours opens the editor, a phone-calendar one opens in the calendar app (read only). */
+    fun open(activity: Activity, e: Events.Event, onChanged: () -> Unit) {
+        val p = e.phone ?: return editor(activity, e, onChanged)
+        try {
+            activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.content.ContentUris.withAppendedId(android.provider.CalendarContract.Events.CONTENT_URI, p.eventId))
+                .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, p.beginMs).putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, p.endMs))
+        } catch (_: Exception) { Toast.makeText(activity, "Could not open the calendar app.", Toast.LENGTH_LONG).show() }
+    }
+
     /** Add/edit dialog: title, note, date, all day or start/end, repeat, reminders, label colour. */
     fun editor(activity: Activity, existing: Events.Event?, onChanged: () -> Unit, prefillDate: LocalDate? = null) {
         val dp = { n: Int -> (n * activity.resources.displayMetrics.density).toInt() }

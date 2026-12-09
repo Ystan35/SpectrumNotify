@@ -1,11 +1,14 @@
 package my.spectrum.notify
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageButton
@@ -21,6 +24,12 @@ class AssistantActivity : BaseActivity() {
     private lateinit var col: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var input: android.widget.EditText
+    private var mic: ImageButton? = null
+    private var voice: Voice? = null
+    private var before = ""                 // the box before listening: kept, and restored when nothing was heard
+    private var downAt = 0L
+    private var skipUp = false              // this press only cancelled or asked for the microphone
+    private var pulse: android.animation.Animator? = null
 
     /**
      * The last few messages, in process memory only (rule 8: never written to disk). A mistaken back-press,
@@ -33,6 +42,9 @@ class AssistantActivity : BaseActivity() {
         var askFromTo: String? = null      // Oli just asked "Where from?"
         var at = 0L
         const val KEEP_MS = 10 * 60 * 1000L
+        const val HINT = "Ask Oli about classes, deadlines, the bus…"
+        const val REQ_MIC = 7
+        var micDenied = false              // refused once: with "don't ask again" the next press points to Settings
         fun trim() { while (history.size > 6) history.removeAt(0) }
         fun add(m: Msg) { history.add(m); at = System.currentTimeMillis(); trim() }
     }
@@ -40,6 +52,129 @@ class AssistantActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         recreateIfLookChanged()
+        mic?.visibility = if (Prefs(this).voiceInput) View.VISIBLE else View.GONE
+    }
+
+    // never listening in the background (this also covers rotation: the new screen starts idle)
+    override fun onPause() {
+        super.onPause()
+        cancelVoice()
+    }
+
+    override fun onDestroy() {
+        voice?.cancel()
+        super.onDestroy()
+    }
+
+    /** Press starts listening. Released after a long press: stop, the text goes into the box. A short tap: it ends by itself. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")   // TalkBack clicks reach the click listener
+    private fun micTouch(v: View, ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                v.drawableHotspotChanged(ev.x, ev.y)
+                v.isPressed = true
+                downAt = ev.eventTime
+                skipUp = if (voice != null) { cancelVoice(); true } else !listen("Listening… release when done")
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                v.isPressed = false
+                val vc = voice
+                if (!skipUp && vc != null) {
+                    if (ev.actionMasked == MotionEvent.ACTION_CANCEL || ev.eventTime - downAt >= ViewConfiguration.getLongPressTimeout()) vc.stop()
+                    else input.hint = "Listening…"
+                }
+            }
+        }
+        return true
+    }
+
+    /** Starts listening, or first asks for the microphone; false when it did not start. */
+    private fun listen(hint: String): Boolean {
+        if (!micAllowed()) return false
+        before = input.text.toString()
+        val v = Voice(this,
+            onPartial = { fill(Voice.join(before, it)) },
+            onFinal = { micDone(); fill(Voice.join(before, it)); input.announceForAccessibility("Added to the message. Tap Send to ask Oli.") },
+            onError = { code -> micDone(); fill(before); Voice.errorText(code)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() } })
+        voice = v
+        try {
+            v.start()
+        } catch (_: Exception) {
+            v.cancel()  // the recognizer may exist already: destroy it
+            voice = null
+            Toast.makeText(this, Voice.errorText(-1), Toast.LENGTH_LONG).show()
+            return false
+        }
+        micLook(true)
+        input.hint = hint
+        return true
+    }
+
+    /** Text in the box, cursor at the end; the keyboard is not opened. */
+    private fun fill(text: String) {
+        input.setText(text)
+        input.setSelection(input.length())
+    }
+
+    /** Drops the listen and puts the box back as it was. */
+    private fun cancelVoice() {
+        val v = voice ?: return
+        v.cancel()
+        micDone()
+        fill(before)
+    }
+
+    private fun micDone() {
+        voice = null
+        micLook(false)
+        input.hint = HINT
+    }
+
+    /** Idle: a quiet round button. Listening: red and pulsing. */
+    private fun micLook(on: Boolean) {
+        val m = mic ?: return
+        val fillC = if (on) Ui.RED else Ui.BAR
+        m.background = roundBg(fillC, if (on) Ui.RED else Ui.BORDER_STRONG, this, Radius.PILL)
+        m.setColorFilter(if (on) onFill(Ui.RED) else Ui.TEXT)
+        m.contentDescription = if (on) "Stop listening" else "Hold to talk to Oli"
+        pulse?.cancel()
+        pulse = null
+        m.scaleX = 1f; m.scaleY = 1f; m.alpha = 1f
+        if (on) pulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(m,
+            android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0.7f),
+        ).apply {
+            duration = 600
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            start()
+        }
+    }
+
+    /** True when the microphone may be used; otherwise says why and asks (or points to Settings after "don't ask again"). */
+    private fun micAllowed(): Boolean {
+        val perm = android.Manifest.permission.RECORD_AUDIO
+        if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) return true
+        val dlg = android.app.AlertDialog.Builder(this, Ui.dialogTheme).setTitle("Microphone")
+        if (micDenied && !shouldShowRequestPermissionRationale(perm)) {
+            dlg.setMessage("Microphone access is off for Spectrum Notify. Turn it on in the app's settings, under Permissions.")
+                .setPositiveButton("Open settings") { _, _ ->
+                    try { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) } catch (_: Exception) { }
+                }
+        } else {
+            dlg.setMessage("Oli needs the microphone only while you hold the button.")
+                .setPositiveButton("Continue") { _, _ -> requestPermissions(arrayOf(perm), REQ_MIC) }
+        }
+        dlg.setNegativeButton("Not now", null).show()
+        return false
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // empty: the dialog was interrupted, not a refusal
+        if (requestCode != REQ_MIC || grantResults.isEmpty()) return
+        val ok = grantResults[0] == PackageManager.PERMISSION_GRANTED
+        micDenied = !ok
+        Toast.makeText(this, if (ok) "Microphone on. Hold the mic and speak." else "No microphone access. You can still type your question.", Toast.LENGTH_LONG).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,18 +186,30 @@ class AssistantActivity : BaseActivity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false   // baseline alignment pushed the box down and cut off its bottom edge
             setPadding(dp(12), dp(8), dp(8), dp(4))
             setBackgroundColor(Ui.BG)
         }
-        input = bar.field("", "Ask Oli about classes, deadlines, the bus…").apply {
+        input = bar.field("", HINT).apply {
             imeOptions = EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, id, ev ->
                 if (id == EditorInfo.IME_ACTION_SEND || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { send(); true } else false
             }
         }
-        (input.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = 0; it.weight = 1f } ?: run {
+        (input.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = 0; it.weight = 1f; it.topMargin = 0 } ?: run {
             input.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
+        // push to talk: hidden when the phone has no speech service (and by the Settings switch, in onResume)
+        if (Voice.available(this)) mic = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_mic)
+            pressRipple(Radius.PILL, Ui.TEXT)
+            // TalkBack's double tap is a click without touch events: tap mode, a second one cancels
+            setOnClickListener { if (voice != null) cancelVoice() else listen("Listening…") }
+            setOnTouchListener { v, ev -> micTouch(v, ev) }
+        }.also {
+            bar.addView(it, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))).apply { leftMargin = dp(8) })
+        }
+        micLook(false)
         bar.addView(ImageButton(this).apply {
             setImageResource(R.drawable.ic_arrow_up)
             setColorFilter(onFill(Ui.SIGNAL))
@@ -92,6 +239,8 @@ class AssistantActivity : BaseActivity() {
     }
 
     private fun send() {
+        // Send while listening sends what is in the box now; a late result must not refill it
+        voice?.let { it.cancel(); micDone() }
         val q = input.text.toString().trim()
         if (q.isEmpty()) return
         input.setText("")

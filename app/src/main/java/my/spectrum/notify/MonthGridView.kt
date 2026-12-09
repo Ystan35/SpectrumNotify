@@ -26,7 +26,7 @@ object MonthGridView {
     private fun eventsIn(activity: Activity, month: YearMonth): Map<LocalDate, List<Events.Event>> {
         val out = HashMap<LocalDate, MutableList<Events.Event>>()
         val start = month.atDay(1)
-        for (e in Events.all(activity)) {
+        for (e in Events.all(activity) + PhoneCalendar.cached(activity, start, month.atEndOfMonth())) {
             for (n in 0L until month.lengthOfMonth()) {
                 val d = start.plusDays(n)
                 if (e.occursOn(d)) out.getOrPut(d) { ArrayList() }.add(e)
@@ -80,6 +80,8 @@ object MonthGridView {
         redraw = {
             keep()
             holder.removeAllViews()
+            // a newer render replaced this one: its holder is gone, and redrawing it would overwrite keptMonth / keptSel
+            PhoneCalendar.refresh(activity, month.atDay(1), month.atEndOfMonth()) { if (holder.isAttachedToWindow) redraw() }
 
             // ---- header: ‹ month ›
             val head = LinearLayout(activity).apply {
@@ -247,7 +249,7 @@ object MonthGridView {
         if (slots.isNotEmpty() || events.isNotEmpty()) {
             box.addView(DayTimeline.build(
                 activity, date, slots, events,
-                onEvent = { e -> EventsUi.editor(activity, e, { onChanged(); redraw() }) },
+                onEvent = { e -> EventsUi.open(activity, e, { onChanged(); redraw() }) },
                 onClass = onClass,
             ), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         } else if (inTeaching) {

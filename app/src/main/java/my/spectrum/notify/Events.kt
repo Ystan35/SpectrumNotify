@@ -15,6 +15,9 @@ object Events {
     const val REPEAT_NONE = "none"
     const val REPEAT_WEEKLY = "weekly"
 
+    /** Where a phone-calendar occurrence lives, to open it in the calendar app; [color] is its calendar's colour (null: none given). */
+    data class PhoneRef(val eventId: Long, val beginMs: Long, val endMs: Long, val color: Int?)
+
     data class Event(
         val id: Long,
         val title: String,
@@ -28,6 +31,7 @@ object Events {
         val color: Int = -1,       // index in the timetable palette; -1 = the usual event colour
         val endDate: LocalDate? = null,   // last day of an all-day event across several days; null = one day
         val calendarId: Long? = null,     // this event's id in the phone calendar, once added; null = not there
+        val phone: PhoneRef? = null,      // set on a read-only piece of a phone-calendar event; never stored, never saved
     ) {
         /** How many days each occurrence lasts. */
         val days: Int get() = if (endDate == null) 1 else (java.time.temporal.ChronoUnit.DAYS.between(date, endDate).toInt() + 1).coerceAtLeast(1)
@@ -46,7 +50,7 @@ object Events {
         }
 
         /** The label colour as shown right now (the palette follows the light / dark theme). */
-        fun tint(): Int = if (color >= 0) Timetable.colorOf(color) else Ui.PURPLE
+        fun tint(): Int = if (phone != null) phone.color ?: Ui.CYAN else if (color >= 0) Timetable.colorOf(color) else Ui.PURPLE
 
         /** What reminders count back from: the start, or ALL_DAY_REMIND on an all-day event. */
         fun remindFrom(): Int = if (allDay) ALL_DAY_REMIND else startTime
@@ -126,6 +130,7 @@ object Events {
 
     /** Saves locally at once. The phone calendar link (calId) is the stored one, never the caller's copy; the calendar work runs in the background. */
     fun save(ctx: Context, saved: Event) {
+        if (saved.phone != null) return  // phone-calendar events are read only
         val id = saved.id
         val stored = saveLocal(ctx, saved)
         // an event already in the phone calendar keeps following edits, whatever the Settings switch says
