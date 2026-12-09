@@ -847,6 +847,7 @@ object Timetable {
         val weekStart = LocalDate.now(zone()).with(DayOfWeek.MONDAY)
         val stored = merge(readStored(st), cur, now)
         migrateOrphans(ctx, stored.map { it.slot })
+        val sure = HashMap<String, Set<String>>()
         val merged = stored.mapNotNull { m ->
             // a learned slot belongs to the semester it was last seen in
             val lastSeen = m.dates?.maxOrNull() ?: localDt(m.seen).toLocalDate()
@@ -854,6 +855,10 @@ object Timetable {
             if (weekly(m.dates)) tagged
             else m.dates?.maxOrNull()?.takeIf { !it.isBefore(weekStart) }?.let { tagged.copy(date = it) }
         }.filter { inSem(it, sem) }
+            // another Occ's session ("Attendance OCC13, 15") is not your class, here as on Home (Checker.activeCalendar):
+            // learned from, it showed on the Timetable and got "sign your attendance" alerts as a class Spectrum does
+            // not list (ticket SN-J6ACW). Only for an Occ you set or confirmed, as there.
+            .filter { s -> !Groups.isForeign(s.title, sure.getOrPut(s.course) { Groups.mineSure(p, s.course) }) }
         val hidden = hiddenKeys(ctx)
         val overrides = readObj(ctx, "kinds")
         // a course picked from the UM timetable follows it alone: Spectrum's attendance sessions name other Occs too,
@@ -876,6 +881,24 @@ object Timetable {
         }
         return (auto + own).sortedWith(compareBy<Slot>({ it.day }, { it.start }, { it.course }))
     }
+
+    /**
+     * The class you picked from the UM timetable list that Spectrum's attendance session for [code] on [date], from
+     * [start] to [end] (minutes), stands for; null when none of them overlaps it. A course picked from the UM list follows
+     * that list (see [computeAll]), so this class's time, as you set it in Edit class, is the class's time everywhere:
+     * Spectrum's session is only the window for signing, often longer than the class (ticket SN-E3KP4: Home said
+     * 10:00–14:00 for a tutorial at 12:00–13:00).
+     */
+    fun umClassFor(ctx: Context, code: String, date: LocalDate, start: Int, end: Int): Slot? {
+        val sem = AcademicCalendar.labelFor(ctx, date)
+        val picked = DataStamp.get("umSlots", ctx) { manual(ctx).filter { it.grp.startsWith("cat-") } }
+        return sameClass(picked.filter { it.course.equals(code, true) && inSem(it, sem) && it.occursOn(date) }, start, end)
+    }
+
+    /** Of [candidates] (one course, one day), the one a session from [start] to [end] is: the largest overlap, then the nearest start. */
+    internal fun sameClass(candidates: List<Slot>, start: Int, end: Int): Slot? = candidates
+        .filter { it.start < end && start < it.end }
+        .maxWithOrNull(compareBy<Slot>({ minOf(it.end, end) - maxOf(it.start, start) }, { -kotlin.math.abs(it.start - start) }))
 
     /** The classes on [date]: weekly slots plus that date's one-offs; a one-off replaces the weekly classes it overlaps. */
     fun on(slots: List<Slot>, date: LocalDate): List<Slot> {

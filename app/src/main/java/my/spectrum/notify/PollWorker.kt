@@ -10,9 +10,9 @@ import java.net.URL
 class PollWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
         val ctx = applicationContext
-        Checker.run(ctx)  // handles its own errors and failure alerts
-        Updater.check(ctx)
-        try { Feedback.sync(ctx) } catch (_: Exception) { }  // unsent tickets, then ticket statuses
+        Guard.step(ctx, "check") { Checker.run(ctx) }  // handles its own errors and failure alerts
+        Guard.step(ctx, "update check") { Updater.check(ctx) }
+        Guard.step(ctx, "feedback sync") { Feedback.sync(ctx) }  // unsent tickets, then ticket statuses
         return Result.success()
     }
 }

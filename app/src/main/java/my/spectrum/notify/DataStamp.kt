@@ -37,6 +37,14 @@ object DataStamp {
         return "${f.length()}:${f.lastModified()}:$version:${LocalDate.now(zone())}"
     }
 
+    /** Tests only: forget every entry, and watch the next context's preferences (each test has a new app). */
+    @Synchronized
+    internal fun resetForTest() {
+        entries.clear()
+        watching = false
+        version++
+    }
+
     /**
      * The cached value for [key], or [build] it. The stamp is taken before building, so data saved while
      * building (a background check) never gets cached under the newer stamp.
