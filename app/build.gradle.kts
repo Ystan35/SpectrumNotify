@@ -12,8 +12,8 @@ android {
         applicationId = "my.spectrum.notify"
         minSdk = 26
         targetSdk = 34
-        versionCode = 103
-        versionName = "0.38.0"
+        versionCode = 104
+        versionName = "0.38.1"
     }
 
     signingConfigs {
@@ -55,4 +55,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // android.jar only has stubs of org.json; the AI reply parser is tested on the JVM
     testImplementation("org.json:json:20240303")
+    // screens-agree checks (ClassTimesAgreeTest) run the app's own code on Android's saved settings and files
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

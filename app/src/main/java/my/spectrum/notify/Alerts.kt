@@ -15,7 +15,10 @@ object Alerts {
     /**
      * A class event's start/end (epoch seconds) with your Time Override from the class editor applied.
      * The editor saves under "course|day|start|end" (Timetable's slot key), so derive the same key here.
-     * Home, the widget, the 10-minute alarm and the alert all use this, so they agree on the time.
+     * For a course picked from the UM timetable list, the UM class the event overlaps gives the time
+     * ([Timetable.umClassFor]), as on the Timetable.
+     * Home, the widget, the 10-minute alarm and the alert all use this, so they agree on the time: never time a
+     * class event from its "timestart" anywhere else (ClassTimesAgreeTest checks the screens agree).
      */
     fun classTimes(ctx: Context, e: JSONObject): Pair<Long, Long> {
         val start = e.optLong("timestart")
@@ -24,7 +27,9 @@ object Alerts {
         val startMin = z.hour * 60 + z.minute
         val endMin = minOf(24 * 60, startMin + (if (dur > 0L) (dur / 60).toInt() else 60))
         val code = Timetable.courseCode(e.optJSONObject("course"))
+        // your correction of this Spectrum class first, then the UM-list class it is (the Timetable's own time)
         val o = Timetable.timeOverride(ctx, "$code|${z.dayOfWeek.value}|$startMin|$endMin")
+            ?: Timetable.umClassFor(ctx, code, z.toLocalDate(), startMin, endMin)?.let { Pair(it.start, it.end) }
             ?: return Pair(start, start + (if (dur > 0) dur else 3600L))
         val midnight = start - startMin * 60L
         return Pair(midnight + o.first * 60L, midnight + o.second * 60L)

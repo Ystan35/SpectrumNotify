@@ -24,6 +24,12 @@ jobs:
           java-version: 17
       # the Gradle version comes from the wrapper (gradle/wrapper/gradle-wrapper.properties), the same one a local build uses
       - uses: gradle/actions/setup-gradle@v4
+      # Robolectric's Android jar for the unit tests: Maven Central limits downloads per IP (see test.yml)
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-
       - name: Write Firebase config
         env:
           FIREBASE_CONFIG: ${{ secrets.FIREBASE_CONFIG }}

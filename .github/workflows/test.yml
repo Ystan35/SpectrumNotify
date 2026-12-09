@@ -1,0 +1,53 @@
+name: Unit tests
+# Every branch and pull request, so a broken check (e.g. ClassTimesAgreeTest: every screen shows a class at the same
+# time) is caught before it reaches main. Build APK runs the same tests again when main ships a release.
+on:
+  push:
+    branches-ignore: [main, master]
+    paths:
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle/**"
+      - ".github/workflows/test.yml"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      # Robolectric's Android jar (~150 MB) is fetched when the tests start; Maven Central limits how often one IP
+      # may download it, and runners share IPs, so it is kept between runs
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-
+      - name: Placeholder Firebase config (the tests do not use Firebase, so no secret is needed)
+        run: |
+          cat > app/google-services.json <<'EOF'
+          {"project_info":{"project_number":"000000000000","project_id":"placeholder-build","storage_bucket":"placeholder-build.appspot.com"},
+           "client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000","android_client_info":{"package_name":"my.spectrum.notify"}},
+           "oauth_client":[],"api_key":[{"current_key":"AIzaPlaceholderPlaceholderPlaceholder000"}],
+           "services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}
+          EOF
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace
+      - name: Test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest

@@ -277,7 +277,8 @@ object Checker {
         val ownKept = manualClasses.filter { m -> classes.none { c -> overlap(c, m) } }
         // say so on the Spectrum card, so a dropped entry of yours is never a silent surprise
         val shown = classes.map { c ->
-            val hidden = manualClasses.filter { m -> overlap(c, m) }
+            // an entry at exactly this class's time is this class (a UM-list class gives a Spectrum one its time): not hidden news
+            val hidden = manualClasses.filter { m -> overlap(c, m) && !(m.start == c.start && m.end == c.end) }
             if (hidden.isEmpty()) c else c.copy(hiddenOwn = hidden.joinToString(", ") { "${hhmm(it.start)}–${hhmm(it.end)}" })
         }
         return (shown + ownKept)
