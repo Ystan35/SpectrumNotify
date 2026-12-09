@@ -29,9 +29,9 @@ object SettingsBackup {
 
     /**
      * This phone's own: its push id, which app version it has seen, and its phone-calendar link (the switch, and
-     * calendar entries still to delete). Never exported, and kept on import.
+     * calendar entries still to delete) and which phone calendars it shows (row ids). Never exported, and kept on import.
      */
-    private val DEVICE = setOf("fcmToken", "buildVersionCode", "updateSeenCode", "calendarSync", "calOrphans")
+    private val DEVICE = setOf("fcmToken", "buildVersionCode", "updateSeenCode", "calendarSync", "calOrphans", "phoneCalendarOn", "phoneCalendars")
 
     /** "health" mixes run state with your choices: only these keys travel. */
     private val HEALTH = Regex("^(hiddenEvents|hiddenMeta|doneTasks|dueDone:.*)$")
@@ -42,7 +42,7 @@ object SettingsBackup {
      */
     private val TYPES: Map<String, String> = buildMap {
         listOf("attStartAlert", "batteryAsked", "batteryConfirmed", "bigTouch", "calLink", "cloudPush", "debugLog", "highContrast",
-            "on", "setupNamed", "umbrellaAlert", "userEdited", "dueDone", "occcheck", "occconf", "attpin", "attPinMigrated", "linkOrder2", "v031", "v2")
+            "on", "setupNamed", "umbrellaAlert", "userEdited", "voiceInput", "dueDone", "occcheck", "occconf", "attpin", "attPinMigrated", "linkOrder2", "v031", "v2")
             .forEach { put(it, "b") }
         listOf("pollMin", "quietStart", "quietEnd", "themeMode", "textScale", "lead").forEach { put(it, "i") }
         listOf("inperson", "at").forEach { put(it, "l") }

@@ -50,6 +50,7 @@ class TimetableActivity : BaseActivity() {
         super.onResume()
         recreateIfLookChanged()
         render()
+        LocalDate.now(zone()).let { PhoneCalendar.refresh(this, it, it, force = true) { render() } }
         intent.getStringExtra(EXTRA_SLOT)?.let { k ->
             intent.removeExtra(EXTRA_SLOT)   // once: coming back must not reopen it
             slots.firstOrNull { it.key == k }?.let { s -> mode = 0; day = s.day; render(); slotDetail(s) }
@@ -76,8 +77,10 @@ class TimetableActivity : BaseActivity() {
         slots = Timetable.all(this)
         colours = Timetable.colours(this, slots.map { it.course }.toSet())
         box.removeAllViews()
+        // Day and Week show this week: after a far month replaced the phone-calendar snapshot, load it again (fresh: no-op)
+        if (mode != 2) PhoneCalendar.refresh(this, Timetable.dateThisWeek(1), Timetable.dateThisWeek(7)) { render() }
 
-        if (slots.isEmpty() && Events.all(this).isEmpty()) {
+        if (slots.isEmpty() && Events.all(this).isEmpty() && LocalDate.now(zone()).let { PhoneCalendar.cached(this, it.minusDays(62), it.plusDays(120)) }.isEmpty()) {
             renderEmpty()
             return
         }
@@ -139,7 +142,7 @@ class TimetableActivity : BaseActivity() {
 
         // your own events and Oli's reminders for this date (the day view showed classes only)
         val date = Timetable.dateThisWeek(day)
-        val events = Events.all(this).filter { it.occursOn(date) }.sortedWith(compareBy({ !it.allDay }, { it.startTime }))
+        val events = (Events.all(this) + PhoneCalendar.cached(this, date, date)).filter { it.occursOn(date) }.sortedWith(compareBy({ !it.allDay }, { it.startTime }))
         if (list.isEmpty()) {
             if (events.isEmpty()) box.label("Nothing scheduled on ${Timetable.DAY_FULL[day - 1]}.", Type.BODY, Ui.DIM, 8)
             addEventCards(events)
@@ -164,7 +167,7 @@ class TimetableActivity : BaseActivity() {
     /** "Your events" of the day: tap one to edit it. */
     private fun addEventCards(events: List<Events.Event>) {
         if (events.isEmpty()) return
-        box.label("Your events", Type.BODY_L, Ui.TEXT, 20).setTypeface(null, Typeface.BOLD)
+        box.label(if (events.all { it.phone != null }) "From your calendar" else "Your events", Type.BODY_L, Ui.TEXT, 20).setTypeface(null, Typeface.BOLD)
         for (e in events) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -172,10 +175,10 @@ class TimetableActivity : BaseActivity() {
                 background = roundBg(Ui.BAR, Ui.BORDER, this@TimetableActivity, Radius.MD)
                 isClickable = true
                 pressRipple()
-                setOnClickListener { EventsUi.editor(this@TimetableActivity, e, { render() }) }
+                setOnClickListener { EventsUi.open(this@TimetableActivity, e, { render() }) }
             }
             val remind = e.reminders.firstOrNull { it > 0 }?.let { " · reminder ${Events.remindLabel(it)} before" } ?: ""
-            card.addView(tv((if (e.allDay) "All day" else EventsUi.fmtMin(e.startTime) + " – " + EventsUi.fmtMin(e.endTime)) + remind, Type.CAPTION, e.tint(), true))
+            card.addView(tv((if (e.allDay) "All day" else EventsUi.fmtMin(e.startTime) + " – " + EventsUi.fmtMin(e.endTime)) + remind, Type.CAPTION, tintText(e.tint(), Ui.BAR, Ui.DIM), true))
             card.addView(tv(e.title, Type.BODY_L, Ui.TEXT, true).apply { setPadding(0, dp(4), 0, 0) })
             box.addView(card, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
@@ -437,7 +440,7 @@ class TimetableActivity : BaseActivity() {
         attachPinch(grid)
         box.addView(grid, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14) })
         // all-day events have no time to place in the grid: listed under it
-        val allDay = Events.all(this).filter { it.allDay && (1..7).any { d -> it.occursOn(Timetable.dateThisWeek(d)) } }
+        val allDay = (Events.all(this) + PhoneCalendar.cached(this, Timetable.dateThisWeek(1), Timetable.dateThisWeek(7))).filter { it.allDay && (1..7).any { d -> it.occursOn(Timetable.dateThisWeek(d)) } }
         addEventCards(allDay.map { it })
     }
 
@@ -479,7 +482,7 @@ class TimetableActivity : BaseActivity() {
         val gutterW = dp(44)
         val today = LocalDate.now(zone()).dayOfWeek.value
         // your events and Oli's reminders sit in the grid beside the classes (timed ones); all-day ones are listed below it
-        val allEvents = Events.all(this)
+        val allEvents = Events.all(this) + PhoneCalendar.cached(this, Timetable.dateThisWeek(1), Timetable.dateThisWeek(7))
         val eventsOn = (1..7).associateWith { d -> allEvents.filter { it.occursOn(Timetable.dateThisWeek(d)) } }
         val timedEvents = eventsOn.values.flatten().filter { !it.allDay }
         val minH = minOf(8, listOf(slots.minOfOrNull { it.start }, timedEvents.minOfOrNull { it.startTime }).filterNotNull().minOrNull()?.div(60) ?: 8)
@@ -570,7 +573,7 @@ class TimetableActivity : BaseActivity() {
             }
             isClickable = true
             pressRipple(Radius.SM, c)
-            setOnClickListener { EventsUi.editor(this@TimetableActivity, e, { render() }) }
+            setOnClickListener { EventsUi.open(this@TimetableActivity, e, { render() }) }
             // one line with the time first: a 30-minute event is a short block, a wrapped title was cut off
             addView(tv(EventsUi.fmtMin(e.startTime) + " " + e.title, Type.LABEL, Ui.TEXT, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         }

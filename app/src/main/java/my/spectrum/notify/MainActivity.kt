@@ -131,6 +131,7 @@ class MainActivity : BaseActivity() {
         Timetable.migrateAttPins(this)
         if (Timetable.syncOccs(this).isNotEmpty()) Timetable.changed(this)
         ovAt = 0L
+        java.time.LocalDate.now(zone()).let { PhoneCalendar.refresh(this, it, it.plusDays(7), force = true) { dueSig = ""; render() } }
         handler.post(ticker)
         if (refreshing) handler.post(refreshWatch)
         // the Occ dialog was still open when the screen was rebuilt (you switched apps): bring it back, picks kept
@@ -952,8 +953,11 @@ class MainActivity : BaseActivity() {
     /** Home "YOUR EVENTS": occurrences in the next 7 days, tap to edit. */
     private fun renderEvents() {
         val today = java.time.LocalDate.now(zone())
+        // heals the list when a far-month load from another screen replaced the cache
+        if (!PhoneCalendar.covers(today, today.plusDays(7))) PhoneCalendar.refresh(this, today, today.plusDays(7)) { dueSig = ""; render() }
         val rows = ArrayList<Triple<Events.Event, java.time.LocalDate, Int>>()
-        for (e in Events.all(this)) {
+        // a phone event crossing midnight is one row, not one per day
+        for (e in Events.all(this) + PhoneCalendar.firstPieces(PhoneCalendar.cached(this, today, today.plusDays(7)))) {
             for ((d, t) in e.upcoming(today, 7)) rows.add(Triple(e, d, t.hour * 60 + t.minute))
         }
         rows.sortWith(compareBy({ it.second }, { it.third }))
@@ -972,10 +976,10 @@ class MainActivity : BaseActivity() {
                 background = roundBg(Ui.BAR, Ui.BORDER, this@MainActivity, Radius.MD)
                 isClickable = true
                 pressRipple()
-                setOnClickListener { EventsUi.editor(this@MainActivity, e, { dueSig = ""; render() }) }
+                setOnClickListener { EventsUi.open(this@MainActivity, e, { dueSig = ""; render() }) }
             }
             row.addView(tv(if (e.allDay) EventsUi.whenLabel(e, d) else EventsUi.fmtDate(d) + " · " + EventsUi.fmtMin(min) + (if (over) " · Done" else ""),
-                Type.CAPTION, if (over) Ui.DIM else e.tint(), true))
+                Type.CAPTION, if (over) Ui.DIM else tintText(e.tint(), Ui.BAR, Ui.DIM), true))
             row.addView(tv(e.title, Type.BODY, Ui.TEXT, true).apply {
                 setPadding(0, dp(4), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             })

@@ -112,10 +112,21 @@ class Prefs(ctx: Context) {
     var aiModel: String
         get() = try { secure?.getString("aiModel", "") ?: "" } catch (e: Exception) { "" }.ifEmpty { "gpt-4o-mini" }
         set(v) { try { secure?.edit()?.putString("aiModel", v.trim())?.commit() } catch (e: Exception) { } }
+    /** Oli's mic button (push to talk). Off hides it. */
+    var voiceInput: Boolean
+        get() = sp.getBoolean("voiceInput", true)
+        set(v) { sp.edit().putBoolean("voiceInput", v).apply() }
     /** One-way sync of the user's events into the phone calendar. */
     var calendarSync: Boolean
         get() = sp.getBoolean("calendarSync", false)
         set(v) { sp.edit().putBoolean("calendarSync", v).apply() }
+    /** Show the phone calendar's events in the app (read only), and which calendars (ids as text). */
+    var phoneCalendarOn: Boolean
+        get() = sp.getBoolean("phoneCalendarOn", false)
+        set(v) { sp.edit().putBoolean("phoneCalendarOn", v).apply() }
+    var phoneCalendars: Set<String>
+        get() = sp.getStringSet("phoneCalendars", emptySet()) ?: emptySet()
+        set(v) { sp.edit().putStringSet("phoneCalendars", v).apply() }
     /** FCM device token, filled by PushService.onNewToken. */
     var fcmToken: String
         get() = sp.getString("fcmToken", "") ?: ""

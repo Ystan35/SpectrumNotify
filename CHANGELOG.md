@@ -2,6 +2,10 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## Unreleased
+- **Phone calendar in the app:** Settings → App & maintenance → Show my phone calendar in the app. Events from the calendars you pick (Google Calendar included) show in Home, Day, Week and Month. Tap one to open it in the Calendar app. Read only: they are never sent to the AI or Oli, and this app sets no reminders for them.
+- **Push to talk for Oli:** hold the mic button beside the box and speak; let go and your words are in the box, ready to send. A short tap listens until you stop talking. The phone's speech service turns speech into text (on the phone when it can, otherwise it may use the internet); Oli only gets the text. The microphone is asked for on the first press. Turn it off in Settings → AI assistant → Voice input.
+
 ## 0.38.1 (versionCode 104)
 Class times agree everywhere, safer settings import and AI key, and checks so these bugs stay fixed.
 - **One time for each class (ticket SN-E3KP4):** for a course picked from the UM timetable list, Home, the class card, the widget, the morning summary and every alert now use the time on your Timetable, including a time you change in Edit class. Before, they used Spectrum's attendance window instead (10:00–14:00 for a tutorial at 12:00–13:00). A Spectrum session that matches none of your UM classes still shows at its own time, in case it is an extra or replacement class.

@@ -364,11 +364,21 @@ class SettingsActivity : BaseActivity() {
         }
         target.label("High contrast uses stronger text colours. Big touch targets make every button and box 56 dp tall.", Type.CAPTION, Ui.DIM, 8)
         target = accordion(col, "AI ASSISTANT", key = "ai", icon = R.drawable.ic_settings,
-            contents = listOf("API key", "Endpoint", "Model"),
+            contents = listOf("API key", "Endpoint", "Model", "Voice input"),
             summary = if (p.aiKey.isEmpty()) "Off" else "On: " + p.aiModel)
         target.label("Optional. When Oli does not understand, it can ask an AI provider you choose (any OpenAI-compatible one). " +
             "The AI can look up your classes, deadlines and reminders through the app, so those answers and your message are sent to that provider. It can only propose changes; nothing changes until you tap Yes. You pay your own provider; the key stays encrypted on this phone.", Type.CAPTION, Ui.DIM, 6)
         aiForm(target)
+        target.addView(android.widget.Switch(this).apply {
+            text = "Voice input (push to talk)"
+            textSize = Type.BODY * Ui.fontScale
+            setTextColor(Ui.TEXT)
+            minHeight = dp(Ui.touch(48))
+            isChecked = p.voiceInput
+            setOnCheckedChangeListener { _, on -> p.voiceInput = on }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        target.label("Speech is turned into text by your phone's speech service, on the phone when it can. If your phone has no offline voice pack, " +
+            "that service (often Google) may use the internet. Oli only gets the text.", Type.CAPTION, Ui.DIM, 2)
         target = accordion(col, "HELP & FEEDBACK", icon = R.drawable.lk_help, contents = listOf("Guide", "Feedback"),
             summary = "Tour of the app, report a problem")
         target.action("Show the guide again", "The short tour of Home and the tabs, from the start.") {
@@ -400,6 +410,43 @@ class SettingsActivity : BaseActivity() {
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         target.label("Copies your own events (not classes) to the phone calendar, and keeps edits and deletes in step. Changes made in the calendar app do not come back.", Type.CAPTION, Ui.DIM, 2)
+        val calBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun drawCalendars() {
+            calBox.removeAllViews()
+            if (!p.phoneCalendarOn) return
+            if (!PhoneCalendar.canRead(this)) {
+                calBox.label("Nothing shows because calendar access is off. Turn the switch off and on again to allow it.", Type.CAPTION, Ui.ORANGE, 4)
+                return
+            }
+            for (c in PhoneCalendar.calendars(this)) calBox.addView(android.widget.CheckBox(this).apply {
+                text = c.name + if (c.account.isNotEmpty() && c.account != c.name) "  ·  ${c.account}" else ""
+                textSize = Type.BODY * Ui.fontScale
+                setTextColor(Ui.TEXT)
+                buttonTintList = android.content.res.ColorStateList.valueOf(c.color)
+                minHeight = dp(Ui.touch(48))
+                isChecked = c.id.toString() in p.phoneCalendars
+                setOnCheckedChangeListener { _, on -> p.phoneCalendars = if (on) p.phoneCalendars + c.id.toString() else p.phoneCalendars - c.id.toString() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        target.addView(android.widget.Switch(this).apply {
+            text = "Show my phone calendar in the app"
+            textSize = Type.BODY * Ui.fontScale
+            setTextColor(Ui.TEXT)
+            minHeight = dp(Ui.touch(48))
+            isChecked = p.phoneCalendarOn
+            setOnCheckedChangeListener { _, on ->
+                if (!on) { p.phoneCalendarOn = false; drawCalendars(); return@setOnCheckedChangeListener }
+                CalendarSync.withPermission(this@SettingsActivity) { ok ->
+                    if (!ok) { isChecked = false; Toast.makeText(context, "Calendar access was not allowed.", Toast.LENGTH_LONG).show(); return@withPermission }
+                    if (p.phoneCalendars.isEmpty()) p.phoneCalendars = PhoneCalendar.calendars(this@SettingsActivity).filter { it.visible }.map { it.id.toString() }.toSet()
+                    p.phoneCalendarOn = true
+                    drawCalendars()
+                }
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        target.addView(calBox)
+        drawCalendars()
+        target.label("Read only. Shown here, never sent to the AI or Oli, no reminders from this app (Calendar already reminds you).", Type.CAPTION, Ui.DIM, 2)
         target.action("Check now", "Looks at Spectrum right away. A new notification appears in the list if something is new.") {
             save()
             Scheduler.pollNow(this)

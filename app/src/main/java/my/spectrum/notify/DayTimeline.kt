@@ -97,23 +97,24 @@ object DayTimeline {
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         for (ev in events.filter { it.allDay }) {
             val tint = ev.tint()
+            val ink = onTint(tint)  // a phone calendar's colour can be pale: dark text then
             col.addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(10), dp(14), dp(12))
                 background = rippleBg(tint, 0, activity, Radius.MD)
                 isClickable = true
-                contentDescription = "All day event ${ev.title}. Tap to edit."
+                contentDescription = if (ev.phone != null) "All day event ${ev.title}, from your calendar. Opens in Calendar." else "All day event ${ev.title}. Tap to edit."
                 setOnClickListener { onEvent(ev) }
                 addView(TextView(activity).apply {
                     text = "All day" + (if (ev.days > 1) ", day ${ev.dayNumber(date)} of ${ev.days}" else ""); textSize = Type.CAPTION * Ui.fontScale; letterSpacing = 0.08f
-                    setTextColor(onAccent()); setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(ink); setTypeface(typeface, Typeface.BOLD)
                 })
                 addView(TextView(activity).apply {
-                    text = ev.title; textSize = Type.BODY_L * Ui.fontScale; setTextColor(onAccent()); setTypeface(typeface, Typeface.BOLD)
+                    text = ev.title; textSize = Type.BODY_L * Ui.fontScale; setTextColor(ink); setTypeface(typeface, Typeface.BOLD)
                     maxLines = 2; ellipsize = TextUtils.TruncateAt.END
                 })
                 if (ev.note.isNotEmpty()) addView(TextView(activity).apply {
-                    text = ev.note; textSize = Type.CAPTION * Ui.fontScale; setTextColor(onAccent())
+                    text = ev.note; textSize = Type.CAPTION * Ui.fontScale; setTextColor(ink)
                     maxLines = 2; ellipsize = TextUtils.TruncateAt.END
                 })
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
@@ -183,7 +184,7 @@ object DayTimeline {
             card.isClickable = true
             if (live) card.addView(TextView(activity).apply {
                 text = "Now"; textSize = Type.CAPTION * Ui.fontScale
-                setTextColor(onAccent()); setTypeface(typeface, Typeface.BOLD)
+                setTextColor(onTint(tint)); setTypeface(typeface, Typeface.BOLD)
                 setPadding(dp(10), dp(2), dp(10), dp(2))
                 background = roundBg(tint, 0, activity, Radius.SM)
             }, LinearLayout.LayoutParams(WRAP, WRAP).apply { bottomMargin = dp(4) })
@@ -254,10 +255,10 @@ object DayTimeline {
                     maxLines = 2; ellipsize = TextUtils.TruncateAt.END
                 })
                 card.addView(TextView(activity).apply {
-                    text = listOf("Your event", ev.note).filter { t -> t.isNotEmpty() }.joinToString("  ·  ")
+                    text = listOf(if (ev.phone != null) "From your calendar" else "Your event", ev.note).filter { t -> t.isNotEmpty() }.joinToString("  ·  ")
                     textSize = Type.CAPTION * Ui.fontScale; setTextColor(Ui.DIM); setPadding(0, dp(2), 0, 0); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
                 })
-                card.contentDescription = (if (live) "Ongoing. " else "") + "Event ${ev.title}, ${Timetable.fmtMin(ev.startTime)} to ${Timetable.fmtMin(ev.endTime)}. Tap to edit."
+                card.contentDescription = (if (live) "Ongoing. " else "") + "Event ${ev.title}, ${Timetable.fmtMin(ev.startTime)} to ${Timetable.fmtMin(ev.endTime)}." + if (ev.phone != null) " From your calendar. Opens in Calendar." else " Tap to edit."
                 card.setOnClickListener { onEvent(ev) }
             }
 
