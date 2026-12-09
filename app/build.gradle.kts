@@ -12,8 +12,8 @@ android {
         applicationId = "my.spectrum.notify"
         minSdk = 26
         targetSdk = 34
-        versionCode = 103
-        versionName = "0.38.0"
+        versionCode = 104
+        versionName = "0.38.1"
     }
 
     signingConfigs {
@@ -42,6 +42,12 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // the Robolectric tests read the bundled UM list and bus data (assets), as the app does
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Robolectric downloads its Android jars while the tests run: from the same mirror (see settings.gradle.kts)
+        unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/") }
+    }
 }
 
 dependencies {
@@ -55,4 +61,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // android.jar only has stubs of org.json; the AI reply parser is tested on the JVM
     testImplementation("org.json:json:20240303")
+    // screens-agree checks (ClassTimesAgreeTest) run the app's own code on Android's saved settings and files
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

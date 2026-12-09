@@ -15,7 +15,10 @@ object Alerts {
     /**
      * A class event's start/end (epoch seconds) with your Time Override from the class editor applied.
      * The editor saves under "course|day|start|end" (Timetable's slot key), so derive the same key here.
-     * Home, the widget, the 10-minute alarm and the alert all use this, so they agree on the time.
+     * For a course picked from the UM timetable list, the UM class the event overlaps gives the time
+     * ([Timetable.umClassFor]), as on the Timetable.
+     * Home, the widget, the 10-minute alarm and the alert all use this, so they agree on the time: never time a
+     * class event from its "timestart" anywhere else (ClassTimesAgreeTest checks the screens agree).
      */
     fun classTimes(ctx: Context, e: JSONObject): Pair<Long, Long> {
         val start = e.optLong("timestart")
@@ -24,7 +27,9 @@ object Alerts {
         val startMin = z.hour * 60 + z.minute
         val endMin = minOf(24 * 60, startMin + (if (dur > 0L) (dur / 60).toInt() else 60))
         val code = Timetable.courseCode(e.optJSONObject("course"))
+        // your correction of this Spectrum class first, then the UM-list class it is (the Timetable's own time)
         val o = Timetable.timeOverride(ctx, "$code|${z.dayOfWeek.value}|$startMin|$endMin")
+            ?: Timetable.umClassFor(ctx, code, z.toLocalDate(), startMin, endMin)?.let { Pair(it.start, it.end) }
             ?: return Pair(start, start + (if (dur > 0) dur else 3600L))
         val midnight = start - startMin * 60L
         return Pair(midnight + o.first * 60L, midnight + o.second * 60L)
@@ -428,16 +433,15 @@ object Alerts {
     }
 
     /** Uses the cached calendar/links, so it also works from an alarm with no network. */
-    internal fun sendDue(ctx: Context, st: State, p: Prefs) {
-        val now = ZonedDateTime.now(zone())
+    internal fun sendDue(ctx: Context, st: State, p: Prefs, now: ZonedDateTime = ZonedDateTime.now(zone())) {
         val cal = Checker.activeCalendar(ctx, st, p)
         val dl = (st.j.optJSONArray("deadlines") ?: JSONArray()).objs().filter { !Checker.isHiddenDeadline(ctx, it) }
         val links = Links.linksFromJson(st.j.optJSONObject("links") ?: JSONObject())
-        try { checkClassLinks(ctx, st, p, cal, links, now.toEpochSecond()) } catch (e: Exception) { Log.w(TAG, "class links: $e") }
-        try { sendMorningSummary(ctx, st, p, cal, dl, now) } catch (e: Exception) { Log.w(TAG, "summary: $e") }
-        try { sendAfternoon(ctx, st, p, now) } catch (e: Exception) { Log.w(TAG, "afternoon: $e") }
-        try { sendUmbrella(ctx, st, p, now) } catch (e: Exception) { Log.w(TAG, "umbrella: $e") }
-        try { checkAttendanceStart(ctx, st, p, cal, now.toEpochSecond()) } catch (e: Exception) { Log.w(TAG, "attendance start: $e") }
-        try { checkLeaveBy(ctx, st, p, cal, now.toEpochSecond()) } catch (e: Exception) { Log.w(TAG, "leave by: $e") }
+        Guard.step(ctx, "class links") { checkClassLinks(ctx, st, p, cal, links, now.toEpochSecond()) }
+        Guard.step(ctx, "summary") { sendMorningSummary(ctx, st, p, cal, dl, now) }
+        Guard.step(ctx, "afternoon") { sendAfternoon(ctx, st, p, now) }
+        Guard.step(ctx, "umbrella") { sendUmbrella(ctx, st, p, now) }
+        Guard.step(ctx, "attendance start") { checkAttendanceStart(ctx, st, p, cal, now.toEpochSecond()) }
+        Guard.step(ctx, "leave by") { checkLeaveBy(ctx, st, p, cal, now.toEpochSecond()) }
     }
 }

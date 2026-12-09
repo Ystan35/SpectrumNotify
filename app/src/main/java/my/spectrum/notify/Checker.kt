@@ -277,7 +277,8 @@ object Checker {
         val ownKept = manualClasses.filter { m -> classes.none { c -> overlap(c, m) } }
         // say so on the Spectrum card, so a dropped entry of yours is never a silent surprise
         val shown = classes.map { c ->
-            val hidden = manualClasses.filter { m -> overlap(c, m) }
+            // an entry at exactly this class's time is this class (a UM-list class gives a Spectrum one its time): not hidden news
+            val hidden = manualClasses.filter { m -> overlap(c, m) && !(m.start == c.start && m.end == c.end) }
             if (hidden.isEmpty()) c else c.copy(hiddenOwn = hidden.joinToString(", ") { "${hhmm(it.start)}–${hhmm(it.end)}" })
         }
         return (shown + ownKept)
@@ -676,7 +677,7 @@ object Checker {
         if (p.token.isEmpty() || p.site.isEmpty()) return
         val nowZ = ZonedDateTime.now(zone())
         if (inQuiet(nowZ, p)) {
-            Scheduler.scheduleAll(ctx)
+            scheduleAlarms(ctx)
             return
         }
         State.lock.withLock {
@@ -696,11 +697,11 @@ object Checker {
                 try {
                     val events = api.obj("core_calendar_get_calendar_upcoming_view").optJSONArray("events") ?: JSONArray()
                     st.j.put("cal", events)
-                    try { Timetable.remember(st, p) } catch (e: Exception) { Log.w(TAG, "timetable: $e") }
-                    try { Groups.learn(st, p) } catch (e: Exception) { Log.w(TAG, "groups: $e") }
+                    Guard.step(ctx, "timetable") { Timetable.remember(st, p) }
+                    Guard.step(ctx, "groups") { Groups.learn(st, p) }
                 } catch (e: Exception) { Log.w(TAG, "calendar: $e") }
                 // the rain forecast before the messages that use it (at most every 2 hours; quiet on failure)
-                try { Weather.refresh(ctx) } catch (e: Exception) { Log.w(TAG, "weather: $e") }
+                Guard.step(ctx, "weather") { Weather.refresh(ctx) }
                 Alerts.sendDue(ctx, st, p)
                 st.save()
                 if (p.alerted) {
@@ -736,10 +737,16 @@ object Checker {
         // every finished attempt, success or failure: the Home refresh spinner waits for this
         ctx.getSharedPreferences("health", Context.MODE_PRIVATE).edit()
             .putLong("lastAttemptMs", System.currentTimeMillis()).apply()
-        try { Catalog.refresh(ctx) } catch (e: Exception) { Log.w(TAG, "catalog: $e") }
-        try { Shuttle.refresh(ctx) } catch (e: Exception) { Log.w(TAG, "shuttle: $e") }
-        try { NextClassWidget.updateAll(ctx) } catch (e: Exception) { Log.w(TAG, "widget: $e") }
-        Scheduler.scheduleAll(ctx)
+        Guard.step(ctx, "catalog") { Catalog.refresh(ctx) }
+        Guard.step(ctx, "shuttle") { Shuttle.refresh(ctx) }
+        Guard.step(ctx, "widget") { NextClassWidget.updateAll(ctx) }
+        scheduleAlarms(ctx)
+    }
+
+    /** Class, summary and event alarms; when the class ones fail, the event reminders are still set on their own. */
+    private fun scheduleAlarms(ctx: Context) {
+        if (!Guard.step(ctx, "alarms", false) { Scheduler.scheduleAll(ctx); true })
+            Guard.step(ctx, "event alarms") { Scheduler.scheduleEventReminders(ctx) }
     }
 
     /** Raw exception text is noise (ports, IPs, "after 20000ms"). One plain line per failure family. */

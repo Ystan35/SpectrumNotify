@@ -2,6 +2,17 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.38.1 (versionCode 104)
+Class times agree everywhere, safer settings import and AI key, and checks so these bugs stay fixed.
+- **One time for each class (ticket SN-E3KP4):** for a course picked from the UM timetable list, Home, the class card, the widget, the morning summary and every alert now use the time on your Timetable, including a time you change in Edit class. Before, they used Spectrum's attendance window instead (10:00–14:00 for a tutorial at 12:00–13:00). A Spectrum session that matches none of your UM classes still shows at its own time, in case it is an extra or replacement class.
+- **Settings import:** importing settings from another phone no longer links your events to that phone's calendar entries, which the next sync could overwrite or delete. Undo keeps your own links, and the calendar switch stays as it is on this phone. A broken events list in a file is left out instead of crashing the events screens.
+- **AI key:** after changing the AI endpoint to another provider, Save and Test ask for that provider's key, so your saved key is never sent somewhere else.
+- **AI replies:** an empty reply no longer shows as "null", and a missing detail no longer becomes a course or note called "null".
+- **Event Alarm:** only offers ring times that are still ahead and within the next 24 hours. Before, an alarm whose time had passed rang a day late.
+- **Other Occs' classes stay off your Timetable (ticket SN-J6ACW):** with your Occ set, Spectrum's attendance session for another Occ ("Attendance OCC13, 15") no longer shows on the Timetable, and no longer sends "sign your attendance" for it.
+- **One failure no longer stops the rest:** when one step of an alarm, the phone restarting or the background check fails, the next steps still run, so your class alarms are still set. Bug reports include the names of the app's last errors (where in the app, never your data), so a problem that keeps happening can be found.
+- **Behind the scenes:** checks that every screen, answer and alert shows a class the same way (time, room, online or in person), that alerts follow their rules, and that bad saved data never crashes the app. Every branch and pull request runs the tests, builds the APKs and scans for secrets, and downloads build libraries from Google's copy of Maven Central so a busy server no longer fails a build. A release now stops when the app changed but the version was not raised. Recurring bugs and their checks are listed in `docs/recurring-bugs.md`.
+
 ## 0.38.0 (versionCode 103)
 An optional AI helper for Oli, alarms in your clock app, and your events in the phone calendar.
 - **AI assistant (optional):** Settings → AI assistant takes your own key, endpoint (any OpenAI-compatible provider, https only) and model; tapping the version in App & maintenance opens the same box. When Oli does not understand, it asks the AI. The AI can look up your classes, deadlines, reminders, the shuttle, weather and the academic calendar through the app, and can propose a reminder, an alarm, a phone-calendar entry or marking a task done. Nothing changes until you tap Yes. Your message and the looked-up answers are sent to your provider; your login and keys never are. Without a key Oli works as before.
