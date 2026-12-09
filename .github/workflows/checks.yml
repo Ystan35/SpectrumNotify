@@ -88,7 +88,10 @@ jobs:
           java-version: 17
       - name: Placeholder Firebase config
         run: cp tools/ci/google-services.placeholder.json app/google-services.json
+      # only what ships in the APK: build tools (Android Gradle plugin, its netty etc.) never reach a phone
       - uses: gradle/actions/dependency-submission@v4
+        with:
+          dependency-graph-include-configurations: '^(debug|release)RuntimeClasspath$'
       - uses: actions/dependency-review-action@v4
         with:
           fail-on-severity: high
