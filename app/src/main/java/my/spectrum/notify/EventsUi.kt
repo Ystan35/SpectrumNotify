@@ -49,7 +49,7 @@ object EventsUi {
                 Type.LABEL, Ui.DIM, 6,
             )
         }
-        for ((e, d, min) in rows.take(40)) {
+        for ((e, d, _) in rows.take(40)) {
             val card = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(14))
@@ -67,8 +67,8 @@ object EventsUi {
             if (meta.isNotEmpty()) card.addView(tv(activity, meta.joinToString(" · "), Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(3), 0, 0); maxLines = 2 })
             val actions = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             // the clock app only rings at the next such time, so a one-off event days away gets no Alarm chip
-            val soon = d.atTime(min / 60, min % 60).atZone(zone()).toInstant().toEpochMilli() < System.currentTimeMillis() + 24 * 3600_000L
-            if (e.repeat == Events.REPEAT_WEEKLY || soon) actions.addView(activity.chip("Alarm", false, size = Type.LABEL) { alarmDialog(activity, e) },
+            val leads = ClockAlarm.usableLeads(e, d, java.time.ZonedDateTime.now(zone()))
+            if (leads.isNotEmpty()) actions.addView(activity.chip("Alarm", false, size = Type.LABEL) { alarmDialog(activity, e, d) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
             val phoneChip = activity.chip(if (e.calendarId != null) "In phone calendar" else "Add to phone calendar", false, size = Type.LABEL) { }
             phoneChip.setOnClickListener {
@@ -280,8 +280,10 @@ object EventsUi {
     }
 
     /** "Alarm": pick how long before the start, then the phone's clock app opens with the alarm filled in. */
-    private fun alarmDialog(activity: Activity, e: Events.Event) {
-        val leads = listOf(0, 10, 30, 60)
+    private fun alarmDialog(activity: Activity, e: Events.Event, day: LocalDate) {
+        // worked out at the tap: the list may have been open a while
+        val leads = ClockAlarm.usableLeads(e, day, java.time.ZonedDateTime.now(zone()))
+        if (leads.isEmpty()) { Toast.makeText(activity, "Too late for an alarm: it has started.", Toast.LENGTH_LONG).show(); return }
         fun ring(lead: Int) = Math.floorMod(e.remindFrom() - lead, DAY)
         AlertDialog.Builder(activity, Ui.dialogTheme)
             .setTitle("Alarm for “${e.title}”")

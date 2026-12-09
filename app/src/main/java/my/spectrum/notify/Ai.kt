@@ -28,10 +28,18 @@ object Ai {
     /** Null when the provider's status is fine. Redirects are not followed (the key would travel with them), so 3xx lands here. */
     fun statusProblem(code: Int): String? = if (code in 200..299) null else "The provider answered $code"
 
-    fun enabled(ctx: Context) = Prefs(ctx).aiKey.isNotEmpty()
-
     /** Cleartext is off in this app, and a key must never travel unencrypted. */
     fun httpsOnly(url: String) = url.trim().lowercase().startsWith("https://") && url.trim().length > 8
+
+    /** The host a key is sent to, lower case; "" when the address cannot be read. */
+    fun host(url: String): String = try { java.net.URI(url.trim()).host?.lowercase().orEmpty() } catch (e: Exception) { "" }
+
+    /**
+     * The saved key was given by the provider at [savedBase]: with a new endpoint on another host and no new key typed,
+     * Save or Test would hand that key to someone else, so it must be typed again.
+     */
+    fun keyNeedsReentry(savedBase: String, newBase: String, typedKey: String, savedKey: String): Boolean =
+        typedKey.isBlank() && savedKey.isNotEmpty() && host(savedBase) != host(newBase)
 
     private fun system(today: LocalDate) = "You are Oli, a short-spoken assistant for a university student. Today is $today. " +
         "Use the functions to look things up instead of guessing. To add a reminder, alarm or calendar entry, call the matching function: " +
@@ -52,20 +60,26 @@ object Ai {
         } catch (e: IOException) { throw e } catch (e: Exception) { throw IOException("Unexpected reply from the provider") } finally { c.disconnect() }
     }
 
+    /** The words of a final reply; "" when there are none (content is null next to a refusal, for one). */
+    fun answerText(message: JSONObject): String = message.str("content").trim()
+
     private fun msg(role: String, content: String) = JSONObject().put("role", role).put("content", content)
 
     /** A one-line request without tools: the Settings "Test connection". */
     fun chat(base: String, key: String, model: String, system: String, user: String): String =
         post(base, key, JSONObject().put("model", model).put("messages", JSONArray().put(msg("system", system)).put(msg("user", user))))
-            .optString("content")
+            .str("content")
 
-    /** The function calls in a reply message (none: it is the final answer). Calls without a name are dropped. */
+    /**
+     * The function calls in a reply message (none: it is the final answer). Calls without a name are dropped.
+     * str(), not optString(): Android's org.json turns a JSON null into the text "null".
+     */
     fun toolCalls(message: JSONObject): List<Call> {
         val arr = message.optJSONArray("tool_calls") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val f = o.optJSONObject("function") ?: return@mapNotNull null
-            f.optString("name").takeIf { it.isNotEmpty() }?.let { Call(o.optString("id"), it, f.optString("arguments")) }
+            f.str("name").takeIf { it.isNotEmpty() }?.let { Call(o.str("id"), it, f.str("arguments")) }
         }
     }
 
@@ -84,7 +98,7 @@ object Ai {
                 if (System.currentTimeMillis() > stop) return@repeat
                 val reply = post(p.aiBaseUrl, p.aiKey, JSONObject().put("model", p.aiModel).put("messages", messages).put("tools", AiTools.toolsJson()))
                 val calls = toolCalls(reply)
-                if (calls.isEmpty()) return Outcome(reply.optString("content").trim(), proposals)
+                if (calls.isEmpty()) return Outcome(answerText(reply), proposals)
                 messages.put(reply)
                 for (c in calls) {
                     val r = AiTools.call(ctx, c.name, c.args, proposals)

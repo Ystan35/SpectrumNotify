@@ -22,6 +22,21 @@ class AiCalendarTest {
         assertEquals("The provider answered 302", Ai.statusProblem(302))
         assertEquals("The provider answered 401", Ai.statusProblem(401))
     }
+    @Test fun nullContentIsNoAnswer() {
+        assertEquals("", Ai.answerText(org.json.JSONObject("{\"role\":\"assistant\",\"content\":null,\"refusal\":\"no\"}")))
+        assertEquals("hi", Ai.answerText(org.json.JSONObject("{\"content\":\" hi \"}")))
+        val c = Ai.toolCalls(org.json.JSONObject("{\"tool_calls\":[{\"id\":null,\"function\":{\"name\":\"next_class\",\"arguments\":null}}]}"))
+        assertEquals("", c[0].args)
+        assertEquals("", c[0].id)
+    }
+    @Test fun savedKeyIsNotSentToAnotherHost() {
+        val openai = "https://api.openai.com/v1"
+        assertTrue(Ai.keyNeedsReentry(openai, "https://openrouter.ai/api/v1", "", "sk-old"))
+        assertTrue(Ai.keyNeedsReentry(openai, "https://api.openai.com.evil.example/v1", " ", "sk-old"))
+        assertFalse(Ai.keyNeedsReentry(openai, "https://API.openai.com/v1/", "", "sk-old"))   // same host
+        assertFalse(Ai.keyNeedsReentry(openai, "https://openrouter.ai/api/v1", "sk-new", "sk-old"))   // a new key typed
+        assertFalse(Ai.keyNeedsReentry(openai, "https://openrouter.ai/api/v1", "", ""))   // nothing saved
+    }
     @Test fun onlyHttpsEndpoints() {
         assertTrue(Ai.httpsOnly("https://api.openai.com/v1"))
         assertFalse(Ai.httpsOnly("http://api.openai.com/v1"))

@@ -27,8 +27,11 @@ object SettingsBackup {
     /** Whole files that hold only your choices. */
     private val FILES = listOf("settings", "timetable", "courses", "shortcuts", "shuttle", "sections", "events", "shorts", "home")
 
-    /** This phone's own: its push id and which app version it has seen. Never exported, and kept on import. */
-    private val DEVICE = setOf("fcmToken", "buildVersionCode", "updateSeenCode")
+    /**
+     * This phone's own: its push id, which app version it has seen, and its phone-calendar link (the switch, and
+     * calendar entries still to delete). Never exported, and kept on import.
+     */
+    private val DEVICE = setOf("fcmToken", "buildVersionCode", "updateSeenCode", "calendarSync", "calOrphans")
 
     /** "health" mixes run state with your choices: only these keys travel. */
     private val HEALTH = Regex("^(hiddenEvents|hiddenMeta|doneTasks|dueDone:.*)$")
@@ -75,8 +78,12 @@ object SettingsBackup {
      * Reads and checks the whole file first. Throws with a message for the user when it is not a settings export;
      * a single value that is unsafe (wrong type, out of range, a non-web link, a changed Spectrum address, hidden
      * control characters, too long) is left out and counted in [Plan.skipped].
+     *
+     * Each event's phone-calendar id (calId) is a row number in the calendar of the phone that made the file: on
+     * another phone the same number is someone else's entry, which the next sync would overwrite or delete. So it is
+     * dropped, unless [keepCalendarLinks] (Undo, which puts back this phone's own export).
      */
-    fun read(text: String): Plan {
+    fun read(text: String, keepCalendarLinks: Boolean = false): Plan {
         val notOurs = IllegalArgumentException("This file is not a Spectrum Notify settings export.")
         if (text.length > MAX_BYTES) throw IllegalArgumentException("This file is too big to be a settings export.")
         val root = try { JSONObject(text) } catch (_: Exception) { throw notOurs }
@@ -94,7 +101,7 @@ object SettingsBackup {
                 if (++seen > MAX_KEYS) throw IllegalArgumentException("This file has far more settings than the app makes.")
                 // this phone's own keys and run state are not settings: ignored, not counted as unsafe
                 if (if (f == "health") !HEALTH.matches(k) else k in DEVICE) continue
-                val v = value(f, k, o.optJSONObject(k))
+                val v = value(f, k, o.optJSONObject(k))?.let { if (f == "events" && k == "list") events(it as String, keepCalendarLinks) else it }
                 if (v == null) { skipped++; bad.add(k) } else m[k] = v
             }
             out[f] = m
@@ -114,7 +121,7 @@ object SettingsBackup {
             val keep = plan.rejected[f].orEmpty()
             p.all.keys.filter { (if (f == "health") HEALTH.matches(it) else it !in DEVICE) && it !in keep }.forEach { e.remove(it) }
             for ((k, v) in m) when (v) {
-                is String -> e.putString(k, v)
+                is String -> e.putString(k, if (f == "events" && k == "list") relink(v, p.getString("list", null)) else v)
                 is Int -> e.putInt(k, v)
                 is Long -> e.putLong(k, v)
                 is Float -> e.putFloat(k, v)
@@ -143,6 +150,38 @@ object SettingsBackup {
             else -> (raw as? String)?.takeIf { safeText(it) && (file != "settings" || k != "site" || umSite(it)) }
         }
     }
+
+    /**
+     * The events list, or null when Events.all could not read it (it would fail on every screen that lists events).
+     * Without [keepLinks] each event loses its phone-calendar id: see [read].
+     */
+    internal fun events(raw: String, keepLinks: Boolean): String? {
+        return try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.get(i) as? JSONObject ?: return null
+                java.time.LocalDate.parse(o.getString("date"))
+                o.optString("endDate").takeIf { it.isNotEmpty() }?.let { java.time.LocalDate.parse(it) }
+                if (!keepLinks) o.remove("calId")
+            }
+            arr.toString()
+        } catch (_: Exception) { null }
+    }
+
+    /**
+     * An imported event that is already on this phone (same id) keeps this phone's calendar link, so importing your
+     * own export again does not add its entries to the phone calendar a second time.
+     */
+    internal fun relink(imported: String, local: String?): String = try {
+        val links = HashMap<Long, Long>()
+        JSONArray(local ?: "[]").let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.takeIf { it.has("calId") }?.let { links[it.optLong("id")] = it.optLong("calId") } }
+        val arr = JSONArray(imported)
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (!o.has("calId")) links[o.optLong("id")]?.let { o.put("calId", it) }
+        }
+        arr.toString()
+    } catch (_: Exception) { imported }
 
     private fun safeText(s: String) = s.length <= MAX_TEXT && !CONTROL.containsMatchIn(s) && !BAD_SCHEME.containsMatchIn(s) &&
         ANY_SCHEME.findAll(s).all { it.groupValues[1].lowercase() in setOf("http", "https") }

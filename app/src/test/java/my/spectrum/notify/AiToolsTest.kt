@@ -99,6 +99,18 @@ class AiToolsTest {
         assertNull(AiTools.parseArgs("[1,2]"))
     }
 
+    @Test fun nullArgumentsCountAsLeftOut() {
+        // Android's org.json reads a JSON null as the text "null": a course called "null", an end time "null"
+        val a = AiTools.parseArgs("""{"course":null,"end":null,"title":"x"}""")!!
+        assertTrue(!a.has("course") && !a.has("end"))
+        val e = AiTools.call(ctx, "create_reminder", """{"title":"x","date":"$tomorrow","start":"09:00","end":null,"note":null,"repeat":null,"remindersMin":null}""")
+            .proposal!!.confirm!!
+        assertEquals(9 * 60 + 30, e.endTime)
+        assertEquals(Events.REPEAT_NONE, e.repeat)
+        assertEquals(listOf(0), e.reminders)
+        assertEquals("Added by the assistant", e.note)
+    }
+
     @Test fun unknownToolOrBrokenArgsGiveTheModelAnError() {
         assertTrue(AiTools.call(ctx, "format_phone", "{}").text.startsWith("error:"))
         assertTrue(AiTools.call(ctx, "set_alarm", "oops").text.startsWith("error:"))

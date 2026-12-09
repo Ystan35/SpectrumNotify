@@ -224,20 +224,5 @@ object Events {
         .put("allDay", e.allDay).put("color", e.color).put("endDate", e.endDate?.format(DATE_FMT) ?: "")
         .apply { if (e.calendarId != null) put("calId", e.calendarId) }
 
-    /** Next occurrence epoch seconds (for alarm scheduling); null if none upcoming. */
-    fun nextOccurrenceEpoch(e: Event, now: java.time.ZonedDateTime): Long? {
-        val occ = e.upcoming(now.toLocalDate(), 30)
-        val today = now.toLocalDate()
-        val first = occ.firstOrNull { o ->
-            val d = o.first
-            val t = o.second
-            d.isAfter(today) || (d == today && t.isAfter(now.toLocalTime().minusMinutes(1)))
-        } ?: return null
-        return e.date.atStartOfDay(zone()).toInstant().epochSecond.let {
-            // rebuild from occurrence date, not stored date (weekly repeats differ)
-            first.first.atTime(first.second).atZone(zone()).toInstant().epochSecond
-        }
-    }
-
     private val DATE_FMT = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE
 }

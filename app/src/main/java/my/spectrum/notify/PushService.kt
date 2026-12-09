@@ -30,12 +30,7 @@ class PushService : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
+        // the Worker that registered this id was discontinued in v0.23.1: it is only kept
         Prefs(this).fcmToken = token
-        registerWithWorker(this)
-    }
-
-    companion object {
-        // Worker cloud-push registration removed (v0.23.1) — the Worker path is discontinued.
-        fun registerWithWorker(ctx: android.content.Context) { /* removed */ }
     }
 }

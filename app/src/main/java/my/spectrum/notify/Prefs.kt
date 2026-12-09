@@ -102,14 +102,6 @@ class Prefs(ctx: Context) {
     var cloudPush: Boolean
         get() = sp.getBoolean("cloudPush", false)
         set(v) { sp.edit().putBoolean("cloudPush", v).apply() }
-    /** URL of the poller's /register endpoint, e.g. https://...workers.dev/register */
-    var workerUrl: String
-        get() = (sp.getString("workerUrl", "") ?: "").trim()
-        set(v) { sp.edit().putString("workerUrl", v.trim()).apply() }
-    /** Shared key the Worker checks on /register (same value as its adminKey). */
-    var workerKey: String
-        get() = try { secure?.getString("workerKey", "") ?: "" } catch (e: Exception) { "" }
-        set(v) { try { secure?.edit()?.putString("workerKey", v)?.commit() } catch (e: Exception) { } }
     /** AI assistant (OpenAI-format provider, bring your own key). Empty key = AI off. */
     var aiKey: String
         get() = try { secure?.getString("aiKey", "") ?: "" } catch (e: Exception) { "" }

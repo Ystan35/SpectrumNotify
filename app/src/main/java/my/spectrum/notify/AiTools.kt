@@ -26,8 +26,14 @@ object AiTools {
     private fun err(msg: String) = Result("error: $msg")
     private fun answered(ctx: Context, r: Assistant.Reply) = Result(r.text.take(2000))
 
-    /** Tool arguments from the model; null when it is not a JSON object (the model gets an error and may retry). */
-    fun parseArgs(raw: String): JSONObject? = try { JSONObject(raw.ifBlank { "{}" }) } catch (e: Exception) { null }
+    /**
+     * Tool arguments from the model; null when it is not a JSON object (the model gets an error and may retry).
+     * A null value counts as left out: models send {"course": null} for an optional field, and Android's org.json
+     * reads that as the text "null" (a course called "null", a note "null").
+     */
+    fun parseArgs(raw: String): JSONObject? = try {
+        JSONObject(raw.ifBlank { "{}" }).apply { keys().asSequence().toList().filter { isNull(it) }.forEach { remove(it) } }
+    } catch (e: Exception) { null }
 
     private fun isoDate(s: String): LocalDate? = try { LocalDate.parse(s.trim()) } catch (e: Exception) { null }
     private fun hm(s: String): Int? = parseHm(s)?.let { it.first * 60 + it.second }

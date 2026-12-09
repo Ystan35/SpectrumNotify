@@ -482,8 +482,16 @@ class SettingsActivity : BaseActivity() {
         val key = into.field("", if (p.aiKey.isEmpty()) "API key" else "Saved ••••" + p.aiKey.takeLast(4) + " (leave empty to keep)", password = true)
         val base = into.field(p.aiBaseUrl, "Endpoint, e.g. https://api.openai.com/v1")
         val model = into.field(p.aiModel, "Model, e.g. gpt-4o-mini")
+        // a key belongs to the provider it came from: a new endpoint host needs its own key typed in
+        fun keyFits(): Boolean {
+            if (!Ai.keyNeedsReentry(p.aiBaseUrl, base.text.toString(), key.text.toString(), p.aiKey)) return true
+            key.error = "Enter the key for this endpoint. The saved key is for ${Ai.host(p.aiBaseUrl)}."
+            key.requestFocus()
+            return false
+        }
         fun save(): Boolean {
             if (!Ai.httpsOnly(base.text.toString())) { base.error = "Must start with https://"; return false }
+            if (!keyFits()) return false
             if (key.text.isNotBlank()) { p.aiKey = key.text.toString(); key.setText("") }
             p.aiBaseUrl = base.text.toString(); p.aiModel = model.text.toString()
             return true
@@ -491,6 +499,7 @@ class SettingsActivity : BaseActivity() {
         into.btn("Save") { if (save()) Toast.makeText(this, "Saved. Oli will use it when it does not understand.", Toast.LENGTH_SHORT).show() }
         into.btn("Test connection") {
             if (!Ai.httpsOnly(base.text.toString())) { base.error = "Must start with https://"; return@btn }
+            if (!keyFits()) return@btn
             val k = key.text.toString().trim().ifEmpty { p.aiKey }
             if (k.isEmpty()) { key.error = "Enter a key first"; return@btn }
             val b = base.text.toString(); val m = model.text.toString().trim().ifEmpty { "gpt-4o-mini" }
@@ -675,7 +684,7 @@ class SettingsActivity : BaseActivity() {
         LinksEditor.renderSection(this, linksBox)
         undoImport?.let { before ->
             undoImport = null
-            undoBar("Settings imported") { SettingsBackup.apply(this, SettingsBackup.read(before)); afterImport() }
+            undoBar("Settings imported") { SettingsBackup.apply(this, SettingsBackup.read(before, keepCalendarLinks = true)); afterImport() }
         }
         val vis = if (Scheduler.canExact(this)) View.GONE else View.VISIBLE
         alarmBtn.visibility = vis
