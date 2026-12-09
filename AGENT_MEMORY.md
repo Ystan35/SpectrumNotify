@@ -6,6 +6,10 @@
 - **Ask about addon ideas**: before starting a new task, ask whether the user has any addon/feature ideas to fold into the same round, instead of just executing.
 - **Version bump**: bump `versionCode` + `versionName` in `app/build.gradle.kts` when shipping user-visible changes — CI auto-syncs `latest.json` and users get update notifications. Forgetting this made "Check for update" wrongly say "latest".
 
+## Git conventions (user-mandated)
+
+- **Branch naming, always `<function type>/<function focus>`**: the type is the kind of change (`fix`, `feat`, `refactor`, `chore`, `docs`, `ci`, `test`), and the focus is what it is about, in short kebab-case. Examples: `fix/ui-accessibility`, `fix/settings-import-calendar-ids`, `feat/ai-assistant`. Never tool- or session-generated names such as `claude/...` or `ccr-...`.
+
 ## Prediction sources (established decisions)
 
 - Occ **prediction** for the confirm dialog = **attendance/event-name learning** (`my_groups` from `Groups.learn`, i.e. the user's attendance events). NOT the page-availability detection (that only populates the full Occ list options).
