@@ -225,4 +225,168 @@ class UiShots {
         Shots.write(out, "stage2.json")
         java.io.File(Shots.outDir, "stage2-errors.txt").writeText(log.toString())
     }
+
+    /** Makes the phone look like it has a speech service, so Oli shows the mic button. */
+    private fun fakeSpeech() {
+        val pm = org.robolectric.Shadows.shadowOf(ctx.packageManager)
+        val cn = android.content.ComponentName("com.example.speech", "com.example.speech.Rec")
+        pm.addServiceIfNotPresent(cn)
+        pm.addIntentFilterForService(cn, android.content.IntentFilter(android.speech.RecognitionService.SERVICE_INTERFACE))
+    }
+
+    private fun method(obj: Any, name: String, n: Int) = obj.javaClass.declaredMethods.first { it.name == name && it.parameterCount == n }.also { it.isAccessible = true }
+
+    @Test fun stage3OliAndShuttle() {
+        val out = ArrayList<Shots.Finding>()
+        val log = StringBuilder()
+        fun step(name: String, block: () -> Unit) {
+            try { block() } catch (e: Throwable) {
+                val c = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
+                log.append("$name: ${c.javaClass.simpleName}: ${c.message}\n${c.stackTrace.take(8).joinToString("\n")}\n\n")
+            }
+        }
+        fakeSpeech()
+        log.append("speech available: ${Voice.available(ctx)}\n")
+        Prefs(ctx).voiceInput = true
+        fun p(intent: String, vararg slots: Pair<String, String>) = Assistant.Parsed(intent, 0.99f, mapOf(*slots))
+        // the on-device model can't run off the phone: each answer comes from the same reply builder the model routes to
+        val chats: List<Pair<String, () -> Assistant.Reply>> = listOf(
+            "When is my next class?" to { Assistant.nextClass(ctx, p("next_class")) },
+            "What's due this week?" to { Assistant.deadlines(ctx, p("deadlines", "DATE" to "this week"), "What's due this week?") },
+            "What classes do I have tomorrow?" to { Assistant.classesOn(ctx, p("classes_on", "DATE" to "tomorrow"), "What classes do I have tomorrow?") },
+            "Bus from KK13 to FSKTM" to { Assistant.route(ctx, p("route"), "Bus from KK13 to FSKTM") },
+            "do my essay for WIA2001" to { method(Assistant, "schoolwork", 2).invoke(Assistant, ctx, p("schoolwork")) as Assistant.Reply },
+            "I feel really stressed about exams" to { Assistant.answer(ctx, "I feel really stressed about exams") },
+            "someone is following me help" to { Assistant.answer(ctx, "someone is following me help") },
+        )
+        for (v in Shots.ALL) {
+            step("oli welcome ${v.id}") {
+                val a = open(AssistantActivity::class.java, v)
+                out += Shots.capture(a, "3-oli-welcome", v, full = false)
+                method(a, "micLook", 1).invoke(a, true); Shots.idle()
+                out += Shots.capture(a, "3-oli-listening", v, full = false)
+                method(a, "micLook", 1).invoke(a, false); Shots.idle()
+                val before = latest()
+                method(a, "micAllowed", 0).invoke(a); Shots.idle()
+                val d = latest()
+                if (d != null && d !== before && d.isShowing) { out += Shots.captureDialog(a, d, "3-oli-mic-ask", v); d.dismiss() }
+                else log.append("mic ask ${v.id}: no dialog\n")
+            }
+            // three chats: classes and deadlines; bus, coursework and a caring reply; an emergency
+            for ((n, range) in listOf(0..2, 3..5, 6..6).withIndex()) step("oli chat ${n + 1} ${v.id}") {
+                val a = open(AssistantActivity::class.java, v)
+                val bubble = method(a, "bubble", 2)
+                val show = method(a, "show", 2)
+                for ((q, r) in chats.slice(range)) {
+                    bubble.invoke(a, q, true)
+                    val reply = try { r() } catch (e: Throwable) { log.append("oli '$q' ${v.id}: ${e.javaClass.simpleName}: ${e.message}\n"); null }
+                    if (reply != null) show.invoke(a, reply, q)
+                    Shots.idle()
+                }
+                out += Shots.capture(a, "3-oli-chat${n + 1}", v)
+            }
+            step("shuttle navigate ${v.id}") {
+                val a = open(ShuttleActivity::class.java, v, Intent(ctx, ShuttleActivity::class.java)
+                    .putExtra(ShuttleActivity.EXTRA_FROM, "KK13").putExtra(ShuttleActivity.EXTRA_TO, "FSKTM"))
+                out += Shots.capture(a, "3-shuttle-navigate", v)
+            }
+            step("shuttle empty ${v.id}") {
+                out += Shots.capture(open(ShuttleActivity::class.java, v), "3-shuttle-start", v)
+            }
+            step("shuttle explore ${v.id}") {
+                val a = open(ShuttleActivity::class.java, v, Intent(ctx, ShuttleActivity::class.java)
+                    .putExtra(ShuttleActivity.EXTRA_ROUTE, "AB").putExtra(ShuttleActivity.EXTRA_FROM, "KK13"))
+                out += Shots.capture(a, "3-shuttle-explore", v)
+            }
+            // the other screens reached from Home, Courses and Settings
+            step("materials ${v.id}") {
+                out += Shots.capture(open(MaterialsActivity::class.java, v, Intent(ctx, MaterialsActivity::class.java)
+                    .putExtra(MaterialsActivity.EXTRA_ID, 152L).putExtra(MaterialsActivity.EXTRA_CODE, "WIA2001")), "3-materials", v)
+            }
+            step("sections ${v.id}") {
+                out += Shots.capture(open(SectionsActivity::class.java, v, Intent(ctx, SectionsActivity::class.java)
+                    .putExtra(SectionsActivity.EXTRA_ID, 152L).putExtra(SectionsActivity.EXTRA_NAME, "WIA2001 Database")), "3-sections", v)
+            }
+            step("attendance ${v.id}") { out += Shots.capture(open(AttendanceActivity::class.java, v), "3-attendance", v) }
+            step("account ${v.id}") { out += Shots.capture(open(AccountActivity::class.java, v), "3-account", v) }
+            step("catalog ${v.id}") { out += Shots.capture(open(CatalogActivity::class.java, v), "3-catalog", v) }
+            step("feedback ${v.id}") { out += Shots.capture(open(FeedbackActivity::class.java, v), "3-feedback", v) }
+        }
+        Shots.write(out, "stage3.json")
+        java.io.File(Shots.outDir, "stage3-errors.txt").writeText(log.toString())
+    }
+
+    /** Keeps only the calendar entries [keep] says yes to (the sample student's classes are in state.json "cal"). */
+    private fun keepClasses(keep: (org.json.JSONObject) -> Boolean) {
+        val f = java.io.File(ctx.filesDir, "state.json")
+        val st = org.json.JSONObject(f.readText())
+        val cal = st.getJSONArray("cal")
+        val out = org.json.JSONArray()
+        for (i in 0 until cal.length()) cal.getJSONObject(i).let { if (keep(it)) out.put(it) }
+        f.writeText(st.put("cal", out).toString())
+    }
+
+    /** A placed widget drawn at [wDp]×[hDp] on a plain wallpaper, as the launcher would size it. */
+    private fun widgetShot(provider: Class<out android.appwidget.AppWidgetProvider>, layout: Int, wDp: Int, hDp: Int,
+                           wall: Int, name: String, v: Shots.Variation, refresh: () -> Unit): List<Shots.Finding> {
+        val mgr = android.appwidget.AppWidgetManager.getInstance(ctx)
+        val sh = org.robolectric.Shadows.shadowOf(mgr)
+        val id = sh.createWidget(provider, layout)
+        mgr.updateAppWidgetOptions(id, android.os.Bundle().apply {
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, wDp); putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, wDp)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, hDp); putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, hDp)
+        })
+        refresh(); Shots.idle()
+        val w = sh.getViewFor(id)
+        (w.parent as? ViewGroup)?.removeView(w)
+        val d = ctx.resources.displayMetrics.density
+        val pad = (16 * d).toInt()
+        val frame = android.widget.FrameLayout(ctx).apply { setBackgroundColor(wall); setPadding(pad, pad, pad, pad) }
+        frame.addView(w, android.widget.FrameLayout.LayoutParams((wDp * d).toInt(), (hDp * d).toInt()))
+        val fw = (wDp * d).toInt() + 2 * pad; val fh = (hDp * d).toInt() + 2 * pad
+        frame.measure(View.MeasureSpec.makeMeasureSpec(fw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(fh, View.MeasureSpec.EXACTLY))
+        frame.layout(0, 0, fw, fh)
+        val r = Shots.captureWindow(frame, name, v)
+        return r
+    }
+
+    @Test fun stage4Widgets() {
+        val out = ArrayList<Shots.Finding>()
+        val log = StringBuilder()
+        fun step(name: String, block: () -> Unit) {
+            try { block() } catch (e: Throwable) {
+                val c = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
+                log.append("$name: ${c.javaClass.simpleName}: ${c.message}\n${c.stackTrace.take(8).joinToString("\n")}\n\n")
+            }
+        }
+        val dark = 0xFF2B3440.toInt(); val light = 0xFFD9E2EC.toInt()
+        // the launcher draws widgets with the phone's own font size, not the app's Text size
+        val normal = Shots.Variation("light", "Phone font normal", 1, 0, false); val big = Shots.Variation("large", "Phone font 1.3×", 1, 0, false)
+        val sizes = listOf("2x1" to (176 to 80), "2x2" to (176 to 176), "4x2" to (360 to 176))
+        val states = listOf<Pair<String, () -> Unit>>(
+            "live" to { },
+            "upcoming" to { keepClasses { c -> c.optLong("timestart") > System.currentTimeMillis() / 1000 }; ctx.getSharedPreferences("timetable", 0).edit().clear().commit() },
+            "none" to { keepClasses { false }; ctx.getSharedPreferences("timetable", 0).edit().clear().commit() },
+            "loggedout" to { Prefs(ctx).clearToken() },
+        )
+        for ((fv, scale) in listOf(normal to 1f, big to 1.3f)) {
+            org.robolectric.RuntimeEnvironment.setFontScale(scale)
+            for ((st, prep) in states) {
+                Shots.seed(ctx); Shots.apply(ctx, normal)
+                step("next class $st ${fv.id}") {
+                    prep()
+                    for ((sz, wh) in sizes) out += widgetShot(NextClassWidget::class.java, R.layout.widget_next_class, wh.first, wh.second,
+                        if (st == "live") dark else light, "4-next-$st-$sz", fv) { NextClassWidget.updateAll(ctx) }
+                }
+            }
+            Shots.seed(ctx); Shots.apply(ctx, normal)
+            for ((sz, wh) in listOf("1x2" to (88 to 176), "2x2" to (176 to 176), "4x2" to (360 to 176), "2x4" to (176 to 360), "4x1" to (360 to 80)))
+                step("links $sz ${fv.id}") {
+                    out += widgetShot(UmLinksWidget::class.java, R.layout.widget_links, wh.first, wh.second, dark, "4-links-$sz", fv) { UmLinksWidget.updateAll(ctx) }
+                }
+        }
+        org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        Shots.write(out, "stage4.json")
+        java.io.File(Shots.outDir, "stage4-errors.txt").writeText(log.toString())
+    }
 }
