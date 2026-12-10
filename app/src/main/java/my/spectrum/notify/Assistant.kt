@@ -804,10 +804,11 @@ object Assistant {
         val t = text?.lowercase(Locale.ROOT)?.replace(" ", "") ?: return null
         if (t == "noon") return 12 * 60
         if (t == "midnight") return 0
-        val m = Regex("^(\\d{1,2})(?:[:.](\\d{2}))?(am|pm)?$").find(t) ?: return null
+        // "830am" and "0830" have no colon; "1430h" / "1430hrs" is the 24-hour clock
+        val m = Regex("^(\\d{1,2})(?:[:.]?(\\d{2}))?(am|pm|h|hrs?)?$").find(t) ?: return null
         var h = m.groupValues[1].toInt()
         val min = m.groupValues[2].ifEmpty { "0" }.toInt()
-        val ap = m.groupValues[3]
+        val ap = m.groupValues[3].takeIf { it == "am" || it == "pm" }.orEmpty()
         if (h > 23 || min > 59 || (ap.isNotEmpty() && h > 12)) return null
         if (ap == "pm" && h < 12) h += 12
         if (ap == "am" && h == 12) h = 0
@@ -817,7 +818,7 @@ object Assistant {
     private fun addReminder(ctx: Context, p: Parsed, q: String): Reply {
         val now = ZonedDateTime.now(zone())
         // the model sometimes keeps the day in the task ("call mum tomorrow"): move it to the date
-        var taskText = p.slots["TASK"]
+        var taskText = p.slots["TASK"] ?: reminderTask(q)
         var dateText = p.slots["DATE"]
         if (dateText == null && taskText != null) TRAILING_DAY.find(taskText)?.let { m ->
             dateText = m.groupValues[1]; taskText = taskText!!.substring(0, m.range.first).trim().ifEmpty { null }
@@ -1313,8 +1314,21 @@ object Assistant {
             actions = named.ifEmpty { all }.take(4).map { courseAction(ctx, it) })
     }
 
-    private val REMIND = Regex("""\b(remind me|set (a |an )?reminder|add (a )?reminder|reminder (on|for))\b""", RegexOption.IGNORE_CASE)
-    private val CLOCK = Regex("""\b\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)\b""", RegexOption.IGNORE_CASE)
+    // "set me an reminder tomorrow 830am …" fell through to tomorrow's classes (ticket SN-WFWLJ): "set me a/an reminder",
+    // "set reminder", "create/make a reminder" and "reminder to/at" are reminders too
+    internal val REMIND = Regex("""\b(remind me|(set|add|create|make)( me)? (a |an )?reminder|reminder (on|for|to|at))\b""", RegexOption.IGNORE_CASE)
+    // "9am", "9.30pm", "14:00 pm" and, without the colon, "830am"; "0830" and "1430h" on a 24-hour clock (not "2026", a year)
+    internal val CLOCK = Regex("""\b\d{1,2}(?:[:.]?\d{2})?\s*(?:am|pm)\b|\b0\d[0-5]\d\b|\b(?:[01]\d|2[0-3])[0-5]\d\s*(?:h|hrs?)\b""", RegexOption.IGNORE_CASE)
+    private val REMIND_TASK = Regex("""\b(?:reminder|remind me)\b.*?\bto\s+(.+)$""", RegexOption.IGNORE_CASE)
+
+    /** What to be reminded of, from the words after "to" ("… tomorrow 830am to submit the tutorial 6b"); null if none. */
+    internal fun reminderTask(q: String): String? {
+        val t = REMIND_TASK.find(q.trim().trimEnd('.', '!', '?'))?.groupValues?.get(1) ?: return null
+        val cleaned = t.replace(CLOCK, " ").replace(Regex("""\b(at|on|by)\s*$""", RegexOption.IGNORE_CASE), " ")
+            .let { TRAILING_DAY.find(it)?.let { m -> it.substring(0, m.range.first) } ?: it }
+            .replace(Regex("""\s+"""), " ").trim().removeSuffix(" at").trim()
+        return cleaned.ifEmpty { null }
+    }
     private val EVENT_NAME = Regex("""\bevent\s*:\s*([^,.\n]+)""", RegexOption.IGNORE_CASE)
     private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
     private val ABS_DATE = Regex("""\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s+(20\d\d))?\b""", RegexOption.IGNORE_CASE)
