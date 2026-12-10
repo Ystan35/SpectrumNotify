@@ -64,6 +64,10 @@ class MainActivity : BaseActivity() {
     internal lateinit var whatsNewBox: LinearLayout
     internal var whatsNewSig = "-"
     private lateinit var dueSection: LinearLayout
+    private lateinit var dueFold: Fold
+    private lateinit var eventsFold: Fold
+    /** The Get set up card's fold, while the card shows (SetupGuide). */
+    internal var setupFold: Fold? = null
     private lateinit var dueRow: LinearLayout
     private lateinit var eventsSection: LinearLayout
     private lateinit var eventsList: LinearLayout
@@ -184,7 +188,10 @@ class MainActivity : BaseActivity() {
         attachPullToRefresh(scroll) { startRefresh() }
         // scrollable column, bottom bar pinned under it (weighted heights so scrolling works)
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        page.addView(scroll, lp(MATCH, 0, 1f))
+        // the page scrolls under the floating What's new note (whatsNewBox, added once it exists below)
+        val scrollHolder = FrameLayout(this)
+        scrollHolder.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        page.addView(scrollHolder, lp(MATCH, 0, 1f))
 
         // app title row: THE shared header (same implementation as every page)
         // the greeting is the page title, in the same header as every tab (toolbox + theme switch at its end)
@@ -225,9 +232,8 @@ class MainActivity : BaseActivity() {
         }
         content.addView(refreshBar, lp(MATCH, dp(4)).apply { bottomMargin = dp(8) })
 
-        // after an update, once: what the new version brings (WhatsNew.kt); empty the rest of the time
+        // after an update, once: a small note floating above the bottom bar (WhatsNew.kt, R1); empty the rest of the time
         whatsNewBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(whatsNewBox, lp(MATCH, WRAP))
 
         // the next class leads; the setup guide comes after it (it used to push the class below the fold)
         heroBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "guide:hero" }
@@ -242,11 +248,11 @@ class MainActivity : BaseActivity() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        dueSection.addView(sectionLabel("DUE SOON").apply {
-            setPadding(dp(2), dp(26), 0, dp(10))
-        })
+        // folds like the Settings cards, with a one-line summary (R2)
+        dueFold = foldCard("Due soon", R.drawable.ic_timer, "due") { render() }
+        dueSection.addView(dueFold.card, lp(MATCH, WRAP).apply { topMargin = dp(16) })
         dueRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        dueSection.addView(HorizontalScrollView(this).apply {
+        dueFold.body.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(dueRow)
         })
@@ -257,12 +263,15 @@ class MainActivity : BaseActivity() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        eventsSection.addView(sectionLabel("YOUR EVENTS").apply {
-            setPadding(dp(2), dp(26), 0, dp(10))
-        })
+        eventsFold = foldCard("Your events", R.drawable.ic_date_range, "events") { render() }
+        eventsSection.addView(eventsFold.card, lp(MATCH, WRAP).apply { topMargin = dp(16) })
         eventsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        eventsSection.addView(eventsList)
+        eventsFold.body.addView(eventsList)
         content.addView(eventsSection, lp(MATCH, WRAP))
+
+        scrollHolder.addView(whatsNewBox, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply {
+            leftMargin = dp(12); rightMargin = dp(12); bottomMargin = dp(12)
+        })
 
         // shared bottom nav; keep a reference to the bell dot for the unread marker
         navBar = bottomNav(MainActivity::class.java)
@@ -377,6 +386,7 @@ class MainActivity : BaseActivity() {
         renderHero(loggedIn)
         renderDue()
         renderEvents()
+        Fold.showHint(this, listOf(setupFold, dueFold, eventsFold))
         renderBell()
     }
 
@@ -981,6 +991,10 @@ class MainActivity : BaseActivity() {
         if (rows.isEmpty()) return
         eventsList.removeAllViews()
         val nowMin = LocalDateTime.now(zone()).let { it.hour * 60 + it.minute }
+        // "4 events · next Tomorrow 20:00": the next one not over yet
+        val nextEv = rows.firstOrNull { (e, d, m) -> d.isAfter(today) || e.allDay || m >= nowMin }
+        eventsFold.summary("${rows.size} event" + (if (rows.size == 1) "" else "s") + (nextEv?.let { (e, d, m) ->
+            " · next " + EventsUi.fmtDate(d) + if (e.allDay) "" else " " + EventsUi.fmtMin(m) } ?: ""))
         val shown = rows.take(5)
         for ((e, d, min) in shown) {
             // over for today (ticket SN-N3UAY): greyed with a Done label; it drops off tomorrow as before
@@ -1013,6 +1027,9 @@ class MainActivity : BaseActivity() {
         if (sig == dueSig) return
         dueSig = sig
         dueSection.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
+        // "3 due · next in 2h"
+        val open = items.filter { !done(it) }
+        dueFold.summary(if (open.isEmpty()) "All done" else "${open.size} due · next in ${relShort(open.minOf { it.ts } - now)}")
         dueRow.removeAllViews()
         for (d in items) {
             val left = d.ts - now

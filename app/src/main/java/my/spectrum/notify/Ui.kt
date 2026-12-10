@@ -1278,3 +1278,80 @@ fun yIn(v: View, ancestor: View): Int {
 }
 
 fun lp(w: Int, h: Int, weight: Float = 0f) = android.widget.LinearLayout.LayoutParams(w, h, weight)
+
+/**
+ * A Home section that folds like the Settings cards (R2): a header with an icon, the title, a one-line [summary]
+ * and a chevron that always shows, over a [body]. Open the first time; the fold state is remembered per [key].
+ * [hint] is the one-time "Tap a heading to fold it" line under the header; Home shows it on the first card only.
+ */
+class Fold(val card: LinearLayout, val body: LinearLayout, val hint: TextView, private val summaryTv: TextView) {
+    internal var describe: () -> Unit = {}
+    fun summary(s: String) { summaryTv.text = s; summaryTv.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE; describe() }
+
+    companion object {
+        private fun sp(ctx: Context) = ctx.getSharedPreferences("ui", Context.MODE_PRIVATE)
+        fun isOpen(ctx: Context, key: String) = sp(ctx).getBoolean("fold:$key", true)
+        fun setOpen(ctx: Context, key: String, open: Boolean) = sp(ctx).edit().putBoolean("fold:$key", open).apply()
+        /** The hint goes once anything has been folded. */
+        fun hintDone(ctx: Context) = sp(ctx).getBoolean("foldHintDone", false)
+        fun setHintDone(ctx: Context) = sp(ctx).edit().putBoolean("foldHintDone", true).apply()
+
+        /** Shows the hint under the first visible card of [folds] only, until something has been folded. */
+        fun showHint(ctx: Context, folds: List<Fold?>) {
+            fun shown(v: View): Boolean { var x: View? = v; repeat(3) { if (x == null) return true; if (x!!.visibility != View.VISIBLE) return false; x = x!!.parent as? View }; return true }
+            val first = if (hintDone(ctx)) null else folds.firstOrNull { it != null && it.card.parent != null && shown(it.card) }
+            folds.forEach { it?.hint?.visibility = if (it === first && isOpenTag(it!!)) View.VISIBLE else View.GONE }
+        }
+        private fun isOpenTag(f: Fold) = f.body.visibility == View.VISIBLE
+    }
+}
+
+fun Activity.foldCard(title: String, icon: Int, key: String, onToggle: (Boolean) -> Unit = {}): Fold {
+    val ctx = this
+    val card = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        background = roundBg(Ui.BAR, Ui.BORDER, ctx, Radius.LG)
+    }
+    val head = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(Ui.touch(56))
+        setPadding(dp(14), dp(6), dp(10), dp(6))
+        isClickable = true
+        background = rippleBg(0, 0, ctx, Radius.LG)
+    }
+    head.addView(ImageView(ctx).apply { setImageResource(icon); setColorFilter(Ui.CYAN); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+        LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(12) })
+    val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    texts.addView(tv(title, Type.BODY_L, Ui.TEXT, true).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
+    val summary = tv("", Type.CAPTION, Ui.DIM).apply { visibility = View.GONE }
+    texts.addView(summary)
+    head.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    val chevron = ImageView(ctx).apply { setImageResource(R.drawable.ic_chevron_right); setColorFilter(Ui.DIM); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+    head.addView(chevron, LinearLayout.LayoutParams(dp(24), dp(24)))
+    card.addView(head)
+    val hint = tv("Tap a heading to fold it", Type.CAPTION, Ui.CYAN).apply { setPadding(dp(50), 0, dp(14), dp(8)); visibility = View.GONE }
+    card.addView(hint)
+    val body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), dp(12)) }
+    card.addView(body)
+    val f = Fold(card, body, hint, summary)
+    fun draw(open: Boolean) {
+        body.visibility = if (open) View.VISIBLE else View.GONE
+        chevron.rotation = if (open) 90f else 0f
+        f.describe()
+    }
+    f.describe = {
+        val open = body.visibility == View.VISIBLE
+        head.contentDescription = "$title. ${summary.text}. " + if (open) "Open, tap to fold" else "Folded, tap to open"
+    }
+    draw(Fold.isOpen(ctx, key))
+    head.setOnClickListener {
+        val open = body.visibility != View.VISIBLE
+        (card.parent as? ViewGroup)?.let { android.transition.TransitionManager.beginDelayedTransition(it, android.transition.AutoTransition().setDuration(160)) }
+        Fold.setOpen(ctx, key, open)
+        if (!open) { Fold.setHintDone(ctx); hint.visibility = View.GONE }
+        draw(open)
+        onToggle(open)
+    }
+    return f
+}
