@@ -389,7 +389,7 @@ class SettingsActivity : BaseActivity() {
             FeedbackActivity.open(this)
         }
         target = accordion(col, "APP & MAINTENANCE", icon = R.drawable.ic_settings,
-            contents = listOf("Check now", "Update", "Test notification", "Alarms", "Battery", "Diagnostic lines", "Phone calendar"),
+            contents = listOf("Check now", "What's new", "Update", "Test notification", "Alarms", "Battery", "Diagnostic lines", "Phone calendar"),
             summary = "Version " + packageManager.getPackageInfo(packageName, 0).versionName)
         // tapping the version opens the AI key dialog as a shortcut
         target.label("Version " + packageManager.getPackageInfo(packageName, 0).versionName, Type.CAPTION, Ui.DIM, 4).setOnClickListener { showAiDialog() }
@@ -451,6 +451,9 @@ class SettingsActivity : BaseActivity() {
             save()
             Scheduler.pollNow(this)
             Toast.makeText(this, "Checking Spectrum...", Toast.LENGTH_SHORT).show()
+        }
+        target.action("What's new", "What changed in this version and the last few.") {
+            showWhatsNew(WhatsNew.recent(this))
         }
         target.action("Check for app update", "Compares this build with the latest release on GitHub. If a newer version exists, its download starts.") {
             Thread {

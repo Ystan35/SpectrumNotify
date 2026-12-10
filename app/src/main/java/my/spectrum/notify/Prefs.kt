@@ -209,6 +209,10 @@ class Prefs(ctx: Context) {
     var updateSeenCode: Int
         get() = sp.getInt("updateSeenCode", 0)
         set(v) { sp.edit().putInt("updateSeenCode", v).apply() }
+    /** versionCode whose What's new this phone has shown (Home's card after an update). */
+    var whatsNewSeen: Int
+        get() = sp.getInt("whatsNewSeen", 0)
+        set(v) { sp.edit().putInt("whatsNewSeen", v).apply() }
 
     /** Show debug/system lines (Check OK, skipped-item notes) in the notification list. Default off. */
     var debugLog: Boolean

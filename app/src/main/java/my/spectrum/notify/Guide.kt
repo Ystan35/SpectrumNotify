@@ -77,10 +77,13 @@ object Guide {
     fun restart(ctx: Context) = set(ctx, "replay")
 
     /** Installed fresh, not updated from an older version (people updating already know the app). */
-    private fun freshInstall(ctx: Context): Boolean = try {
+    internal fun freshInstall(ctx: Context): Boolean = try {
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
         pi.firstInstallTime == pi.lastUpdateTime
     } catch (_: Exception) { false }
+
+    /** The tour is not running and will not start: other cards on Home (What's new) may show. */
+    fun idle(ctx: Context): Boolean = stage(ctx).let { it == "done" || (it == "" && !freshInstall(ctx)) }
 
     /** A tab was shown: put up the guide's step if it is on this tab. */
     fun maybeShow(a: Activity) {

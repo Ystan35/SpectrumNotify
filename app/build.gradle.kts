@@ -12,8 +12,8 @@ android {
         applicationId = "my.spectrum.notify"
         minSdk = 26
         targetSdk = 34
-        versionCode = 104
-        versionName = "0.38.1"
+        versionCode = 105
+        versionName = "0.39.0"
     }
 
     signingConfigs {
@@ -48,6 +48,27 @@ android {
         // Robolectric downloads its Android jars while the tests run: from the same mirror (see settings.gradle.kts)
         unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/") }
     }
+}
+
+/** What's new: CHANGELOG.md goes into the app as an asset (whatsnew.md), so Home and Settings show the same words as the release. */
+abstract class WhatsNewAsset : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val changelog: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        changelog.get().asFile.copyTo(outputDir.get().file("whatsnew.md").asFile, overwrite = true)
+    }
+}
+val whatsNewAsset = tasks.register<WhatsNewAsset>("whatsNewAsset") {
+    changelog.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
+}
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(whatsNewAsset, WhatsNewAsset::outputDir) }
 }
 
 dependencies {

@@ -8,6 +8,8 @@
 # Compared with the last release tag (vX.Y.Z), so run it on a checkout with tags (fetch-depth: 0):
 #   1. app code changed since the tag  ->  versionCode must be higher than the tag's
 #   2. versionCode higher than the tag's  ->  CHANGELOG.md has "## <versionName> (versionCode <code>)"
+#   3. that entry starts with a one-line summary and has "- **Title:** ..." items: the app's What's new card and the
+#      GitHub release page show them (tools/release_notes.sh)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -42,6 +44,16 @@ if [ "$app_changed" = 1 ] && [ "$code" -le "$tag_code" ]; then
 fi
 if [ "$code" -gt "$tag_code" ] && ! grep -qF "## $name (versionCode $code)" CHANGELOG.md; then
   problem "CHANGELOG.md has no entry \"## $name (versionCode $code)\" for the new version."
+fi
+if [ "$code" -gt "$tag_code" ] && grep -qF "## $name (versionCode $code)" CHANGELOG.md; then
+  notes=$(bash tools/release_notes.sh "$name")
+  first=$(printf '%s\n' "$notes" | grep -v '^[[:space:]]*$' | head -n 1 || true)
+  case "$first" in
+    ""|"- "*|"* "*) problem "CHANGELOG.md's $name entry has no summary line: start it with one sentence on what this version brings (Home's What's new card shows it).";;
+  esac
+  if ! printf '%s\n' "$notes" | grep -qE '^- \*\*[^*]+\*\*'; then
+    problem "CHANGELOG.md's $name entry has no \"- **Title:** text\" item for What's new to show."
+  fi
 fi
 if [ "$code" -lt "$tag_code" ]; then
   problem "versionCode $code is lower than $tag's $tag_code."

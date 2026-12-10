@@ -61,6 +61,8 @@ class MainActivity : BaseActivity() {
     private lateinit var refreshBtn: ImageButton
     internal lateinit var setupBox: LinearLayout
     private lateinit var heroBox: LinearLayout
+    internal lateinit var whatsNewBox: LinearLayout
+    internal var whatsNewSig = "-"
     private lateinit var dueSection: LinearLayout
     private lateinit var dueRow: LinearLayout
     private lateinit var eventsSection: LinearLayout
@@ -223,6 +225,10 @@ class MainActivity : BaseActivity() {
         }
         content.addView(refreshBar, lp(MATCH, dp(4)).apply { bottomMargin = dp(8) })
 
+        // after an update, once: what the new version brings (WhatsNew.kt); empty the rest of the time
+        whatsNewBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(whatsNewBox, lp(MATCH, WRAP))
+
         // the next class leads; the setup guide comes after it (it used to push the class below the fold)
         heroBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "guide:hero" }
         content.addView(heroBox, lp(MATCH, WRAP))
@@ -366,6 +372,7 @@ class MainActivity : BaseActivity() {
             entries = NotifyLog.entries(this).filter { !(it.kind == "sys" && it.title == "Check OK") }.asReversed()
         }
         renderHeader(loggedIn)
+        renderWhatsNew()
         renderSetup(loggedIn)
         renderHero(loggedIn)
         renderDue()

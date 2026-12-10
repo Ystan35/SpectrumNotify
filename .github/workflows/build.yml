@@ -70,7 +70,10 @@ jobs:
           if [ "$DRAFT" = false ]; then echo "v$NAME already released"; exit 0; fi
           # a draft left by a failed run (GitHub API error mid-create) may lack the APK: start it over
           if [ "$DRAFT" = true ]; then gh release delete "v$NAME" --yes; fi
-          gh release create "v$NAME" "$RUNNER_TEMP/SpectrumNotify.apk" --target "${{ github.sha }}" --title "Spectrum Notify $NAME" --generate-notes --latest
+          # the release page shows this version's CHANGELOG entry (what's new, in the app's words), not pull request titles
+          bash tools/release_notes.sh "$NAME" > "$RUNNER_TEMP/notes.md"
+          if [ -s "$RUNNER_TEMP/notes.md" ]; then NOTES=(--notes-file "$RUNNER_TEMP/notes.md"); else NOTES=(--generate-notes); fi
+          gh release create "v$NAME" "$RUNNER_TEMP/SpectrumNotify.apk" --target "${{ github.sha }}" --title "Spectrum Notify $NAME" "${NOTES[@]}" --latest
       - name: Push latest.json (token auth)
         if: env.HAS_TOKEN == 'true'
         run: |
