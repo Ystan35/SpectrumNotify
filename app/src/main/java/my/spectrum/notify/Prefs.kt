@@ -178,7 +178,7 @@ class Prefs(ctx: Context) {
     // ---------------- appearance / accessibility
     /** Theme override: 0 = follow phone, 1 = light, 2 = dark. */
     var themeMode: Int
-        get() = sp.getInt("themeMode", 1)   // light unless you pick Phone or Dark
+        get() = sp.getInt("themeMode", 0)   // follows the phone unless you pick Light or Dark (light before 0.39.1)
         set(v) { sp.edit().putInt("themeMode", v).apply() }
     /** Text scale: 0 = normal (1.0), 1 = large (1.2), 2 = extra large (1.4). */
     var textScale: Int

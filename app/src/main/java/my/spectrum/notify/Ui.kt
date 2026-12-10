@@ -54,6 +54,8 @@ object Ui {
     @Volatile var fontScale = 1.0f
     /** Minimum touch target in dp (48 normally, 56 with Big touch targets on). */
     @Volatile var touchDp = 48
+    /** Set when an appearance choice in the toolbox recreates the screen: the toolbox opens again and says this. */
+    @Volatile var reopenToolbox: String? = null
     /** Fingerprint of the last applied appearance; activities recreate when it changes. */
     @Volatile var look: String = ""
 
@@ -293,6 +295,12 @@ fun Activity.headerRow(title: String, toolbox: Boolean, back: Boolean = false): 
         contentDescription = "Toolbox: appearance, links${if (Prefs.isUm(context)) ", semester dates" else ""}"
         isClickable = true
         setOnClickListener { openToolbox(this) }
+        // back after a colour change from the toolbox: open it again where it was, and say what changed
+        Ui.reopenToolbox?.let { said ->
+            Ui.reopenToolbox = null
+            val aa = this
+            post { aa.post { openToolbox(aa); aa.announceForAccessibility(said) } }
+        }
     }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))))
     // Oli, the assistant: on every tab, in the same place (rose on a deep blue disc in both modes)
     if (toolbox) titleRow.addView(ImageButton(this).apply {
@@ -1156,11 +1164,23 @@ fun Activity.showQuickSheet(root: FrameLayout, fabLp: FrameLayout.LayoutParams) 
     }
 
     header("Appearance", first = true)
-    row(if (Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun, "Colour mode", listOf("Phone", "Light", "Dark")[p.themeMode],
-        desc = "Colour mode, tap to change") {
-        p.themeMode = (p.themeMode + 1) % 3
-        recreate()
-    }
+    // the three colour modes side by side: the chosen one is marked and read out, one tap picks any of them,
+    // and the sheet opens again after the screen redraws in the new colours (it used to cycle blind and close)
+    sheet.addView(iconText(if (Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun, "Colour mode", Type.BODY, Ui.TEXT).apply {
+        setPadding(dp(8), dp(8), dp(8), 0)
+        compoundDrawablePadding = dp(12)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    })
+    val modeNames = listOf("Phone", "Light", "Dark")
+    sheet.chips(modeNames, setOf(p.themeMode), false,
+        names = listOf("Colour mode: follow the phone", "Colour mode: light", "Colour mode: dark")) { sel ->
+        val m = sel.firstOrNull() ?: return@chips
+        if (m != p.themeMode) {
+            p.themeMode = m
+            Ui.reopenToolbox = "Colour mode: " + listOf("follows the phone", "light", "dark")[m]
+            recreate()
+        }
+    }.apply { setPadding(dp(8), 0, dp(8), dp(4)) }
     row(R.drawable.ic_text_size, "Text size", listOf("Normal", "Large", "Extra large")[p.textScale],
         desc = "Text size, tap to change") {
         p.textScale = (p.textScale + 1) % 3

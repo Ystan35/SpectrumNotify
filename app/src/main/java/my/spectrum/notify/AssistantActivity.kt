@@ -276,6 +276,8 @@ class AssistantActivity : BaseActivity() {
                 add(Msg(true, if (r.maskQuestion) "••••••" else asked))
                 add(Msg(false, r.text, r.source, r, if (r.maskQuestion) null else asked))
                 show(r, if (r.maskQuestion) null else asked)
+                // a colour-mode change from Oli: the chat redraws in the new colours (it keeps its messages)
+                recreateIfLookChanged()
             }
         }.start()
     }

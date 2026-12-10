@@ -158,6 +158,8 @@ object Assistant {
         if (JOKE.containsMatchIn(q)) return joke()
         if (SONG.containsMatchIn(q) && !REMIND.containsMatchIn(q)) return song()
         if (isGreeting(q)) return greet(ctx)
+        // "dark mode", "switch to light mode", "follow my phone's theme": changes the colour mode, with Undo
+        colourModeAsk(q)?.let { return colourMode(ctx, it) }
         if (THANKS.matches(q.trim().trimEnd('!', '.', ' '))) return Reply(listOf("Anytime!", "You're welcome. Good luck today!", "Happy to help.").random())
         val p0 = try { classify(ctx, q) } catch (e: Exception) {
             Log.e("Assistant", "model failed", e)
@@ -1076,6 +1078,50 @@ object Assistant {
                 android.widget.Toast.makeText(b, "Undone", android.widget.Toast.LENGTH_SHORT).show()
             }))) else android.widget.Toast.makeText(a, "Done", android.widget.Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private val COLOUR_QUESTION = Regex("""^\s*(where|how|what|why|which|when|is|are|does|do|can i|could i)\b""", RegexOption.IGNORE_CASE)
+    private val COLOUR_PHONE = Regex("""\b(follow|match|same as|like)\b.*\b(phone|system|device)\b|\b(phone|phone's|system|device)\s+(theme|mode|colou?rs?|setting)\b""", RegexOption.IGNORE_CASE)
+    private val COLOUR_WORD = Regex("""\b(dark|night|light|day)\s*(mode|theme|colou?rs?)\b|\b(switch|turn|set|change|go|use|tukar)\b.*\b(dark|light)\b|\bmode\s+(gelap|cerah|terang|malam)\b""", RegexOption.IGNORE_CASE)
+    private val DARK_WORD = Regex("""\b(dark|night|gelap|malam)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The colour mode a sentence asks for: 0 = follow the phone, 1 = light, 2 = dark; null when it is not a request.
+     * A question ("where is the setting for dark mode") still goes to the Settings answer.
+     */
+    internal fun colourModeAsk(q: String): Int? {
+        if (COLOUR_QUESTION.containsMatchIn(q) || REMIND.containsMatchIn(q)) return null
+        val modeWords = Regex("""\b(mode|theme|colou?rs?|tema)\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
+        if (modeWords && COLOUR_PHONE.containsMatchIn(q)) return 0
+        if (!COLOUR_WORD.containsMatchIn(q)) return null
+        // without "mode" or "theme" only a short command counts ("go light", "set the app to dark"),
+        // not "remind me to switch off the light at 11pm"
+        if (!modeWords && q.trim().split(Regex("""\s+""")).size > 6) return null
+        val dark = DARK_WORD.containsMatchIn(q)
+        // "turn off dark mode" is light, "turn off light mode" is dark
+        val off = Regex("""\b(off|disable|stop)\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
+        return if (dark != off) 2 else 1
+    }
+
+    /** Switches the colour mode at once (the chat redraws in it) and offers Undo. */
+    private fun colourMode(ctx: Context, mode: Int): Reply {
+        val p = Prefs(ctx)
+        val name = listOf("following the phone's light or dark", "light mode", "dark mode")[mode]
+        if (p.themeMode == mode) return Reply("The app is already ${if (mode == 0) "" else "in "}$name. Change it any time from Aa, or in Settings → Appearance.")
+        val before = p.themeMode
+        p.themeMode = mode
+        var undone = false
+        return Reply(
+            (if (mode == 0) "The app now follows your phone: light or dark as the phone is." else "Switched to $name.") +
+                " You can also change it from Aa at the top of each tab.",
+            source = "Settings → Appearance",
+            actions = listOf(Action("Undo") { a ->
+                if (undone) return@Action
+                undone = true
+                Prefs(a).themeMode = before
+                a.recreateIfLookChanged()
+            }),
+        )
     }
 
     private val SET_MODE = Regex("""\b(set|make|change|switch|tukar|tetapkan)\b.*\b(online|offline|in.?person|physical)\b""", RegexOption.IGNORE_CASE)
