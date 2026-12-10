@@ -24,11 +24,35 @@ object LegacyOffice {
     private fun doc(file: File): OfficeReader.Doc = file.inputStream().use { s ->
         val d = org.apache.poi.hwpf.HWPFDocument(s)
         val out = ArrayList<OfficeReader.Block>()
-        org.apache.poi.hwpf.extractor.WordExtractor(d).use { w ->
-            for (raw in w.paragraphText) {
-                val t = cleanDocLine(raw)
-                if (t.isNotEmpty()) out.add(OfficeReader.Block.Para(t))
+        // paragraph by paragraph: a table is read as a table (a truth table came out one cell per line),
+        // a heading style as a heading, a list as bullets
+        val range = d.range
+        var i = 0
+        while (i < range.numParagraphs()) {
+            val p = range.getParagraph(i)
+            if (p.isInTable) {
+                val t = try { range.getTable(p) } catch (_: Exception) { null }
+                if (t != null && t.numParagraphs() > 0) {
+                    val rows = (0 until minOf(t.numRows(), OfficeReader.MAX_ROWS)).map { r ->
+                        val row = t.getRow(r)
+                        (0 until minOf(row.numCells(), OfficeReader.MAX_COLS)).map { c -> cleanDocLine(row.getCell(c).text()) }
+                    }.filter { r -> r.any { it.isNotEmpty() } }
+                    if (rows.isNotEmpty()) out.add(OfficeReader.Block.Table(rows))
+                    i += t.numParagraphs()
+                    continue
+                }
             }
+            val text = cleanDocLine(p.text())
+            if (text.isNotEmpty()) {
+                val style = try { d.styleSheet.getStyleDescription(p.styleIndex.toInt())?.name.orEmpty() } catch (_: Exception) { "" }
+                val h = OfficeReader.headingLevel(style.replace(" ", ""))
+                out.add(when {
+                    h != null -> OfficeReader.Block.Heading(text, h)
+                    p.isInList -> OfficeReader.Block.Bullet(text, p.ilvl.toInt().coerceIn(0, 4))
+                    else -> OfficeReader.Block.Para(text)
+                })
+            }
+            i++
         }
         // pictures after the text: the old format does not say where each one sits
         for (pic in d.picturesTable.allPictures.take(40)) out.add(OfficeReader.Block.Picture(pic.content))

@@ -52,4 +52,19 @@ class MaterialSearchTest {
         val e = MaterialSearch.entriesOf(3, "EMT", JSONArray(listOf(item("Week 1", "Student List &amp; Lab Grouping", "page"))))
         assertEquals("Student List & Lab Grouping", e.single().name)
     }
+
+    // sort by: name, type, course, size (folders leave their files to be listed one by one)
+    @Test fun sortByName() = assertEquals(listOf("L-1002-3 Arrays.ppt", "Lab 5 brief.pdf", "Lab 5 submission: loops and arrays", "Lab 5 walkthrough (slides).pptx", "Recording", "Tut5_Personas.docx"),
+        MaterialSearch.sorted(fop + hci, MaterialSearch.Sort.NAME).single().second.map { it.name })
+
+    @Test fun sortByTypeGroupsInAFixedOrder() = assertEquals(listOf("PDF", "Slides", "Word", "Links", "Assignments"),
+        MaterialSearch.sorted(fop + hci, MaterialSearch.Sort.TYPE).map { it.first })
+
+    @Test fun sortByCourse() = assertEquals(listOf("WIA2010", "WIX1002"), MaterialSearch.sorted(fop + hci, MaterialSearch.Sort.COURSE).map { it.first })
+
+    @Test fun sortBySizeLargestFirst() {
+        val e = MaterialSearch.entriesOf(4, "X", JSONArray(listOf(item("W", "a", "resource", file("small.pdf").put("s", 10)),
+            item("W", "b", "resource", file("big.pdf").put("s", 5000)), item("W", "c", "url"))))
+        assertEquals(listOf("big.pdf", "small.pdf", "c"), MaterialSearch.sorted(e, MaterialSearch.Sort.SIZE).single().second.map { it.name })
+    }
 }

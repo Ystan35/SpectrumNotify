@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -35,11 +36,27 @@ class MaterialsActivity : Activity() {
 
     private lateinit var col: LinearLayout
     private lateinit var body: LinearLayout
+    private lateinit var sortRow: LinearLayout
+    /** Sort by: Spectrum's pages (default), name, type, course (all courses only) or size; remembered. */
+    private var sort: MaterialSearch.Sort
+        get() = MaterialSearch.Sort.entries.getOrNull(getSharedPreferences("ui", MODE_PRIVATE).getInt("materialsSort", 0)) ?: MaterialSearch.Sort.PAGE
+        set(v) { getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("materialsSort", v.ordinal).apply() }
+
+    private fun drawSort() {
+        sortRow.removeAllViews()
+        sortRow.addView(tv("Sort by", Type.LABEL, Ui.DIM).apply { setPadding(0, 0, dp(8), 0) })
+        val options = MaterialSearch.Sort.entries.filter { it != MaterialSearch.Sort.COURSE || scope == 0L }
+        if (sort !in options) sort = MaterialSearch.Sort.PAGE
+        for (s in options) sortRow.addView(chip(if (s == MaterialSearch.Sort.PAGE && search.text.isNotBlank()) "Best match" else s.label, s == sort, size = Type.LABEL, padH = 12) {
+            sort = s; drawSort(); render()
+        }.apply { isSelected = s == sort; contentDescription = "Sort by " + (if (s == MaterialSearch.Sort.PAGE) "Spectrum page" else s.label.lowercase()) },
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
+    }
     private lateinit var search: android.widget.EditText
     /** The course the search covers: the one opened, or 0 for all courses. */
     private var scope = 0L
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val searchNow = Runnable { render() }
+    private val searchNow = Runnable { drawSort(); render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,10 +77,16 @@ class MaterialsActivity : Activity() {
             })
         }
         // opened from a course: that course first, "All courses" beside it
-        if (cid != 0L) col.chips(listOf(intent.getStringExtra(EXTRA_CODE).orEmpty().ifEmpty { "This course" }, "All courses"), setOf(0), false) {
+        // the course's code only on the chip (the full title was cut in half at large text)
+        if (cid != 0L) col.chips(listOf(intent.getStringExtra(EXTRA_CODE).orEmpty().substringBefore(",").ifEmpty { "This course" }, "All courses"),
+            setOf(0), false, byLength = true) {
             scope = if (it.firstOrNull() == 1) 0L else cid
-            render()
+            drawSort(); render()
         }
+        sortRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        col.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(sortRow) },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        drawSort()
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(body)
         render()
@@ -84,6 +107,10 @@ class MaterialsActivity : Activity() {
         col.removeAllViews()
         val q = search.text.toString().trim()
         if (q.isNotEmpty()) { renderResults(q); return }
+        if (sort != MaterialSearch.Sort.PAGE && (cid != 0L || scope == 0L)) {
+            val all = MaterialSearch.entries(this, scope)
+            if (all.isNotEmpty() && (cid != 0L || scope == 0L)) { renderSorted(all); return }
+        }
         if (cid == 0L) {
             col.label("Type a few words: \"lab 5\", \"week 3 slides\", \"tutorial\". Every course's files, pages and folders are searched, on this phone.", Type.BODY, Ui.DIM, 16)
             return
@@ -110,6 +137,13 @@ class MaterialsActivity : Activity() {
     private fun renderResults(q: String) {
         val col = body
         val hits = MaterialSearch.search(MaterialSearch.entries(this, scope), q)
+        // sorted another way: the matches in that order, with their marks
+        if (sort != MaterialSearch.Sort.PAGE && hits.isNotEmpty()) {
+            col.label(MaterialSearch.summary(hits), Type.CAPTION, Ui.DIM, 12)
+            val marks = hits.associate { it.entry to it.marks }
+            renderSorted(hits.map { it.entry }, marks, withSummary = false)
+            return
+        }
         col.label(if (hits.isEmpty()) "No matches for \"$q\"" + (if (scope != 0L) " in this course." else ".") else MaterialSearch.summary(hits),
             Type.CAPTION, Ui.DIM, 12).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         if (hits.isEmpty()) {
@@ -140,6 +174,30 @@ class MaterialsActivity : Activity() {
                     } else item(e.module, title)
                     col.addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
                 }
+            }
+        }
+    }
+
+    /** [entries] in the chosen order, under a heading per type or course (none for name and size), one row each. */
+    private fun renderSorted(entries: List<MaterialSearch.Entry>, marks: Map<MaterialSearch.Entry, List<IntRange>> = emptyMap(), withSummary: Boolean = true) {
+        val col = body
+        val groups = MaterialSearch.sorted(entries, sort)
+        if (withSummary) col.label("${groups.sumOf { it.second.size }} items, by ${sort.label.lowercase()}", Type.CAPTION, Ui.DIM, 12)
+        val many = entries.map { it.courseId }.distinct().size > 1
+        for ((head, list) in groups) {
+            if (head.isNotEmpty()) col.label(if (sort == MaterialSearch.Sort.COURSE) Shorts.display(this, head) else head, Type.BODY, Ui.CYAN, 18)
+                .apply { setTypeface(typeface, android.graphics.Typeface.BOLD); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
+            for (e in list) {
+                val title = marked(e.name, marks[e].orEmpty())
+                val where = listOfNotNull(if (many && sort != MaterialSearch.Sort.COURSE) Shorts.display(this, e.code) else null, e.page.ifEmpty { null }).joinToString(" · ")
+                val v = if (e.file != null) {
+                    row(fileIcon(e.file), e.name, listOfNotNull(size(e.file), where.ifEmpty { null }).joinToString(" · ")).apply {
+                        background = rippleBg(Ui.BAR, Ui.BORDER, this@MaterialsActivity, Radius.MD)
+                        setTitle(this, title)
+                        setOnClickListener { openMaterialFile(e.file, listOf(Shorts.display(this@MaterialsActivity, e.code), e.page).filter { it.isNotEmpty() }.joinToString(" · ")) }
+                    }
+                } else item(e.module, title)
+                col.addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
             }
         }
     }

@@ -90,6 +90,49 @@ object MaterialSearch {
         return out
     }
 
+    /** How the Materials list is ordered: Spectrum's own pages (the default), or by name, type, course or size. */
+    enum class Sort(val label: String) { PAGE("Page"), NAME("Name"), TYPE("Type"), COURSE("Course"), SIZE("Size") }
+
+    private val TYPE_ORDER = listOf("PDF", "Slides", "Word", "Spreadsheets", "Pictures", "Videos", "Archives", "Other files",
+        "Links", "Assignments", "Quizzes", "Forums", "Pages", "Other")
+
+    /** The kind of an entry, as a heading: from the file's extension, or the kind of Spectrum item. */
+    fun typeOf(e: Entry): String {
+        if (e.file != null) return when (e.name.substringAfterLast('.', "").lowercase()) {
+            "pdf" -> "PDF"
+            "ppt", "pptx", "pps", "ppsx", "key", "odp" -> "Slides"
+            "doc", "docx", "rtf", "odt", "txt" -> "Word"
+            "xls", "xlsx", "csv", "ods" -> "Spreadsheets"
+            "png", "jpg", "jpeg", "gif", "webp", "bmp" -> "Pictures"
+            "mp4", "mov", "mkv", "webm", "avi" -> "Videos"
+            "zip", "rar", "7z", "tar", "gz" -> "Archives"
+            else -> "Other files"
+        }
+        return when (e.module.optString("mod")) {
+            "url" -> "Links"; "assign" -> "Assignments"; "quiz" -> "Quizzes"; "forum", "hsuforum" -> "Forums"
+            "page", "book" -> "Pages"; else -> "Other"
+        }
+    }
+
+    fun sizeOf(e: Entry): Long = e.file?.optLong("s") ?: 0L
+
+    /**
+     * [entries] ordered by [sort], as (heading, entries) groups: one group with no heading for name and size, a group per
+     * type or course otherwise. Folders are left out: their files are listed one by one.
+     */
+    fun sorted(entries: List<Entry>, sort: Sort): List<Pair<String, List<Entry>>> {
+        val list = entries.filter { it.file != null || it.module.optString("mod") !in setOf("folder", "resource") }
+        val byName = compareBy<Entry, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
+        return when (sort) {
+            Sort.PAGE -> list.groupBy { it.page }.toList()
+            Sort.NAME -> listOf("" to list.sortedWith(byName))
+            Sort.SIZE -> listOf("" to list.sortedWith(compareByDescending<Entry> { sizeOf(it) }.then(byName)))
+            Sort.TYPE -> list.groupBy { typeOf(it) }.toList().sortedBy { TYPE_ORDER.indexOf(it.first).let { i -> if (i < 0) 99 else i } }
+                .map { (k, v) -> k to v.sortedWith(byName) }
+            Sort.COURSE -> list.groupBy { it.code }.toList().sortedBy { it.first }.map { (k, v) -> k to v.sortedWith(byName) }
+        }
+    }
+
     /** "3 matches in 1 course" */
     fun summary(hits: List<Hit>): String {
         val courses = hits.map { it.entry.courseId }.distinct().size
