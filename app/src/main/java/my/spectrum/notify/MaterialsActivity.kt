@@ -27,14 +27,50 @@ class MaterialsActivity : Activity() {
     companion object {
         const val EXTRA_ID = "cid"
         const val EXTRA_CODE = "code"
+        /** Open with the search box focused (the Courses tab's search). */
+        const val EXTRA_SEARCH = "search"
+        /** Start with this search typed in (Oli's "All … materials"). */
+        const val EXTRA_QUERY = "q"
     }
 
     private lateinit var col: LinearLayout
+    private lateinit var body: LinearLayout
+    private lateinit var search: android.widget.EditText
+    /** The course the search covers: the one opened, or 0 for all courses. */
+    private var scope = 0L
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val searchNow = Runnable { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         col = screen("Materials", onRefresh = { Scheduler.pollNow(this) })
+        val cid = intent.getLongExtra(EXTRA_ID, 0L)
+        scope = cid
+        // one search box over the course's files, or every course's (R7); it searches the list each check saved
+        search = col.field(intent.getStringExtra(EXTRA_QUERY).orEmpty(), "Search files, pages and folders").apply {
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0)
+            compoundDrawablePadding = dp(8)
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(Ui.DIM)
+            contentDescription = "Search your course files"
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(e: android.text.Editable?) { handler.removeCallbacks(searchNow); handler.postDelayed(searchNow, 150) }
+            })
+        }
+        // opened from a course: that course first, "All courses" beside it
+        if (cid != 0L) col.chips(listOf(intent.getStringExtra(EXTRA_CODE).orEmpty().ifEmpty { "This course" }, "All courses"), setOf(0), false) {
+            scope = if (it.firstOrNull() == 1) 0L else cid
+            render()
+        }
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(body)
         render()
+        if (intent.getBooleanExtra(EXTRA_SEARCH, false)) search.post {
+            search.requestFocus()
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(search, 0)
+        }
     }
 
     override fun onResume() {
@@ -44,9 +80,14 @@ class MaterialsActivity : Activity() {
 
     private fun render() {
         val cid = intent.getLongExtra(EXTRA_ID, 0L)
-        val code = intent.getStringExtra(EXTRA_CODE).orEmpty()
+        val col = body
         col.removeAllViews()
-        if (code.isNotEmpty()) col.label(code, Type.BODY, Ui.DIM, 0)
+        val q = search.text.toString().trim()
+        if (q.isNotEmpty()) { renderResults(q); return }
+        if (cid == 0L) {
+            col.label("Type a few words: \"lab 5\", \"week 3 slides\", \"tutorial\". Every course's files, pages and folders are searched, on this phone.", Type.BODY, Ui.DIM, 16)
+            return
+        }
         val items = State(this).j.optJSONObject("materials")?.optJSONArray("$cid")?.objs().orEmpty()
         if (items.isEmpty()) {
             col.label("Nothing here yet. The list fills in with the next check of Spectrum.", Type.BODY, Ui.TEXT, 16)
@@ -58,11 +99,65 @@ class MaterialsActivity : Activity() {
         }
         // Spectrum's page order; each page once, with everything in it
         for ((_, list) in items.groupBy { it.optLong("sec") }) {
-            val name = list.first().str("sn").ifEmpty { "General" }
+            val name = unesc(list.first().str("sn")).ifEmpty { "General" }
             // Spectrum's own page name as written (lecturers' names stay in capitals)
             col.label(name, Type.BODY_L, Ui.TEXT, 22).apply { setTypeface(typeface, android.graphics.Typeface.BOLD); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
             for (m in list) col.addView(item(m), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
+    }
+
+    /** Search results, grouped by course, then by page, with the matched words marked (R7). */
+    private fun renderResults(q: String) {
+        val col = body
+        val hits = MaterialSearch.search(MaterialSearch.entries(this, scope), q)
+        col.label(if (hits.isEmpty()) "No matches for \"$q\"" + (if (scope != 0L) " in this course." else ".") else MaterialSearch.summary(hits),
+            Type.CAPTION, Ui.DIM, 12).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        if (hits.isEmpty()) {
+            if (scope != 0L) col.btn("Search all courses", Emphasis.TERTIARY) { scope = 0L; render() }
+            return
+        }
+        val names = Courses.all(this).associate { it.id to it.name }
+        val dayFmt = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)
+        for ((course, inCourse) in hits.take(60).groupBy { it.entry.courseId }) {
+            val e0 = inCourse.first().entry
+            // the course title as the Courses tab shows it ("Fundamentals Of Programming", without the code or Occ)
+            val title = titleCase(Timetable.classTitle(e0.code, names[course].orEmpty(), "")).takeIf { it.isNotEmpty() && !it.equals(e0.code, true) }
+            col.label(listOfNotNull(Shorts.display(this, e0.code).ifEmpty { null }, title).joinToString(" · "),
+                Type.BODY, Ui.CYAN, 18).apply { setTypeface(typeface, android.graphics.Typeface.BOLD); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
+            for ((page, onPage) in inCourse.groupBy { it.entry.page }) {
+                col.label(page.ifEmpty { "General" }, Type.LABEL, Ui.TEXT, 8).setTypeface(null, android.graphics.Typeface.BOLD)
+                for (h in onPage) {
+                    val e = h.entry
+                    val title = marked(e.name, h.marks)
+                    val v = if (e.file != null) {
+                        val bits = listOfNotNull(size(e.file), e.inItem.takeIf { it.isNotEmpty() && it != e.name }?.let { "in “$it”" },
+                            e.added.takeIf { it > 0 }?.let { "added " + localDt(it).format(dayFmt) })
+                        row(fileIcon(e.file), e.name, bits.joinToString(" · ")).apply {
+                            background = rippleBg(Ui.BAR, Ui.BORDER, this@MaterialsActivity, Radius.MD)
+                            setTitle(this, title)
+                            setOnClickListener { download(e.file) }
+                        }
+                    } else item(e.module, title)
+                    col.addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+                }
+            }
+        }
+    }
+
+    /** [text] with [marks] highlighted (a pale yellow behind dark text, readable in both modes). */
+    private fun marked(text: String, marks: List<IntRange>): CharSequence {
+        val sb = android.text.SpannableString(text)
+        for (r in marks) {
+            if (r.first < 0 || r.last >= text.length) continue
+            sb.setSpan(android.text.style.BackgroundColorSpan(0xFFFFE58A.toInt()), r.first, r.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(android.text.style.ForegroundColorSpan(0xFF17212C.toInt()), r.first, r.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return sb
+    }
+
+    /** Puts a marked title into a row made by [row]. */
+    private fun setTitle(row: LinearLayout, title: CharSequence) {
+        ((row.getChildAt(1) as? LinearLayout)?.getChildAt(0) as? TextView)?.text = title
     }
 
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -71,7 +166,7 @@ class MaterialsActivity : Activity() {
     private fun files(m: JSONObject): List<JSONObject> = (m.optJSONArray("f") ?: JSONArray()).objs()
 
     /** One material: icon, name, what a tap does. A folder (or a file module with several files) opens in place. */
-    private fun item(m: JSONObject): View {
+    private fun item(m: JSONObject, title: CharSequence? = null): View {
         val mod = m.str("mod")
         val fs = files(m)
         val box = LinearLayout(this).apply {
@@ -79,7 +174,8 @@ class MaterialsActivity : Activity() {
             background = rippleBg(Ui.BAR, Ui.BORDER, this@MaterialsActivity, Radius.MD)
         }
         val (icon, sub) = describe(m, fs)
-        val row = row(icon, m.str("n"), sub)
+        val row = row(icon, unesc(m.str("n")), sub)
+        if (title != null) setTitle(row, title)
         box.addView(row)
         val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(12), 0, dp(12), dp(8)) }
         box.addView(inner)
@@ -87,7 +183,7 @@ class MaterialsActivity : Activity() {
             when {
                 mod == "url" -> open(fs.firstOrNull()?.str("u")?.ifEmpty { null } ?: m.str("u"))
                 (mod == "folder" || mod == "resource") && fs.size > 1 -> {
-                    if (inner.childCount == 0) for (f in fs) inner.addView(row(fileIcon(f), f.str("n"), size(f)).apply {
+                    if (inner.childCount == 0) for (f in fs) inner.addView(row(fileIcon(f), unesc(f.str("n")), size(f)).apply {
                         background = rippleBg(Ui.BAR, 0, this@MaterialsActivity, Radius.SM)
                         setOnClickListener { download(f) }
                     })

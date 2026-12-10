@@ -99,6 +99,16 @@ class CoursesActivity : BaseActivity() {
         }
         val colours = Timetable.colours(this, list.map { it.code }.toSet())
         val ov = try { Checker.overview(this) } catch (_: Exception) { Checker.Overview(emptyList(), emptyList()) }
+        // search every course's files (R7): opens Materials with the box focused
+        box.addView(iconText(R.drawable.ic_search, "Search your course files", Type.BODY, Ui.DIM).apply {
+            minHeight = dp(Ui.touch(48))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            compoundDrawablePadding = dp(8)
+            background = rippleBg(Ui.BAR, Ui.BORDER_STRONG, this@CoursesActivity, Radius.SM)
+            isClickable = true
+            contentDescription = "Search your course files"
+            setOnClickListener { startActivity(Intent(this@CoursesActivity, MaterialsActivity::class.java).putExtra(MaterialsActivity.EXTRA_SEARCH, true)) }
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         box.label("${list.size} course" + (if (list.size == 1) "" else "s"), Type.BODY, Ui.DIM, 8)
         // page actions: two equal SECONDARY buttons, then a quiet text action (none outshouts the courses)
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
