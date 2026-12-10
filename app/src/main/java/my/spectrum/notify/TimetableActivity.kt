@@ -191,7 +191,8 @@ class TimetableActivity : BaseActivity() {
             background = roundBg(Ui.BAR, Ui.BORDER, this@TimetableActivity, Radius.MD)
             isClickable = true
             pressRipple()
-            setOnClickListener { openEdit(s) }
+            // the same class popup as Week and Month (Q4); Edit class is one more tap from there
+            setOnClickListener { slotDetail(s) }
         }
         val r = dp(14).toFloat()
         card.addView(View(this).apply {
@@ -482,7 +483,9 @@ class TimetableActivity : BaseActivity() {
         val hourH = (dp(56) * zoom).toInt()
         val colW = (dp(104) * zoom).toInt()
         val headH = dp(30)
-        val gutterW = dp(44)
+        // the hour column fits its widest label at the current text size, on one line ("08:0" over "0" at large text, B5)
+        val hourPaint = tv("", Type.CAPTION, Ui.DIM).paint
+        val gutterW = maxOf(dp(44), (hourPaint.measureText("00:00") + dp(10)).toInt())
         val today = LocalDate.now(zone()).dayOfWeek.value
         // your events and Oli's reminders sit in the grid beside the classes (timed ones); all-day ones are listed below it
         val allEvents = Events.all(this) + PhoneCalendar.cached(this, Timetable.dateThisWeek(1), Timetable.dateThisWeek(7))
@@ -510,7 +513,7 @@ class TimetableActivity : BaseActivity() {
 
         for (h in minH..maxH) {
             val y = headH + (h - minH) * hourH
-            gutter.addView(tv(String.format(java.util.Locale.ENGLISH, "%02d:00", h), Type.CAPTION, Ui.DIM),
+            gutter.addView(tv(String.format(java.util.Locale.ENGLISH, "%02d:00", h), Type.CAPTION, Ui.DIM).apply { maxLines = 1; isSingleLine = true },
                 FrameLayout.LayoutParams(gutterW, WRAP).apply { topMargin = y - dp(8) })
             grid.addView(View(this).apply { setBackgroundColor(Ui.BORDER) },
                 FrameLayout.LayoutParams(gridW, 1).apply { topMargin = y })
@@ -556,8 +559,31 @@ class TimetableActivity : BaseActivity() {
             isHorizontalScrollBarEnabled = false
             addView(grid, FrameLayout.LayoutParams(gridW, totalH))
         }
-        wrap.addView(hs, LinearLayout.LayoutParams(0, totalH, 1f))
-        hs.post { hs.scrollTo(maxOf(0, days.indexOf(today).coerceAtLeast(0) - 1) * colW, 0) }
+        // the next day peeks in at the right edge as a hint that the week scrolls; its name is drawn over the sliver (Q2)
+        val peek = tv("", Type.BODY, Ui.TEXT).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(6), 0, dp(6), 0)
+            background = GradientDrawable().apply { setColor(Ui.tint(Ui.BG, 0xE6)); cornerRadius = dp(Radius.SM).toFloat() }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.GONE
+        }
+        fun drawPeek() {
+            val right = hs.scrollX + hs.width
+            val col = right / colW
+            val shown = right - col * colW   // how much of that day shows
+            peek.visibility = if (hs.width > 0 && col < days.size && shown in dp(4)..(colW - dp(40))) View.VISIBLE else View.GONE
+            if (peek.visibility == View.VISIBLE) {
+                val d = days[col]
+                peek.text = Timetable.DAYS[d - 1]
+                peek.setTextColor(if (d == today) Ui.CYAN else Ui.TEXT)
+            }
+        }
+        hs.setOnScrollChangeListener { _, _, _, _, _ -> drawPeek() }
+        val gridBox = FrameLayout(this)
+        gridBox.addView(hs, FrameLayout.LayoutParams(MATCH, totalH))
+        gridBox.addView(peek, FrameLayout.LayoutParams(WRAP, headH, Gravity.TOP or Gravity.END))
+        wrap.addView(gridBox, LinearLayout.LayoutParams(0, totalH, 1f))
+        hs.post { hs.scrollTo(maxOf(0, days.indexOf(today).coerceAtLeast(0) - 1) * colW, 0); hs.post { drawPeek() } }
         return wrap
     }
 
@@ -614,7 +640,8 @@ class TimetableActivity : BaseActivity() {
         // Too short for two lines (zoomed out): the course alone; the venue is still read out and in the popup
         if (line.isNotEmpty() && height >= dp((46 * Ui.fontScale).toInt())) {
             val online = line == "Online"
-            b.addView(iconText(if (online) R.drawable.ic_laptop else R.drawable.ic_place, line, Type.LABEL, if (online) Ui.CYAN else Ui.TEXT, true).apply {
+            // dark ink on the coloured block (the accent blue on green read 3.8:1, A3); the laptop icon still marks Online
+            b.addView(iconText(if (online) R.drawable.ic_laptop else R.drawable.ic_place, line, Type.LABEL, Ui.TEXT, true).apply {
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2) })
         }
@@ -689,7 +716,7 @@ class TimetableActivity : BaseActivity() {
             box.addView(tv(title, Type.LABEL, Ui.TEXT, true).apply { setPadding(0, dp(14), 0, 0) })
             // this row's own saved choice, not the merged one, so the first chip shows when only the other row is set
             val now = getSharedPreferences("timetable", MODE_PRIVATE).getString(if (d == null) "cmode:${s.key}" else "cmode:${s.key}:$d", "") ?: ""
-            box.chips(names, setOf(modes.indexOf(now).coerceAtLeast(0)), false) { sel ->
+            box.chips(names, setOf(modes.indexOf(now).coerceAtLeast(0)), false, byLength = true) { sel ->
                 val m = modes[sel.firstOrNull() ?: 0]
                 if (d == null) usualKeys.forEach { Timetable.setClassMode(this, it, null, m) } else Timetable.setClassMode(this, s.key, d, m)
                 Timetable.changed(this)
@@ -700,11 +727,11 @@ class TimetableActivity : BaseActivity() {
                 else slotDetail(s)
             }
         }
+        // "Same as usual" and "Course setting": the two rows can't be mixed up (Q3)
         modeRow("Next class only (${date.dayOfMonth} ${date.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)})",
-            listOf("Usual", "Online", "In person"), date)
-        // short labels: three chips fit one row inside the popup ("As the course" wrapped and pushed the row out)
-        modeRow("Usually", listOf("Course", "Online", "In person"), null)
-        box.addView(tv("Course = this course's own setting, now " + when (Timetable.courseMode(this, s.course)) {
+            listOf("Same as usual", "Online", "In person"), date)
+        modeRow("Usually", listOf("Course setting", "Online", "In person"), null)
+        box.addView(tv("Course setting: this course's own setting, now " + when (Timetable.courseMode(this, s.course)) {
             "online" -> "Online (every class online)"
             "inperson" -> "In person (every class in its room)"
             else -> "As timetable (the room or Online the UM timetable lists)"

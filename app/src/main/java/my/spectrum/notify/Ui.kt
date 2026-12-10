@@ -619,6 +619,8 @@ fun LinearLayout.chips(
     labels: List<String>, initial: Set<Int>, multi: Boolean,
     /** Spoken names when they should be longer than the visible label ("Monday" for "Mon"); each must start with or contain its label. */
     names: List<String>? = null,
+    /** Widths follow the labels ("Same as usual" gets more room than "Online") instead of equal thirds. */
+    byLength: Boolean = false,
     onChange: (Set<Int>) -> Unit,
 ): LinearLayout {
     val ctx = context
@@ -641,7 +643,7 @@ fun LinearLayout.chips(
                 // isSelected already makes TalkBack say "selected"; only override the spoken name when a fuller one is given
                 names?.getOrNull(i)?.let { contentDescription = it }
             }
-            row.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            row.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (byLength) l.length + 4f else 1f).apply {
                 if (i > 0) leftMargin = ctx.dp(6)
             })
         }
@@ -769,12 +771,11 @@ fun Activity.bottomNav(active: Class<*>): LinearLayout {
     val activeIdx = tabs.indexOfFirst { it.cls == active }
     // one label size for all tabs, reduced only as far as the longest label needs to fit (large text cut "Notifications")
     val labelSp = Type.CAPTION * Ui.fontScale
-    val probe = android.text.TextPaint().apply {
-        textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, labelSp, resources.displayMetrics)
-        typeface = Typeface.DEFAULT_BOLD
-    }
+    // measured with the label's own paint (a bold TextView, as the active tab draws it) and ~8% to spare:
+    // a bare TextPaint came out a little narrower than the drawn label, which cut "Notifications" at large text (B4)
+    val probe = TextView(this).apply { textSize = labelSp; setTypeface(typeface, Typeface.BOLD) }.paint
     val slot = (resources.displayMetrics.widthPixels - dp(8)) / tabs.size.toFloat()
-    val fit = minOf(1f, (slot - dp(2)) / tabs.maxOf { probe.measureText(it.label) })
+    val fit = minOf(1f, slot / (1.08f * tabs.maxOf { probe.measureText(it.label) }))
     fun open(idx: Int) {
         val t = tabs[idx]
         val i = Intent(this, t.cls)
