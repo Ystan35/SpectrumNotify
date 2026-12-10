@@ -84,6 +84,13 @@ object AiTools {
             val d = isoDate(a.optString("date"))
             Assistant.weather(ctx, if (d != null && d.isAfter(LocalDate.now(zone()))) "tomorrow" else "today")
         },
+        read("search_materials", "Search the course files, links and pages the lecturers uploaded to Spectrum (saved on this phone). " +
+            "Use for questions like 'what did the lecturer upload for HCI this week' or 'find the lab 5 brief'. Lists file names, pages and when they were added.",
+            schema(emptyList(), "query" to prop("string", "Words to look for in file, folder or page names (e.g. 'lab 5 brief', 'week 3'); empty for everything"),
+                "course" to prop("string", "Course code or name"), "newest" to prop("boolean", "Newest first"),
+                "this_week" to prop("boolean", "Only files added in the last 7 days"))) { ctx, a ->
+            Assistant.searchMaterials(ctx, a.optString("query"), a.optString("course"), a.optBoolean("newest"), a.optBoolean("this_week"))
+        },
         Tool("academic_calendar", "What the UM academic calendar says about a date (teaching week, break, exam period).",
             schema(emptyList(), "date" to prop("string", "$DATE; default today")), false) { ctx, a ->
             val d = isoDate(a.optString("date")) ?: LocalDate.now(zone())

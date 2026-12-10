@@ -164,6 +164,9 @@ object Assistant {
         // "where is the location of fop classes if conducted as physical classes" (ticket SN-VFE7X): answered from the
         // timetable whatever the model would guess
         if (asksInPersonRoom(q) && !REMIND.containsMatchIn(q)) inPersonRoomAnswer(ctx, q)?.let { return it }
+        // "find the lab 5 brief", "slides for week 3 cso", "latest slides for fop": a file from the saved materials (R8)
+        if (!REMIND.containsMatchIn(q) && !DUE.containsMatchIn(q) && !HANTAR.containsMatchIn(q) && !SCHOOLWORK.containsMatchIn(q))
+            findFilesAsked(ctx, q)?.let { return it }
         val p0 = try { classify(ctx, q) } catch (e: Exception) {
             Log.e("Assistant", "model failed", e)
             return Reply("Sorry, I can't answer questions on this phone right now.", feedback = q)
@@ -903,6 +906,118 @@ object Assistant {
         val ahead = if (remindMin > 0) "\nReminder: ${Events.remindLabel(remindMin)} before"
             else if (lostAlert) "\nThat alert time has already passed, so there is no alert before it." else ""
         return Reply("Add this reminder?\n${task}\n${d.format(DAY_FMT)} at ${"%02d:%02d".format(mins!! / 60, mins!! % 60)}$ahead", confirm = e)
+    }
+
+    // ------------------------------------------------------------ finding a file (R8)
+
+    private val FILE_WORD = Regex("""\b(upload(ed|s)?|slides?|notes?|brief|pdfs?|files?|materials?|handouts?|worksheets?|sheets?|ppts?|pptx|docx?|recordings?|videos?|bahan|nota|slaid)\b""", RegexOption.IGNORE_CASE)
+    private val FIND_VERB = Regex("""^\s*(please\s+|pls\s+|can you\s+|could you\s+)?(find|search( for)?|look for|look up|open|show me|get me|give me|cari|buka)\b""", RegexOption.IGNORE_CASE)
+    private val NEWEST_WORD = Regex("""\b(latest|newest|new|recent|recently|terbaru|baru)\b""", RegexOption.IGNORE_CASE)
+    /** Words that ask about the app, not a file: "find my next class", "open my deadlines" go to their own answers. */
+    private val APP_WORDS = setOf("class", "classes", "lecture", "deadline", "deadlines", "bus", "shuttle", "reminder", "reminders", "link", "links",
+        "attendance", "timetable", "event", "events", "occ", "setting", "settings", "weather", "calendar", "maya", "spectrum")
+    private val FILE_STOP = setOf("find", "search", "look", "up", "for", "open", "show", "get", "give", "me", "the", "a", "an", "my", "our", "please", "pls",
+        "where", "is", "are", "can", "could", "you", "i", "need", "want", "of", "to", "in", "from", "on", "at", "uploaded", "upload", "lecturer",
+        "what", "which", "did", "does", "do", "any", "all", "some", "that", "this", "these", "those", "there", "it", "and", "or", "cari", "buka", "untuk",
+        "saya", "yang", "with", "about", "s", "latest", "newest", "new", "recent", "recently", "terbaru", "baru")
+    /** Kind words: dropped from the words to match; some narrow the file type. */
+    private val KIND_EXT = mapOf("slides" to setOf("ppt", "pptx", "pdf", "key"), "slide" to setOf("ppt", "pptx", "pdf", "key"), "slaid" to setOf("ppt", "pptx", "pdf"),
+        "ppt" to setOf("ppt", "pptx"), "ppts" to setOf("ppt", "pptx"), "pptx" to setOf("pptx"), "pdf" to setOf("pdf"), "pdfs" to setOf("pdf"),
+        "doc" to setOf("doc", "docx"), "docx" to setOf("docx"), "notes" to emptySet(), "note" to emptySet(), "nota" to emptySet(), "files" to emptySet(),
+        "file" to emptySet(), "materials" to emptySet(), "material" to emptySet(), "bahan" to emptySet(), "handout" to emptySet(), "handouts" to emptySet(),
+        "recording" to emptySet(), "recordings" to emptySet(), "video" to emptySet(), "videos" to emptySet())
+
+    /** What a file question asks: the words to match, the course named, the file types, newest first, this week only. */
+    internal class FileAsk(val words: List<String>, val courseId: Long, val code: String, val ext: Set<String>, val newest: Boolean, val thisWeek: Boolean)
+
+    internal fun fileAsk(ctx: Context, q: String): FileAsk? {
+        val fileWord = FILE_WORD.containsMatchIn(q)
+        if (!fileWord && !FIND_VERB.containsMatchIn(q)) return null
+        val courses = Courses.all(ctx)
+        val thisWeek = Regex("""\bthis week\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
+        val toks = q.lowercase(Locale.ROOT).replace(Regex("""\bthis week\b"""), " ").split(Regex("""[^\p{L}\d]+""")).filter { it.isNotEmpty() }
+        var course: Courses.Course? = null
+        val words = ArrayList<String>()
+        val ext = HashSet<String>()
+        for (t in toks) {
+            val c = courses.firstOrNull { c -> t.equals(c.code, true) || t.equals(Shorts.get(ctx, c.code), true) || (t.length >= 2 && isShortFor(ctx, c.code, t)) }
+            when {
+                c != null && course == null -> course = c
+                t in KIND_EXT -> ext.addAll(KIND_EXT.getValue(t))
+                t in FILE_STOP -> {}
+                else -> words.add(t)
+            }
+        }
+        // only a "find …" with no file word: leave the app's own questions alone ("find my next class")
+        if (!fileWord && (words.isEmpty() || words.any { it in APP_WORDS })) return null
+        return FileAsk(words, course?.id ?: 0L, course?.code.orEmpty(), ext, NEWEST_WORD.containsMatchIn(q) || thisWeek, thisWeek)
+    }
+
+    /** The best files for [ask]: every word matched; the newest first when asked; this week's only when asked. */
+    internal fun fileHits(ctx: Context, ask: FileAsk): List<MaterialSearch.Hit> {
+        var entries = MaterialSearch.entries(ctx, ask.courseId)
+        if (ask.ext.isNotEmpty()) entries = entries.filter { e -> e.file != null && e.name.substringAfterLast('.', "").lowercase(Locale.ROOT) in ask.ext }
+        if (ask.thisWeek) entries = entries.filter { it.added >= System.currentTimeMillis() / 1000 - 7 * 86400 }
+        val hits = if (ask.words.isEmpty()) entries.filter { it.file != null }.map { MaterialSearch.Hit(it, 0, emptyList()) }
+            else MaterialSearch.search(entries, ask.words.joinToString(" "))
+        return if (ask.newest) hits.sortedByDescending { it.entry.added } else hits
+    }
+
+    private fun findFilesAsked(ctx: Context, q: String): Reply? {
+        val ask = fileAsk(ctx, q) ?: return null
+        // "materials for cso" with nothing else to look for: that course's list, as before
+        if (ask.words.isEmpty() && !ask.newest && ask.ext.isEmpty()) return if (MATERIAL.containsMatchIn(q) || FILE_WORD.containsMatchIn(q)) materials(ctx, q) else null
+        val anyFiles = MaterialSearch.entries(ctx).isNotEmpty()
+        val hits = fileHits(ctx, ask)
+        // a "find …" that matched no file may be about something else (a place, a person): let the other answers try
+        if (hits.isEmpty() && !FILE_WORD.containsMatchIn(q)) return null
+        return findFiles(ctx, ask, hits, anyFiles)
+    }
+
+    /** The AI helper's read-only materials search (AiTools "search_materials"): the matches as text, newest first when asked. */
+    internal fun searchMaterials(ctx: Context, query: String, course: String, newest: Boolean, thisWeek: Boolean): Reply {
+        val base = fileAsk(ctx, "find ${course.trim()} ${query.trim()} files") ?: FileAsk(emptyList(), 0L, "", emptySet(), false, false)
+        val ask = FileAsk(base.words, base.courseId, base.code, base.ext, newest || thisWeek, thisWeek)
+        val hits = fileHits(ctx, ask)
+        if (hits.isEmpty()) return Reply(if (MaterialSearch.entries(ctx).isEmpty()) "No course files are saved yet." else "No matching files.")
+        val day = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+        return Reply(hits.take(15).joinToString("\n") { h ->
+            val e = h.entry
+            "- ${e.name} (${Shorts.display(ctx, e.code)}${if (e.page.isNotEmpty()) ", ${e.page}" else ""}" +
+                (if (e.inItem.isNotEmpty() && e.inItem != e.name) ", in ${e.inItem}" else "") + (if (e.added > 0) ", added ${localDt(e.added).format(day)}" else "") + ")"
+        } + if (hits.size > 15) "\n(${hits.size - 15} more)" else "")
+    }
+
+    /** Oli's answer to a file question: up to 3 files as buttons that open them, and the course's whole list. */
+    internal fun findFiles(ctx: Context, ask: FileAsk, hits: List<MaterialSearch.Hit>, anyFiles: Boolean = true): Reply {
+        val where = if (ask.code.isNotEmpty()) "${Shorts.display(ctx, ask.code)}'s files" else "your course files"
+        val what = ask.words.joinToString(" ").ifEmpty { if (ask.ext.isNotEmpty()) "files of that type" else "files" }
+        val listAction = Action(if (ask.code.isNotEmpty()) "All ${Shorts.display(ctx, ask.code)} materials" else "Search all files") { a ->
+            a.startActivity(Intent(a, MaterialsActivity::class.java).putExtra(MaterialsActivity.EXTRA_ID, ask.courseId)
+                .putExtra(MaterialsActivity.EXTRA_CODE, Shorts.display(ctx, ask.code)).putExtra(MaterialsActivity.EXTRA_QUERY, ask.words.joinToString(" "))
+                .putExtra(MaterialsActivity.EXTRA_SEARCH, ask.courseId == 0L))
+        }
+        if (!anyFiles) return Reply("I don't have any course files yet. They appear after the app's next check of Spectrum.")
+        if (hits.isEmpty()) return Reply("I couldn't find \"$what\"" + (if (ask.thisWeek) " added this week" else "") + " in $where.",
+            source = "Course files on this phone", actions = listOf(listAction))
+        val top = hits.take(3)
+        val day = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+        val one = top.map { it.entry.courseId }.distinct().size == 1
+        val e0 = top.first().entry
+        val text = when {
+            ask.newest && top.first().entry.added > 0 ->
+                "Newest in ${if (one) Shorts.display(ctx, e0.code) else "your courses"}: ${e0.name}, added ${localDt(e0.added).format(day)}."
+            one && top.map { it.entry.page }.distinct().size == 1 -> "Found in ${Shorts.display(ctx, e0.code)}" + (if (e0.page.isNotEmpty()) ", ${e0.page}" else "") + ":"
+            one -> "Found in ${Shorts.display(ctx, e0.code)}:"
+            else -> "Found these:"
+        } + (if (hits.size > 3) " (${hits.size} matches; the list has them all)" else "")
+        val buttons = top.map { h ->
+            val e = h.entry
+            val label = (if (e.file != null) "Open " else "") + e.name.let { if (it.length > 42) it.take(40) + "…" else it } +
+                (if (!one) " (${Shorts.display(ctx, e.code)})" else "") + (if (!one || e.page != e0.page) " · ${e.page}".takeIf { e.page.isNotEmpty() }.orEmpty() else "")
+            Action(label) { a -> if (e.file != null) a.openMaterialFile(e.file) else a.openMaterialItem(e.module) }
+        }
+        return Reply(text, source = synced(ctx), actions = buttons + listAction)
     }
 
     private val MATERIAL = Regex("""\b(materials?|notes|slides?|lecture\s+files?|course\s+files?|bahan)\b""", RegexOption.IGNORE_CASE)
