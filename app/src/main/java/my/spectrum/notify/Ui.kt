@@ -46,7 +46,8 @@ object Ui {
     var ORANGE = 0
     var PURPLE = 0
     // Slate Horizon: the hero (when the class has no colour of its own) runs blue to deep blue
-    val HERO_A = 0xFF2F6FB5.toInt()
+    // the light stop darkened from #2F6FB5: small white text on it read 4.2:1 (A1)
+    val HERO_A = 0xFF285E9B.toInt()
     val HERO_B = 0xFF1B3F6B.toInt()
 
     /** Multiply every textSize by this (1.0 / 1.2 / 1.4 from Settings > Appearance). */
@@ -537,6 +538,20 @@ fun readableOn(fill: Int, usual: Int, other: Int): Int = if (contrast(other, fil
 
 /** [tint] as text on [bg]; [fallback] when it reads under 3:1 (a pale phone-calendar colour). */
 fun tintText(tint: Int, bg: Int, fallback: Int): Int = if (contrast(tint, bg) >= 3.0) tint else fallback
+
+/** [fg] over [bg] at [alpha] (0-255), as drawn. */
+fun blend(fg: Int, bg: Int, alpha: Int): Int {
+    fun ch(sh: Int) = (((fg shr sh) and 0xFF) * alpha + ((bg shr sh) and 0xFF) * (255 - alpha)) / 255
+    return 0xFF000000.toInt() or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+}
+
+/** [col] darkened step by step until it reads at [ratio]:1 on [bg] (a chip's own tinted fill, A2). */
+fun darkerFor(col: Int, bg: Int, ratio: Double = 4.5): Int {
+    var c = col or 0xFF000000.toInt()
+    var i = 0
+    while (contrast(c, bg) < ratio && i++ < 20) c = blend(0xFF000000.toInt(), c, 20)
+    return c
+}
 
 /** Text on a route badge, in both modes: white or dark (#0F1722), whichever contrasts more with [fill] (A6). */
 fun routeInk(fill: Int): Int = readableOn(fill or 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF0F1722.toInt())

@@ -617,7 +617,8 @@ class MainActivity : BaseActivity() {
             card.addView(
                 tv(if (live) "Ends ${relIn(c.end - now)}" else "Starts ${relIn(c.start - now)}", Type.LABEL, white, true).apply {
                     setPadding(dp(12), dp(6), dp(12), dp(6))
-                    background = GradientDrawable().apply { cornerRadius = dp(Radius.PILL).toFloat(); setColor(0x33FFFFFF) }
+                    // a dark fill: the white wash read 3.6:1 behind white text (A1)
+                    background = GradientDrawable().apply { cornerRadius = dp(Radius.PILL).toFloat(); setColor(0x38000000) }
                 },
                 lp(WRAP, WRAP).apply { topMargin = dp(8) },
             )
@@ -754,7 +755,10 @@ class MainActivity : BaseActivity() {
                         if (enabled) setOnClickListener { onClick() }
                     }
                 nav.addView(arrowBtn(R.drawable.ic_chevron_left, "Previous class", heroPos > 0) { pager.slide(-1) }, lp(dp(Ui.touch(48)), dp(Ui.touch(48))))
-                nav.addView(tv("Class ${heroPos + 1} of ${slides.size}", Type.LABEL, Ui.TEXT, true).apply { setPadding(dp(12), 0, dp(12), 0) }, lp(WRAP, WRAP))
+                // counted within the day, like "2 classes left today" under the greeting (Q1): "Today · 1 of 2"
+                val dayOf = { i: Int -> localDt(slides[i].start).toLocalDate() }
+                val sameDay = slides.indices.filter { dayOf(it) == dayOf(heroPos) }
+                nav.addView(tv("${dayLabel(slides[heroPos].start)} · ${sameDay.indexOf(heroPos) + 1} of ${sameDay.size}", Type.LABEL, Ui.TEXT, true).apply { setPadding(dp(12), 0, dp(12), 0) }, lp(WRAP, WRAP))
                 nav.addView(arrowBtn(R.drawable.ic_chevron_right, "Next class", heroPos < slides.size - 1) { pager.slide(1) }, lp(dp(Ui.touch(48)), dp(Ui.touch(48))))
                 navHolder.addView(nav, lp(MATCH, WRAP))
                 val dots = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, 0); clipChildren = false }
@@ -1026,7 +1030,9 @@ class MainActivity : BaseActivity() {
             c.addView(View(this).apply {
                 background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(col) }
             }, lp(MATCH, dp(4)).apply { bottomMargin = dp(10) })
-            c.addView(tv("Due in ${relShort(left)}", Type.CAPTION, col, true).apply {
+            // chip text a darker shade of its colour in light mode, so it reads 4.5:1 on its tinted fill (A2)
+            val chipFill = blend(col, Ui.BAR, 0x26)
+            c.addView(tv("Due in ${relShort(left)}", Type.CAPTION, if (Ui.dark) col else darkerFor(col, chipFill), true).apply {
                 setPadding(dp(10), dp(4), dp(10), dp(4))
                 background = GradientDrawable().apply { cornerRadius = dp(Radius.MD).toFloat(); setColor(Ui.tint(col, 0x26)) }
             }, lp(WRAP, WRAP))
