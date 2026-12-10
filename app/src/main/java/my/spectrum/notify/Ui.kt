@@ -638,7 +638,8 @@ fun LinearLayout.chips(
                 setAutoSizeTextTypeUniformWithConfiguration(10, (Type.LABEL * Ui.fontScale).toInt().coerceAtLeast(11), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 // the chosen state is spoken, not only shown by colour and bold
                 isSelected = i in sel
-                contentDescription = (names?.getOrNull(i) ?: l) + if (i in sel) ", selected" else ""
+                // isSelected already makes TalkBack say "selected"; only override the spoken name when a fuller one is given
+                names?.getOrNull(i)?.let { contentDescription = it }
             }
             row.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 if (i > 0) leftMargin = ctx.dp(6)
@@ -875,7 +876,7 @@ fun Activity.spinner(items: List<String>, selected: Int, onSelect: (Int) -> Unit
         setLayerInsetEnd(1, dp(8))
     }
     sp.setPopupBackgroundDrawable(roundBg(Ui.BAR, Ui.BORDER, this))
-    sp.minimumHeight = dp(48)   // 48dp touch target (the closed box was about 30dp tall)
+    sp.minimumHeight = dp(Ui.touch(48))   // 48dp touch target (the closed box was about 30dp tall)
     // the list opens as wide as the box (it was only as wide as its longest item, narrower than the box and left of it)
     sp.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ -> (v as android.widget.Spinner).dropDownWidth = r - l }
     sp.setSelection(selected, false)

@@ -758,7 +758,12 @@ class MainActivity : BaseActivity() {
                 nav.addView(arrowBtn(R.drawable.ic_chevron_right, "Next class", heroPos < slides.size - 1) { pager.slide(1) }, lp(dp(Ui.touch(48)), dp(Ui.touch(48))))
                 navHolder.addView(nav, lp(MATCH, WRAP))
                 val dots = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, 0); clipChildren = false }
+                // at most 5 dots (5 x 48dp always fits); a longer list shows a window that follows the current slide
+                val maxDots = 5
+                val firstDot = if (slides.size <= maxDots) 0 else (heroPos - maxDots / 2).coerceIn(0, slides.size - maxDots)
+                val lastDot = minOf(slides.size, firstDot + maxDots)
                 slides.forEachIndexed { i, sl ->
+                    if (i < firstDot || i >= lastDot) return@forEachIndexed
                     val wrap = FrameLayout(this).apply {
                         isClickable = true
                         contentDescription = "Go to class ${i + 1} of ${slides.size}: ${sl.course}, ${dayLabel(sl.start)}"
@@ -767,7 +772,7 @@ class MainActivity : BaseActivity() {
                     val d = View(this)
                     d.background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(if (i == heroPos) Ui.TEXT else Ui.tint(Ui.TEXT, 0x55)) }
                     wrap.addView(d, FrameLayout.LayoutParams(dp(if (i == heroPos) 22 else 10), dp(4), Gravity.CENTER))
-                    dots.addView(wrap, lp(dp(if (slides.size > 7) 40 else 48), dp(48)))   // 48dp touch target (was 44x28)
+                    dots.addView(wrap, lp(dp(Ui.touch(48)), dp(Ui.touch(48))))   // 48dp touch target, 56 with Big touch (was 44x28)
                 }
                 navHolder.addView(dots, lp(MATCH, WRAP))
             }
