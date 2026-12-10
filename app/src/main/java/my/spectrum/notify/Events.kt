@@ -56,14 +56,15 @@ object Events {
         fun remindFrom(): Int = if (allDay) ALL_DAY_REMIND else startTime
 
         /** Occurrences within the next [days] days (1 for one-off; per-week for weekly). */
-        fun upcoming(now: LocalDate, days: Long = 60): List<Pair<LocalDate, LocalTime>> {
+        fun upcoming(now: LocalDate, ahead: Long = 60): List<Pair<LocalDate, LocalTime>> {
             val out = ArrayList<Pair<LocalDate, LocalTime>>()
             if (repeat == REPEAT_WEEKLY) {
                 var d = date
                 var guard = 0
-                // an occurrence still running counts, so it stays listed until its last day
+                // an occurrence still running counts, so it stays listed until its last day ([days] is how long one
+                // occurrence lasts, not the window: using the window kept every session of the last 59 days, B2)
                 while (d.plusDays(days - 1L).isBefore(now) && guard++ < 520) d = d.plusWeeks(1)
-                while (!d.isAfter(now.plusDays(days)) && guard++ < 520) {
+                while (!d.isAfter(now.plusDays(ahead)) && guard++ < 520) {
                     out.add(d to LocalTime.of(startTime / 60, startTime % 60))
                     d = d.plusWeeks(1)
                 }
