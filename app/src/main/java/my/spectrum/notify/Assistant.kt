@@ -1021,7 +1021,7 @@ object Assistant {
             val e = h.entry
             val label = (if (e.file != null) "Open " else "") + e.name.let { if (it.length > 42) it.take(40) + "…" else it } +
                 (if (!one) " (${Shorts.display(ctx, e.code)})" else "") + (if (!one || e.page != e0.page) " · ${e.page}".takeIf { e.page.isNotEmpty() }.orEmpty() else "")
-            Action(label) { a -> if (e.file != null) a.openMaterialFile(e.file) else a.openMaterialItem(e.module) }
+            Action(label) { a -> if (e.file != null) a.openMaterialFile(e.file, listOf(Shorts.display(a, e.code), e.page).filter { it.isNotEmpty() }.joinToString(" · ")) else a.openMaterialItem(e.module) }
         }
         return Reply(text, source = synced(ctx), actions = buttons + listAction)
     }

@@ -81,10 +81,10 @@ dependencies {
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     // the assistant's on-device model (assets/assistant.tflite, trained in tools/assistant)
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
-    // TRIAL (0.40.0, R10): Apache POI reads Office 97-2003 files (.doc, .xls, .ppt). Debug builds only until the
-    // trial on a phone shows the size and that it runs; see app/src/debug (PoiTrialActivity)
-    debugImplementation("org.apache.poi:poi:5.2.5")
-    debugImplementation("org.apache.poi:poi-scratchpad:5.2.5")
+    // Apache POI reads Office 97-2003 files (.doc, .xls, .ppt) for the reading view (R10): about 4 MB, tried on a
+    // phone first (app/src/debug, PoiTrialActivity)
+    implementation("org.apache.poi:poi:5.2.5")
+    implementation("org.apache.poi:poi-scratchpad:5.2.5")
     testImplementation("junit:junit:4.13.2")
     // android.jar only has stubs of org.json; the AI reply parser is tested on the JVM
     testImplementation("org.json:json:20240303")

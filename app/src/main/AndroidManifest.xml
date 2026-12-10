@@ -72,6 +72,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".MaterialsActivity" android:exported="false" />
+        <activity android:name=".ViewerActivity" android:exported="false" />
         <activity android:name=".FeedbackActivity" android:exported="false" />
         <activity android:name=".AssistantActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
 

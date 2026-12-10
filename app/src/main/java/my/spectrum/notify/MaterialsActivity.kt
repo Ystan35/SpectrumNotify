@@ -135,7 +135,7 @@ class MaterialsActivity : Activity() {
                         row(fileIcon(e.file), e.name, bits.joinToString(" · ")).apply {
                             background = rippleBg(Ui.BAR, Ui.BORDER, this@MaterialsActivity, Radius.MD)
                             setTitle(this, title)
-                            setOnClickListener { download(e.file) }
+                            setOnClickListener { openMaterialFile(e.file, listOf(Shorts.display(this@MaterialsActivity, e.code), e.page).filter { it.isNotEmpty() }.joinToString(" · ")) }
                         }
                     } else item(e.module, title)
                     col.addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })

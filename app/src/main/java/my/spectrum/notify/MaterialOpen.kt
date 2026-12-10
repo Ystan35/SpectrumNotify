@@ -56,7 +56,7 @@ fun Activity.openMaterialItem(m: JSONObject) {
  * Downloads a Spectrum file with your login and opens it. A file already downloaded (same size) opens straight
  * away. The login is added only when the file is on your own Spectrum site; anything else opens in the browser.
  */
-fun Activity.openMaterialFile(f: JSONObject) {
+fun Activity.openMaterialFile(f: JSONObject, where: String = "") {
     val url = f.str("u")
     val p = Prefs(this)
     val siteHost = Uri.parse(p.site).host
@@ -65,7 +65,7 @@ fun Activity.openMaterialFile(f: JSONObject) {
     val dir = File(cacheDir, "materials/" + Integer.toHexString(url.hashCode()))
     val out = File(dir, name)
     val expected = f.optLong("s")
-    if (out.exists() && (expected <= 0 || out.length() == expected)) { viewMaterial(out, f.str("m")); return }
+    if (out.exists() && (expected <= 0 || out.length() == expected)) { viewMaterial(out, f.str("m"), where); return }
     Toast.makeText(this, "Downloading $name…", Toast.LENGTH_SHORT).show()
     Thread {
         val ok = try {
@@ -81,13 +81,15 @@ fun Activity.openMaterialFile(f: JSONObject) {
             }
         } catch (_: Exception) { false }
         runOnUiThread {
-            if (ok) viewMaterial(out, f.str("m"))
+            if (ok) viewMaterial(out, f.str("m"), where)
             else Toast.makeText(this, "Couldn't download $name. Check your internet, or log in again in Settings.", Toast.LENGTH_LONG).show()
         }
     }.start()
 }
 
-fun Activity.viewMaterial(file: File, mime: String) {
+/** PDF and Office files open in the app's own viewer (R10); anything else in the phone's matching app. */
+fun Activity.viewMaterial(file: File, mime: String, where: String = "") {
+    if (ViewerActivity.reads(file)) { ViewerActivity.open(this, file, mime, where); return }
     val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
     try {
         startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime.ifEmpty { "*/*" }).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
