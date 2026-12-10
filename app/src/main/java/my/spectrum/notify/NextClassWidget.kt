@@ -50,7 +50,7 @@ class NextClassWidget : AppWidgetProvider() {
         )
 
         /**
-         * Lines are dropped in this order until the rest fits: the countdown joins the time line, the room goes, the label
+         * Lines are dropped in this order until the rest fits: the room goes, the countdown joins the time line, the label
          * goes; the buttons stay whole. Under 110dp the widget is compact: the course, then "15:30 · ends in 1:12:05".
          * Heights are estimates in dp of each line at 1x font (text lines grow with [font]).
          */
@@ -63,10 +63,10 @@ class NextClassWidget : AppWidgetProvider() {
             val cd = 16 * f + 2; val room = 17 * f + 4; val actions = if (hasButtons) 46f else 0f
             var own = countdown; var showRoom = hasRoom; var showLabel = true
             // a few dp kept spare: launchers round sizes, and a cut button is worse than a hidden line
-            val room4 = hDp - 4
+            val room4 = hDp - 2
             fun need() = pad + (if (showLabel) label else 0f) + course + time + (if (own) cd else 0f) + (if (showRoom) room else 0f) + actions
-            if (need() > room4) own = false
             if (need() > room4) showRoom = false
+            if (need() > room4) own = false
             if (need() > room4) showLabel = false
             val buttons = hasButtons && need() <= room4
             return Plan(false, showLabel, own, countdown && !own, !countdown || own || inlineFits, showRoom, buttons)
@@ -140,6 +140,8 @@ class NextClassWidget : AppWidgetProvider() {
                     inline -> "${hhmm(next.start)} · "
                     p.compact -> (if (today) "" else "$day ") + hhmm(next.start)
                     day == "Tomorrow" -> range
+                    // too narrow for "Today · 20:30–22:30" at this font: the time matters more than the word Today
+                    today && ("$day · $range").length * 0.5f * 13 * font.coerceAtLeast(1f) > wDp - 24 -> range
                     else -> "$day · $range"
                 })
                 v.setViewVisibility(R.id.widget_time, if (inline && !p.timeInline) android.view.View.GONE else android.view.View.VISIBLE)

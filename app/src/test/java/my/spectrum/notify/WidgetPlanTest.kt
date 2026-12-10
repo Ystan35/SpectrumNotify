@@ -20,8 +20,10 @@ class WidgetPlanTest {
         assertTrue(it.label); assertTrue(it.countdownOwnLine); assertTrue(it.room); assertTrue(it.buttons)
     }
 
-    // B9: at a larger phone font the buttons stay; the countdown joins the time line, then the room goes
-    @Test fun twoByTwoAtBigFontKeepsTheButtons() = next(176, 176, 1.3f).let {
+    // B9: at a larger phone font the buttons stay; the room goes first, then the countdown joins the time line
+    @Test fun twoByTwoAtBigFontKeepsTheButtons() = next(176, 176, 1.3f).let { assertTrue(it.buttons); assertFalse(it.room) }
+
+    @Test fun atTheLargestFontTheCountdownJoinsTheTimeLine() = next(176, 176, 2f).let {
         assertTrue(it.buttons); assertFalse(it.countdownOwnLine); assertTrue(it.countdownInline)
     }
 
