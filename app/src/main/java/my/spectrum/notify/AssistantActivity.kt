@@ -353,8 +353,11 @@ class AssistantActivity : BaseActivity() {
             row.addView(button("Cancel", Emphasis.TERTIARY) { row.visibility = View.GONE; show(Assistant.Reply("Okay, nothing added.")) })
             add(row)
         }
-        // actions (and the confirmed/undo ones) stay on a re-shown answer: Oli's applied flag stops a second run
-        for (a in r.actions) add(button(a.label, Emphasis.SECONDARY) { a.run(this) })
+        // actions (and the confirmed/undo ones) stay on a re-shown answer: Oli's applied flag stops a second run.
+        // Side by side, wrapping to a new line only when they don't fit (they were one per line, Q5)
+        if (r.actions.isNotEmpty()) add(FlowRow(this, dp(8)).apply {
+            for (a in r.actions) addView(button(a.label, Emphasis.SECONDARY) { a.run(this@AssistantActivity) })
+        }.also { it.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) })
         if (!restored && r.suggestions.isNotEmpty()) {
             val chips = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             for (s in r.suggestions) chips.addView(chip(s, false) { ask(s) },
@@ -370,17 +373,9 @@ class AssistantActivity : BaseActivity() {
         // ticket SN-TTW9E: every reply (except emergencies) gets the wrong-answer link under the box, left-aligned
         val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         side.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        if (!alarm && asked != null) side.addView(tv("Wrong answer? Tell the developer", Type.CAPTION, Ui.DIM).apply {
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START   // text hugs the reply; 48dp tap area
-            setPadding(dp(4), dp(2), dp(4), dp(2))
-            minHeight = dp(Ui.touch(48))
-            background = rippleBg(0, 0, this@AssistantActivity, Radius.SM)
-            // no separate contentDescription: the spoken name is the visible text (WCAG 2.5.3 Label in Name)
-            setOnClickListener {
-                FeedbackActivity.open(this@AssistantActivity, "question",
-                    "The assistant answered wrongly.\nI asked: \"$asked\"\nIt said: \"${r.text.take(300)}\"")
-            }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 0 })
+        // under each reply: Ask AI again (with a key), Copy, and thumbs; thumbs down is the old "Wrong answer?" (Q5, ticket SN-TTW9E)
+        if (!alarm && asked != null) side.addView(replyFooter(r, asked),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // Oli's avatar beside each reply
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(avatar(), LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(8); topMargin = dp(2) })
@@ -390,6 +385,85 @@ class AssistantActivity : BaseActivity() {
         })
         scrollDown()
         if (!restored) box.announceForAccessibility(r.text)
+        if (!restored && !alarm && asked != null) maybeAskHowOliIsDoing(asked, r.text)
+    }
+
+    /** Ask AI again, Copy, thumbs up and thumbs down under a reply. Nothing is sent unless the user sends a ticket. */
+    private fun replyFooter(r: Assistant.Reply, asked: String): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        fun icon(res: Int, desc: String, onTap: (android.widget.ImageButton) -> Unit) = android.widget.ImageButton(this).apply {
+            setImageResource(res); setColorFilter(Ui.DIM)
+            background = rippleBg(0, 0, this@AssistantActivity, Radius.PILL)
+            contentDescription = desc
+            setOnClickListener { onTap(this) }
+        }.also { row.addView(it, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48)))) }
+        if (Prefs(this).aiKey.isNotEmpty() && !Assistant.fromAi(r)) row.addView(button("Ask AI again", Emphasis.TERTIARY) { askAiAgain(asked) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(4) })
+        icon(R.drawable.ic_copy, "Copy the answer") {
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Oli", r.text))
+            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+        }
+        lateinit var down: android.widget.ImageButton
+        val up = icon(R.drawable.ic_thumb_up, "Good answer") { b ->
+            b.setColorFilter(Ui.CYAN); b.isEnabled = false; down.isEnabled = false
+            b.contentDescription = "Good answer, thanks for telling"
+            getSharedPreferences("ui", MODE_PRIVATE).let { it.edit().putInt("oliGood", it.getInt("oliGood", 0) + 1).apply() }
+            Toast.makeText(this, "Thanks!", Toast.LENGTH_SHORT).show()
+        }
+        down = icon(R.drawable.ic_thumb_down, "Wrong answer? Tell the developer") {
+            FeedbackActivity.open(this, "question", "The assistant answered wrongly.\nI asked: \"$asked\"\nIt said: \"${r.text.take(300)}\"")
+        }
+        return row
+    }
+
+    private fun askAiAgain(q: String) {
+        val wait = bubble("Asking your AI…", mine = false)
+        Thread {
+            val r = Assistant.askAiAgain(this, q)
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                col.removeView(wait)
+                if (r == null) { Toast.makeText(this, "The AI didn't answer. Check Settings → AI assistant.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                add(Msg(false, r.text, r.source, r, q))
+                show(r, q)
+            }
+        }.start()
+    }
+
+    /**
+     * Now and then (after at least 12 answers, and at most every 14 days) a small "How is Oli doing?" with Bad, Fine
+     * and Good. Bad opens a feedback ticket with the question and answer attached (switchable); the others only say thanks.
+     */
+    private fun maybeAskHowOliIsDoing(asked: String, answer: String) {
+        val sp = getSharedPreferences("ui", MODE_PRIVATE)
+        val n = sp.getInt("oliAnswers", 0) + 1
+        val now = System.currentTimeMillis()
+        if (n < 12 || now - sp.getLong("oliAskedAt", 0L) < 14 * 86_400_000L) { sp.edit().putInt("oliAnswers", n).apply(); return }
+        sp.edit().putInt("oliAnswers", 0).putLong("oliAskedAt", now).apply()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(8), dp(10))
+            background = roundBg(Ui.RAISED, Ui.BORDER, this@AssistantActivity, Radius.MD)
+        }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(tv("How is Oli doing?", Type.BODY, Ui.TEXT, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(android.widget.ImageButton(this).apply {
+            setImageResource(R.drawable.ic_close); setColorFilter(Ui.DIM)
+            background = rippleBg(0, 0, this@AssistantActivity, Radius.PILL)
+            contentDescription = "Not now"
+            setOnClickListener { col.removeView(card) }
+        }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))))
+        card.addView(head)
+        card.chips(listOf("Bad", "Fine", "Good"), emptySet(), false, names = listOf("Oli is doing badly", "Oli is doing fine", "Oli is doing well")) { sel ->
+            val pick = sel.firstOrNull() ?: return@chips
+            col.removeView(card)
+            if (pick == 0) FeedbackActivity.open(this, "question", "", attach = "I asked Oli: \"$asked\"\nOli said: \"${answer.take(300)}\"")
+            else Toast.makeText(this, "Thanks for telling me!", Toast.LENGTH_SHORT).show()
+        }
+        col.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10); leftMargin = dp(44); rightMargin = dp(8)
+        })
+        scrollDown()
     }
 
     private fun avatar() = android.widget.ImageView(this).apply {

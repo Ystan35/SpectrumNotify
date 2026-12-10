@@ -280,6 +280,12 @@ object Assistant {
      * The AI may call the app's read functions (AiTools) and propose changes; a change only happens after the user taps Yes.
      * null = no key, or the call failed: the caller gives the usual reply.
      */
+    /** Oli's "Ask AI again" under a reply: the same question to the user's AI provider (null: no key, or it failed). */
+    fun askAiAgain(ctx: Context, q: String): Reply? = aiFallback(ctx, q)
+
+    /** Is [r] already the AI's answer? Then "Ask AI again" is not offered under it. */
+    fun fromAi(r: Reply) = r.source == AI_SOURCE
+
     private fun aiFallback(ctx: Context, q: String): Reply? {
         val out = Ai.ask(ctx, q) ?: return null
         val text = (out.proposals.map { it.text } + out.text).filter { it.isNotBlank() }.joinToString("\n\n").take(1500)
@@ -820,7 +826,8 @@ object Assistant {
         val first = due.first()
         return Reply("${due.size} due${if (r != null) " " + rangeText(r, today) else ""}:\n$lines" + (if (due.size > 6) "\n…and ${due.size - 6} more on Home." else ""),
             source = synced(ctx),
-            actions = if (first.url.isNotEmpty()) listOf(Action("Open the first on Spectrum") { a -> a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(first.url))) }) else emptyList())
+            // named after the task, not "the first" (Q5)
+            actions = if (first.url.isNotEmpty()) listOf(Action("Open " + first.name.let { if (it.length > 40) it.take(38) + "…" else it }) { a -> a.openLink(first.url) }) else emptyList())
     }
 
     private fun matchesCourseName(course: String, want: String?) =

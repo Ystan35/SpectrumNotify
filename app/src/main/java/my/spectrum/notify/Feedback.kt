@@ -259,6 +259,14 @@ class FeedbackActivity : BaseActivity() {
             filters = arrayOf(android.text.InputFilter.LengthFilter(2000))
         }
         val warn = col.label("", Type.CAPTION, Ui.RED, 6)
+        // from "How is Oli doing? Bad": the question and Oli's answer go with it unless switched off (Q5)
+        val attached = intent.getStringExtra("attach").orEmpty()
+        val attach = if (attached.isEmpty()) null else android.widget.Switch(this).apply {
+            text = "Attach my last question and Oli's answer"
+            setTextColor(Ui.TEXT); textSize = Type.BODY * Ui.fontScale
+            minHeight = dp(Ui.touch(48)); isChecked = true
+        }.also { col.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }) }
+        if (attach != null) col.label(attached, Type.CAPTION, Ui.DIM, 2).maxLines = 6
         col.label("What will be sent", Type.LABEL, Ui.TEXT, 16).setTypeface(null, android.graphics.Typeface.BOLD)
         col.label("Your message, any screenshots, ${Feedback.appLine(this)} and ${Feedback.deviceLine()}. For a bug, also the names of the " +
             "app's last errors (where in the app, not your data). Never your login or password. " +
@@ -274,8 +282,9 @@ class FeedbackActivity : BaseActivity() {
             override fun afterTextChanged(s: Editable?) { warn.text = Feedback.secretProblem(this@FeedbackActivity, s.toString()) ?: "" }
         })
         col.addView(button("Send", Emphasis.PRIMARY, Ui.SIGNAL) {
-            val text = msg.text.toString().trim()
-            val problem = if (text.isEmpty()) "Write a message first." else Feedback.secretProblem(this, text)
+            val typed = msg.text.toString().trim()
+            val text = if (attach?.isChecked == true && typed.isNotEmpty()) "$typed\n\n$attached" else typed
+            val problem = if (typed.isEmpty()) "Write a message first." else Feedback.secretProblem(this, text)
             if (problem != null) { warn.text = problem; return@button }
             val t = Feedback.create(this, kind, text, picked.toList())
             msg.setText("")
@@ -421,7 +430,7 @@ class FeedbackActivity : BaseActivity() {
     companion object {
         private const val REQ_IMAGE = 7301
         private const val MAX_IMAGES = 3
-        fun open(ctx: Context, kind: String? = null, message: String? = null) =
-            ctx.startActivity(Intent(ctx, FeedbackActivity::class.java).putExtra("kind", kind).putExtra("message", message))
+        fun open(ctx: Context, kind: String? = null, message: String? = null, attach: String? = null) =
+            ctx.startActivity(Intent(ctx, FeedbackActivity::class.java).putExtra("kind", kind).putExtra("message", message).putExtra("attach", attach))
     }
 }
