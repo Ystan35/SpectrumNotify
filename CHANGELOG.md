@@ -2,6 +2,15 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.40.0 (versionCode 107)
+Find your course files fast and read them in the app, links that stay in the app, and an Oli that's easier to use.
+- **Search your course files:** a search box at the top of Materials and on the Courses tab. Type a few words ("lab 5", "week 3 slides"): files, folders, links and pages whose names start with them show up, grouped by course and page, with the words marked and when each file was added. Opened from a course it starts on that course, with All courses beside it. It works offline and sends nothing anywhere. Names now show "&" where they showed "&amp;".
+- **Ask Oli for a file:** "find the lab 5 brief", "slides for week 3 fop" or "latest slides for fop" lists the best matches as buttons that open the file, plus the course's whole list. "This week" lists what was just added. With an AI key, the AI helper can search your files too ("what did the lecturer upload for HCI this week?").
+- **Files open inside the app:** PDFs as printed, with zoom and the page number. Word, Excel and PowerPoint, the 97-2003 formats included, in a reading view: the text, headings, lists, tables and pictures; each sheet with its tabs; each slide in order. Share and "Open in…" are always there, and a file opens again offline. Before, a file needed another app, and an old .xls or .ppt often had none.
+- **Lecturers' links stay in the app:** recordings, Drive folders, forms and Spectrum pages open in a browser tab over the app, still signed in as in your browser, with Share and "Open in browser". Teams, Zoom and Meet links still open their own apps.
+- **Oli's replies:** buttons sit side by side instead of one per line, and the deadlines button is named after the task. Under each reply: Ask AI again (with an AI key), Copy, and thumbs up or down (thumbs down tells the developer, as "Wrong answer?" did). Now and then Oli asks "How is Oli doing?"; Bad opens a ticket with your question and its answer attached, which you can switch off.
+- **Behind the scenes:** the app is about 3.4 MB larger for the 97-2003 Office reader. Tests cover the search, Oli's file questions, each file kind and the link rules.
+
 ## 0.39.1 (versionCode 106)
 A floating note for what's new, folding sections on Home, a countdown on each course page, and fixes from a full review of every screen.
 - **What's new as a small note:** after an update, "New in 0.39.1" and one line float above the bottom bar on Home until you close them (✕ or a sideways swipe). Settings → App & maintenance → What's new still has everything.
