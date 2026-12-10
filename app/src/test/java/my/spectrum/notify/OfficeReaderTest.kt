@@ -65,9 +65,9 @@ class OfficeReaderTest {
 
     @Test fun powerPointSlidesInOrderWithTitlesAndPictures() {
         val sp = { title: String, body: String -> """<p:sld xmlns:p="p" xmlns:a="a" xmlns:r="r"><p:cSld><p:spTree>
-            <p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>$title</a:t></a:r></a:p></p:txBody></p:sp>
+            <p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="9144000" cy="1000000"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:t>$title</a:t></a:r></a:p></p:txBody></p:sp>
             <p:sp><p:nvSpPr><p:nvPr/></p:nvSpPr><p:txBody><a:p><a:r><a:t>$body</a:t></a:r></a:p><a:p><a:pPr lvl="1"/><a:r><a:t>detail</a:t></a:r></a:p></p:txBody></p:sp>
-            <p:pic><p:blipFill><a:blip r:embed="rId2"/></p:blipFill></p:pic>
+            <p:pic><p:blipFill><a:blip r:embed="rId2"/></p:blipFill><p:spPr><a:xfrm><a:off x="12700" y="12700"/><a:ext cx="1270000" cy="635000"/></a:xfrm></p:spPr></p:pic>
             </p:spTree></p:cSld></p:sld>""" }
         val f = zip("week5.pptx", mapOf(
             "ppt/presentation.xml" to """<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst><p:sldId id="257" r:id="rId8"/><p:sldId id="256" r:id="rId7"/></p:sldIdLst></p:presentation>""",
@@ -77,6 +77,12 @@ class OfficeReaderTest {
             "ppt/slides/_rels/slide1.xml.rels" to """<Relationships><Relationship Id="rId2" Target="../media/image1.png"/></Relationships>""",
             "ppt/slides/_rels/slide2.xml.rels" to """<Relationships><Relationship Id="rId2" Target="../media/image1.png"/></Relationships>""",
             "ppt/media/image1.png" to png))
+        // page view: each slide drawn as a slide, its picture and text where the file puts them
+        val pages = java.util.zip.ZipFile(f).use { PptxPages.read(it) }
+        assertEquals(2, pages.size)
+        assertEquals(720f, pages[0].widthPt, 0.5f)   // the default 10 × 7.5 inch slide
+        assertTrue(pages[0].items.any { it is Draw.Picture })
+        assertTrue(pages[0].items.filterIsInstance<Draw.TextBox>().any { b -> b.paras.any { it.text == "Arrays" } })
         val b = OfficeReader.read(f).blocks
         // presentation order (slide2 first), not file order
         assertEquals("Arrays", (b[0] as OfficeReader.Block.Slide).title)

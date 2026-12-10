@@ -32,6 +32,9 @@ import java.io.File
  */
 class ViewerActivity : BaseActivity() {
     companion object {
+        /** Kinds with a page view; the others have the reading view only. */
+        val PAGE_VIEW = setOf("pptx", "ppt")
+
         const val EXTRA_PATH = "path"
         const val EXTRA_MIME = "mime"
         const val EXTRA_SUB = "sub"
@@ -45,8 +48,6 @@ class ViewerActivity : BaseActivity() {
 
     private lateinit var file: File
     private lateinit var content: FrameLayout
-    private var pdf: PdfRenderer? = null
-    private var pdfFd: ParcelFileDescriptor? = null
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
@@ -66,12 +67,54 @@ class ViewerActivity : BaseActivity() {
         root.addView(footer(), LinearLayout.LayoutParams(MATCH, WRAP))
         setContentView(root)
         if (!file.exists()) { message("This file is no longer on the phone. Open it again from Materials."); return }
-        if (file.extension.equals("pdf", true)) showPdf() else showOffice()
+        show()
+    }
+
+    /** Files that have a page view (drawn like the original) besides the reading view. */
+    private fun hasPageView() = file.extension.lowercase() in PAGE_VIEW
+
+    /** Reading view (text, large print) instead of the page view; the choice is kept for all files. */
+    private var reading: Boolean
+        get() = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("viewerReading", false)
+        set(v) { getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("viewerReading", v).apply() }
+
+    private fun show() {
+        drawer.execute { }   // nothing pending from the other view
+        try { src?.close() } catch (_: Exception) { }
+        src = null
+        zoom = 1f
+        val ext = file.extension.lowercase()
+        modeBtn?.let { it.visibility = if (hasPageView()) View.VISIBLE else View.GONE; (it as? TextView)?.text = if (reading) "Page view" else "Reading view" }
+        fitBtn?.visibility = View.GONE
+        when {
+            ext == "pdf" -> showPdf()
+            hasPageView() && !reading -> showPageView()
+            else -> showOffice()
+        }
+    }
+
+    /** Slides (and later Word pages) drawn like the original; the reading view is one tap away. */
+    private fun showPageView() {
+        message("Opening…")
+        Thread {
+            val pages: PageSource? = try {
+                when (file.extension.lowercase()) {
+                    "pptx" -> java.util.zip.ZipFile(file).use { DrawnPages(PptxPages.read(it), "Slide") }
+                    "ppt" -> DrawnPages(HslfPages.read(file), "Slide")
+                    else -> null
+                }
+            } catch (t: Throwable) { null }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                if (pages == null || pages.count == 0) { reading = true; show(); Toast.makeText(this, "Shown as text: the page view couldn't read this file.", Toast.LENGTH_LONG).show() }
+                else showPages(pages)
+            }
+        }.start()
     }
 
     override fun onDestroy() {
-        try { pdf?.close() } catch (_: Exception) { }
-        try { pdfFd?.close() } catch (_: Exception) { }
+        drawer.shutdownNow()
+        try { src?.close() } catch (_: Exception) { }
         super.onDestroy()
     }
 
@@ -95,6 +138,7 @@ class ViewerActivity : BaseActivity() {
     // ------------------------------------------------------------ footer: Share, Open in…
 
     private var fitBtn: View? = null
+    private var modeBtn: View? = null
 
     private fun footer(): View {
         val row = LinearLayout(this).apply {
@@ -107,7 +151,9 @@ class ViewerActivity : BaseActivity() {
             background = rippleBg(Ui.BAR, 0, this@ViewerActivity, Radius.PILL); isClickable = true
             setOnClickListener { onTap() }
         }.also { row.addView(FrameLayout(this).apply { addView(it, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER)) }, LinearLayout.LayoutParams(0, WRAP, 1f)) }
-        if (file.extension.equals("pdf", true)) fitBtn = item(R.drawable.ic_fit_width, "Fit width") { zoom = 1f; layoutPages() }.apply { visibility = View.INVISIBLE }
+        fitBtn = item(R.drawable.ic_fit_width, "Fit width") { zoom = 1f; layoutPages() }.apply { visibility = View.INVISIBLE }
+        // page view (as designed) or reading view (text, follows the app's text size)
+        modeBtn = item(R.drawable.ic_file_doc, "Reading view") { reading = !reading; show() }.apply { visibility = View.GONE }
         item(R.drawable.ic_share, "Share") {
             val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
             try {
@@ -127,27 +173,33 @@ class ViewerActivity : BaseActivity() {
     private fun mime() = intent.getStringExtra(EXTRA_MIME)?.ifEmpty { null }
         ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
 
-    // ------------------------------------------------------------ PDF
+    // ------------------------------------------------------------ pages: PDF, slides, Word pages
 
     private var zoom = 1f
     private val pages = ArrayList<ImageView>()
     private lateinit var pageCol: LinearLayout
     private lateinit var vScroll: ScrollView
     private lateinit var pageLabel: TextView
+    private var src: PageSource? = null
+    private val drawer = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     private fun showPdf() {
-        try {
-            pdfFd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-            pdf = PdfRenderer(pdfFd!!)
-        } catch (e: Exception) {
+        val s = try { PdfPages(file) } catch (e: Exception) {
             message("This PDF can't be shown here (it may be protected or damaged). Try \"Open in…\".")
             return
         }
-        val r = pdf!!
+        showPages(s)
+    }
+
+    /** Pages one under the other, drawn as they come into view (in the background), pinch to zoom. */
+    private fun showPages(s: PageSource) {
+        src = s
+        content.removeAllViews(); pages.clear()
         pageCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(8), 0, dp(8)) }
-        for (i in 0 until r.pageCount) pageCol.addView(ImageView(this).apply {
+        for (i in 0 until s.count) pageCol.addView(ImageView(this).apply {
             setBackgroundColor(Color.WHITE); scaleType = ImageView.ScaleType.FIT_XY
-            contentDescription = "Page ${i + 1} of ${r.pageCount}"
+            contentDescription = "${s.unit} ${i + 1} of ${s.count}"
+            elevation = dp(1).toFloat()
         }.also { pages.add(it) })
         val hScroll = HorizontalScrollView(this).apply { isFillViewport = true; addView(pageCol) }
         vScroll = ScrollView(this).apply { addView(hScroll) }
@@ -161,7 +213,7 @@ class ViewerActivity : BaseActivity() {
         vScroll.setOnScrollChangeListener { _, _, _, _, _ -> renderVisible() }
         // pinch to zoom: the pages are drawn again at the new size when the pinch ends
         val pinch = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScale(d: ScaleGestureDetector): Boolean { zoom = (zoom * d.scaleFactor).coerceIn(1f, 4f); pageCol.scaleX = 1f; return true }
+            override fun onScale(d: ScaleGestureDetector): Boolean { zoom = (zoom * d.scaleFactor).coerceIn(1f, 4f); return true }
             override fun onScaleEnd(d: ScaleGestureDetector) { layoutPages() }
         })
         vScroll.setOnTouchListener { _, ev -> pinch.onTouchEvent(ev); false }
@@ -171,11 +223,11 @@ class ViewerActivity : BaseActivity() {
 
     /** Sizes every page placeholder for the width and zoom, then draws the ones in view. */
     private fun layoutPages() {
-        val r = pdf ?: return
+        val s = src ?: return
         val w = ((content.width - dp(16)) * zoom).toInt().coerceAtLeast(dp(100))
-        for (i in 0 until r.pageCount) {
-            val (pw, ph) = synchronized(r) { r.openPage(i).use { it.width to it.height } }
-            pages[i].layoutParams = LinearLayout.LayoutParams(w, (w.toLong() * ph / pw).toInt()).apply { topMargin = if (i > 0) dp(8) else 0; leftMargin = dp(8); rightMargin = dp(8) }
+        for (i in 0 until s.count) {
+            val (pw, ph) = s.size(i)
+            pages[i].layoutParams = LinearLayout.LayoutParams(w, (w * ph / pw).toInt().coerceAtLeast(1)).apply { topMargin = if (i > 0) dp(8) else 0; leftMargin = dp(8); rightMargin = dp(8) }
             pages[i].setImageBitmap(null); pages[i].tag = null
         }
         fitBtn?.visibility = if (zoom > 1.01f) View.VISIBLE else View.INVISIBLE
@@ -183,22 +235,24 @@ class ViewerActivity : BaseActivity() {
         vScroll.post { renderVisible() }
     }
 
-    /** Draws the pages on screen (and one either side), and frees the rest, so a long PDF stays light. */
+    /** Draws the pages on screen (and one either side), and frees the rest, so a long file stays light. */
     private fun renderVisible() {
-        val r = pdf ?: return
+        val s = src ?: return
         val top = vScroll.scrollY; val bottom = top + vScroll.height
         var first = -1
         for ((i, iv) in pages.withIndex()) {
             val near = iv.bottom >= top - vScroll.height && iv.top <= bottom + vScroll.height
             if (first < 0 && iv.bottom > top + dp(40)) first = i
             if (near && iv.tag == null && iv.width > 0) {
-                val bmp = Bitmap.createBitmap(iv.width, iv.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(Color.WHITE)
-                synchronized(r) { r.openPage(i).use { it.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) } }
-                iv.setImageBitmap(bmp); iv.tag = true
+                val w = iv.width; val h = iv.height.coerceAtLeast(1)
+                iv.tag = w
+                drawer.execute {
+                    val bmp = try { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> b.eraseColor(Color.WHITE); s.draw(i, b) } } catch (t: Throwable) { null }
+                    runOnUiThread { if (iv.tag == w && bmp != null) iv.setImageBitmap(bmp) }
+                }
             } else if (!near && iv.tag != null) { iv.setImageBitmap(null); iv.tag = null }
         }
-        pageLabel.text = "Page ${(first.coerceAtLeast(0)) + 1} of ${r.pageCount}"
+        pageLabel.text = "${s.unit} ${(first.coerceAtLeast(0)) + 1} of ${s.count}"
     }
 
     // ------------------------------------------------------------ Word, Excel, PowerPoint
