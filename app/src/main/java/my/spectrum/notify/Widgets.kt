@@ -64,6 +64,13 @@ object Cat {
     }
 }
 
+/**
+ * The course page's Next class countdown (R3): "Starts in 2h 15m", "Starts tomorrow"; while the class runs
+ * "Now · ends in 1h 18m" (it said "in under a minute" for a class that had started, B3).
+ */
+fun nextClassCountdown(start: Long, end: Long, now: Long): String =
+    if (now >= start) "Now · ends " + relIn(end - now) else "Starts " + relIn(start - now)
+
 /** "in 2h 15m", "in 12 min", "in 3 days" */
 fun relIn(secs: Long): String = when {
     secs < 60 -> "in under a minute"

@@ -38,6 +38,24 @@ class CoursesActivity : BaseActivity() {
         super.onResume()
         recreateIfLookChanged()
         render()
+        ticker.run()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        tickHandler.removeCallbacks(ticker)
+    }
+
+    /** Updates the course page's Next class countdown each minute while the page is open (R3). */
+    private var countdownTick: (() -> Unit)? = null
+    private val tickHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val ticker: Runnable = object : Runnable {
+        override fun run() {
+            tickHandler.removeCallbacks(this)
+            countdownTick?.invoke()
+            // on the next whole minute
+            tickHandler.postDelayed(this, 60_000L - System.currentTimeMillis() % 60_000L + 200)
+        }
     }
 
 
@@ -216,6 +234,14 @@ class CoursesActivity : BaseActivity() {
             }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(-12) })
         } else {
             val times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
+            // which weekly slot the next class is (same day, overlapping times)
+            val nextSlot = ov.classes.firstOrNull { it.code.equals(c.code, true) }?.let { n ->
+                val st0 = localDt(n.start); val m0 = st0.hour * 60 + st0.minute
+                val et0 = localDt(n.end); val m1 = et0.hour * 60 + et0.minute
+                c.slots.filter { it.day == st0.dayOfWeek.value && it.start < m1 && m0 < it.end }
+                    .minByOrNull { kotlin.math.abs(it.start - m0) }
+                    ?.let { it.key to if (System.currentTimeMillis() / 1000 >= n.start) "Now" else "Next" }
+            }
             for (s in c.slots) {
                 val kind = if (s.kind == SlotKind.CLASS) "" else "  ·  ${s.kind.label}"
                 val venue = Timetable.venueOf(this, s)
@@ -231,9 +257,24 @@ class CoursesActivity : BaseActivity() {
                         startActivity(Intent(this@CoursesActivity, TimetableActivity::class.java).putExtra(TimetableActivity.EXTRA_SLOT, s.key))
                     }
                 }
-                row.addView(iconText(R.drawable.ic_cat_deadline,
+                // the weekly slot of the next class says so: "Now" while it runs, else "Next" (R3)
+                val tag = nextSlot?.takeIf { it.first == s.key }?.second
+                val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                line.addView(iconText(R.drawable.ic_cat_deadline,
                     "${Timetable.DAY_FULL[s.day - 1]}  ${Timetable.fmtMin(s.start)} – ${Timetable.fmtMin(s.end)}$kind",
-                    Type.BODY, Ui.TEXT, trailing = R.drawable.ic_chevron_right))
+                    Type.BODY, Ui.TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
+                if (tag != null) {
+                    line.addView(tv(tag, Type.CAPTION, onAccent(), true).apply {
+                        setPadding(dp(9), dp(2), dp(9), dp(2))
+                        background = roundBg(Ui.CYAN, Ui.CYAN, this@CoursesActivity, Radius.PILL)
+                    }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(6) })
+                    row.contentDescription = "$tag. " + row.contentDescription
+                }
+                line.addView(android.widget.ImageView(this).apply {
+                    setImageResource(R.drawable.ic_chevron_right); setColorFilter(Ui.TEXT)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(20), dp(20)))
+                row.addView(line)
                 if (venue.isNotEmpty()) row.addView(iconText(if (online) R.drawable.ic_laptop else R.drawable.ic_place, venue,
                     Type.LABEL, if (online) Ui.CYAN else Ui.TEXT, true).apply { setPadding(0, dp(4), 0, 0) })
                 if (lecturer.isNotEmpty()) row.addView(tv(lecturer, Type.LABEL, Ui.DIM).apply { setPadding(dp(28), dp(2), 0, 0) })
@@ -298,6 +339,7 @@ class CoursesActivity : BaseActivity() {
         val st = State(this)
         val colour = Timetable.colours(this, all.map { it.code }.toSet())[c.code] ?: Ui.CYAN
         val ov = try { Checker.overview(this) } catch (_: Exception) { Checker.Overview(emptyList(), emptyList()) }
+        countdownTick = null
         box.addView(card(c, colour, Groups.learnedPerCourse(this, st)[c.code.uppercase()] ?: emptyList(), st, ov, full = true),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
 
@@ -323,18 +365,52 @@ class CoursesActivity : BaseActivity() {
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
 
-        // next class, with Join when it has a meeting link (the same rule as Home)
+        // next class: a highlighted card right under the course, with a countdown that updates each minute (R3, B3),
+        // and Join when it has a meeting link (the same rule as Home)
         ov.classes.firstOrNull { it.code.equals(c.code, true) }?.let { n ->
-            section("Next class")
             // the same rule as the class rows above and Home: trusted data only, never "a link was found"
             val venue = Timetable.venueAt(this, c.code, n.start)
             val online = venue == "Online"
-            box.addView(tv(dayLabel(n.start) + ", " + hhmm(n.start) + "–" + hhmm(n.end) + " · " + relIn(n.start - System.currentTimeMillis() / 1000),
-                Type.BODY_L, Ui.TEXT, true))
-            if (venue.isNotEmpty()) box.addView(iconText(if (online) R.drawable.ic_laptop else R.drawable.ic_place, venue, Type.BODY, if (online) Ui.CYAN else Ui.TEXT, true)
-                .apply { setPadding(0, dp(4), 0, 0) })
-            if (n.link.isNotEmpty() && (online || venue.isEmpty())) box.addView(button("Join class", Emphasis.PRIMARY, Ui.SIGNAL) { open(n.link) },
-                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+            val nc = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(Radius.MD).toFloat(); setColor(Ui.RAISED); setStroke(dp(2), Ui.CYAN)
+                }
+            }
+            nc.addView(tv("Next class", Type.LABEL, Ui.CYAN, true).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
+            nc.addView(tv(dayLabel(n.start) + ", " + hhmm(n.start) + "–" + hhmm(n.end) + (if (venue.isNotEmpty() && !online) " · $venue" else ""),
+                Type.BODY_L, Ui.TEXT, true).apply { setPadding(0, dp(2), 0, 0) })
+            if (online) nc.addView(iconText(R.drawable.ic_laptop, venue, Type.BODY, Ui.CYAN, true).apply { setPadding(0, dp(4), 0, 0) })
+            val pill = tv("", Type.TITLE, Ui.TEXT, true).apply {
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+            }
+            nc.addView(pill, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
+            val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progressTintList = android.content.res.ColorStateList.valueOf(Ui.CYAN)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Ui.BORDER)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            nc.addView(bar, LinearLayout.LayoutParams(MATCH, dp(4)).apply { topMargin = dp(12) })
+            fun tick() {
+                val now = System.currentTimeMillis() / 1000
+                val live = now >= n.start
+                pill.text = nextClassCountdown(n.start, n.end, now)
+                val fill = if (live) Ui.CYAN else Ui.SIGNAL
+                pill.setTextColor(if (live) onAccent() else onFill(Ui.SIGNAL))
+                pill.background = roundBg(fill, fill, this, Radius.PILL)
+                bar.visibility = if (live) View.VISIBLE else View.GONE
+                if (live) bar.progress = (1000 * (now - n.start) / (n.end - n.start).coerceAtLeast(1)).toInt().coerceIn(0, 1000)
+                nc.contentDescription = "Next class, ${dayLabel(n.start)}, ${hhmm(n.start)} to ${hhmm(n.end)}" +
+                    (if (venue.isNotEmpty()) ", $venue" else "") + ". ${pill.text}"
+            }
+            tick()
+            countdownTick = { if (System.currentTimeMillis() / 1000 >= n.end) render() else tick() }
+            if (n.link.isNotEmpty() && (online || venue.isEmpty())) nc.addView(button("Join class", Emphasis.PRIMARY, Ui.SIGNAL) { open(n.link) },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+            box.addView(nc, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
         }
 
         // the long-term setting for the whole course, the same as the row in Settings → Online or in person
