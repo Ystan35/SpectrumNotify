@@ -300,6 +300,12 @@ class AssistantActivity : BaseActivity() {
     /** Oli's own follow-up message, for example "Done." with an Undo button. */
     fun say(r: Assistant.Reply) = show(r)
 
+    /** Says [r] and keeps it in the chat history, so it is still there after the screen redraws (colour mode Undo / Redo). */
+    fun sayAndKeep(r: Assistant.Reply) {
+        add(Msg(false, r.text, r.source, r, null))
+        show(r)
+    }
+
     /** [asked] = the question this answers, for the small "wrong answer?" link; null for Oli's own follow-ups and hidden questions. */
     /** List lines ("• …") wrap under their text, not under the bullet (D8). */
     private fun hangingBullets(text: String, paint: android.text.TextPaint): CharSequence {

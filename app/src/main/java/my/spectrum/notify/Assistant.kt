@@ -161,6 +161,9 @@ object Assistant {
         // "dark mode", "switch to light mode", "follow my phone's theme": changes the colour mode, with Undo
         colourModeAsk(q)?.let { return colourMode(ctx, it) }
         if (THANKS.matches(q.trim().trimEnd('!', '.', ' '))) return Reply(listOf("Anytime!", "You're welcome. Good luck today!", "Happy to help.").random())
+        // "where is the location of fop classes if conducted as physical classes" (ticket SN-VFE7X): answered from the
+        // timetable whatever the model would guess
+        if (asksInPersonRoom(q) && !REMIND.containsMatchIn(q)) inPersonRoomAnswer(ctx, q)?.let { return it }
         val p0 = try { classify(ctx, q) } catch (e: Exception) {
             Log.e("Assistant", "model failed", e)
             return Reply("Sorry, I can't answer questions on this phone right now.", feedback = q)
@@ -242,7 +245,7 @@ object Assistant {
         return when (p.intent) {
             "next_class" -> nextClass(ctx, p)
             "classes_on" -> classesOn(ctx, p, q)
-            "class_where" -> classWhere(ctx, p)
+            "class_where" -> classWhere(ctx, p, q)
             "route" -> route(ctx, p, q)
             "deadlines" -> deadlines(ctx, p, q)
             "reminders_list" -> reminders(ctx, p)
@@ -678,7 +681,27 @@ object Assistant {
         return Reply("${list.size} class${if (list.size > 1) "es" else ""} ${rangeText(r)}:\n$lines", source = synced(ctx), actions = courses + openTimetable)
     }
 
-    private fun classWhere(ctx: Context, p: Parsed): Reply {
+    /** "where is fop if conducted as physical classes": asks for the room it uses in person (ticket SN-VFE7X). */
+    internal val IN_PERSON_Q = Regex("""\b(physical(ly)?|in[ -]?person|offline|face[ -]?to[ -]?face|f2f|on campus|fizikal|bersemuka)\b""", RegexOption.IGNORE_CASE)
+    private val WHERE_Q = Regex("""\b(where|location|venue|room|which (room|hall|building)|di mana|lokasi|bilik)\b""", RegexOption.IGNORE_CASE)
+
+    /** A where-question about the in-person room ("location of fop if physical"), whatever the model guessed. */
+    internal fun asksInPersonRoom(q: String) = WHERE_Q.containsMatchIn(q) && IN_PERSON_Q.containsMatchIn(q)
+
+    /** The in-person room of the course named in [q] (code, short name or initials); null when no course is named. */
+    private fun inPersonRoomAnswer(ctx: Context, q: String): Reply? {
+        val named = Checker.overview(ctx).classes.map { it.code.ifEmpty { it.course } }.distinct()
+            .firstOrNull { it.length >= 3 && it != "Class" && (Regex("""\b""" + Regex.escape(it) + """\b""", RegexOption.IGNORE_CASE).containsMatchIn(q) || namesShort(ctx, it, q)) }
+            ?: return null
+        val kind = q.lowercase(Locale.ROOT).split(Regex("""[^a-z0-9]+""")).firstNotNullOfOrNull { KIND_WORDS[it] }?.label?.lowercase(Locale.ROOT)
+        return classWhere(ctx, Parsed("class_where", 1f, listOfNotNull("COURSE" to named, kind?.let { "KIND" to it }).toMap()), q)
+    }
+
+    /** The room a class uses when it meets in person, from your timetable (also while it is set online); "" if none known. */
+    private fun inPersonRoom(ctx: Context, c: Checker.ClassItem): String =
+        Timetable.slotAt(ctx, c.code.ifEmpty { c.course }, c.start)?.let { Timetable.roomOf(ctx, it) }.orEmpty()
+
+    private fun classWhere(ctx: Context, p: Parsed, q: String = ""): Reply {
         val c = Checker.overview(ctx).classes.firstOrNull { matchesCourse(ctx, it, p.slots["COURSE"]) && matchesKind(it, p.slots["KIND"]) }
             ?: return Reply(when {
                 Checker.overview(ctx).classes.isEmpty() -> "I don't see any classes in the next two weeks."
@@ -687,7 +710,17 @@ object Assistant {
             }, source = synced(ctx), actions = listOf(openTimetable))
         val r = room(ctx, c)
         val page = courseAction(ctx, c, "Course page")
-        if (r == "Online") return Reply("${label(ctx, c)} (${whenText(c)}) is online.", source = synced(ctx), actions = classActions(ctx, c, r))
+        if (r == "Online") {
+            // asked where it is when it meets in person: the room from the timetable, not just "online" (ticket SN-VFE7X)
+            if (IN_PERSON_Q.containsMatchIn(q)) {
+                val inRoom = inPersonRoom(ctx, c)
+                return Reply("${label(ctx, c)} ${kindOf(c)} (${whenText(c)}) is online this time. " +
+                    (if (inRoom.isNotEmpty()) "When it meets in person, it is in $inRoom."
+                        else "I don't have the room it uses in person. Its course page may say, or ask your lecturer."),
+                    source = "Your timetable", actions = classActions(ctx, c, r))
+            }
+            return Reply("${label(ctx, c)} (${whenText(c)}) is online.", source = synced(ctx), actions = classActions(ctx, c, r))
+        }
         if (r.isEmpty()) return Reply("I don't have a room for ${label(ctx, c)} (${whenText(c)}). Its course page may say, or ask your lecturer.",
             source = synced(ctx), actions = listOf(page, openUrl("Open on Spectrum", c.courseUrl)))
         val walk = Action("How to get there") { a ->
@@ -1110,18 +1143,30 @@ object Assistant {
         if (p.themeMode == mode) return Reply("The app is already ${if (mode == 0) "" else "in "}$name. Change it any time from Aa, or in Settings → Appearance.")
         val before = p.themeMode
         p.themeMode = mode
-        var undone = false
         return Reply(
             (if (mode == 0) "The app now follows your phone: light or dark as the phone is." else "Switched to $name.") +
                 " You can also change it from Aa at the top of each tab.",
             source = "Settings → Appearance",
-            actions = listOf(Action("Undo") { a ->
-                if (undone) return@Action
-                undone = true
-                Prefs(a).themeMode = before
-                a.recreateIfLookChanged()
-            }),
+            actions = listOf(colourFlip("Undo", to = before, back = mode)),
         )
+    }
+
+    private fun colourModeName(m: Int) = listOf("following your phone", "light mode", "dark mode")[m]
+
+    /**
+     * Undo, then Redo, then Undo again…: each tap switches to [to], and Oli answers with the button that switches back
+     * to [back]. Each button works once, so an old one cannot undo a later choice.
+     */
+    private fun colourFlip(label: String, to: Int, back: Int): Action {
+        var used = false
+        return Action(label) { a ->
+            if (used) return@Action
+            used = true
+            Prefs(a).themeMode = to
+            val next = Reply("Back to ${colourModeName(to)}.", actions = listOf(colourFlip(if (label == "Undo") "Redo" else "Undo", to = back, back = to)))
+            (a as? AssistantActivity)?.sayAndKeep(next)
+            a.recreateIfLookChanged()
+        }
     }
 
     private val SET_MODE = Regex("""\b(set|make|change|switch|tukar|tetapkan)\b.*\b(online|offline|in.?person|physical)\b""", RegexOption.IGNORE_CASE)

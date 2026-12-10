@@ -27,4 +27,19 @@ class OliColourModeTest {
         "remind me to switch off the light at 11pm", "will it rain tonight", "bus to KK12 at night",
         "please switch off the lights in the lab before you go home",
     ).forEach { assertNull(it, ask(it)) }
+
+    @Test fun undoSwitchesBackOnce() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val p = Prefs(ctx)
+        p.themeMode = 1
+        val r = Assistant.answer(ctx, "switch to dark mode")
+        assertEquals(2, p.themeMode)
+        val undo = r.actions.single { it.label == "Undo" }
+        val a = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        undo.run(a)
+        assertEquals(1, p.themeMode)
+        p.themeMode = 2
+        undo.run(a)   // an old Undo cannot overwrite a later choice
+        assertEquals(2, p.themeMode)
+    }
 }
