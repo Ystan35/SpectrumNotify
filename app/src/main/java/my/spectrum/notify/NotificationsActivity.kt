@@ -424,6 +424,14 @@ class NotificationsActivity : BaseActivity() {
             body?.maxLines = if (open) Int.MAX_VALUE else 2
             // a cut body ends in "…", so it shows there is more (D2)
             body?.ellipsize = if (open) null else android.text.TextUtils.TruncateAt.END
+            // links make the text spannable, which turns ellipsizing off: folded, plain text (a tap opens the card);
+            // open, the links come back
+            body?.let { b ->
+                val raw = b.text.toString()
+                b.movementMethod = null
+                b.text = raw
+                if (open) { Linkify.addLinks(b, Linkify.WEB_URLS); b.movementMethod = LinkMovementMethod.getInstance() }
+            }
             body?.setTextColor(if (open) Ui.TEXT else Ui.DIM)
             for ((i, c) in chips.withIndex()) c.visibility = if (i == 0 || open) View.VISIBLE else View.GONE
             card.background = roundBg(Ui.BAR, if (open) col else Ui.BORDER, this, Radius.MD)
