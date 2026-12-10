@@ -73,6 +73,8 @@ androidComponents {
 
 dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // lecturers' links open in an in-app browser tab (Custom Tabs, R12)
+    implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.google.firebase:firebase-messaging:24.0.0")
     // OpenStreetMap map on the Shuttle screen (no API key; tiles from openstreetmap.org)

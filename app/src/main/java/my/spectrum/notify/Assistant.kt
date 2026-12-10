@@ -583,9 +583,8 @@ object Assistant {
     /** The class's attendance page: the one you chose, else the one found on Spectrum; "" = none. */
     private fun attUrlOf(ctx: Context, c: Checker.ClassItem): String = Links.attendanceFor(ctx, c)
 
-    private fun openUrl(label: String, url: String) = Action(label) { a ->
-        try { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { }
-    }
+    /** A link button: web pages in the in-app browser tab, meeting links in their own app (R12). */
+    private fun openUrl(label: String, url: String) = Action(label) { a -> a.openLink(url) }
 
     /** The course's own page in the app: classes, links, deadlines and materials in one place. */
     private fun courseAction(ctx: Context, c: Checker.ClassItem, label: String = "Open ${label(ctx, c)}") = Action(label) { a ->

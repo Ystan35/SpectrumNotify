@@ -11,9 +11,34 @@ import java.net.URL
 
 // Opening a saved material (a file or a link), shared by the Materials screen and Oli (R7, R8).
 
+/** Meeting links open their own app (Teams, Zoom, Meet), never a browser tab. */
+fun isAppLink(url: String): Boolean {
+    val host = Uri.parse(url).host?.lowercase().orEmpty()
+    return listOf("teams.microsoft.com", "teams.live.com", "zoom.us", "meet.google.com", "webex.com").any { host == it || host.endsWith(".$it") }
+}
+
+/**
+ * A lecturer's link (a recording, a Drive folder, a form, a Spectrum page): an in-app browser tab in the app's colours
+ * (R12). It uses the browser's own sign-ins, so Drive, YouTube and Spectrum stay signed in; ✕ comes back to the app,
+ * and the menu has Share and "Open in browser". Meeting links and anything that is not a web page open as before.
+ */
 fun Activity.openLink(url: String) {
     if (url.isEmpty()) return
-    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    val uri = Uri.parse(url)
+    if (uri.scheme in setOf("http", "https") && !isAppLink(url)) try {
+        val colours = androidx.browser.customtabs.CustomTabColorSchemeParams.Builder().setToolbarColor(Ui.BAR).setNavigationBarColor(Ui.BG).build()
+        val toBrowser = android.app.PendingIntent.getActivity(this, url.hashCode(), Intent(Intent.ACTION_VIEW, uri),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+        androidx.browser.customtabs.CustomTabsIntent.Builder()
+            .setDefaultColorSchemeParams(colours)
+            .setColorScheme(if (Ui.dark) androidx.browser.customtabs.CustomTabsIntent.COLOR_SCHEME_DARK else androidx.browser.customtabs.CustomTabsIntent.COLOR_SCHEME_LIGHT)
+            .setShowTitle(true)
+            .setShareState(androidx.browser.customtabs.CustomTabsIntent.SHARE_STATE_ON)
+            .addMenuItem("Open in browser", toBrowser)
+            .build().launchUrl(this, uri)
+        return
+    } catch (_: Exception) { /* no browser that offers tabs: open it as before */ }
+    try { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
     catch (_: Exception) { Toast.makeText(this, "Cannot open this link", Toast.LENGTH_SHORT).show() }
 }
 

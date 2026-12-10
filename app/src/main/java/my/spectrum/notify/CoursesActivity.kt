@@ -59,13 +59,8 @@ class CoursesActivity : BaseActivity() {
     }
 
 
-    private fun open(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (e: Exception) {
-            Toast.makeText(this, "Cannot open link", Toast.LENGTH_SHORT).show()
-        }
-    }
+    /** The course page's links: web pages in the in-app browser tab, Join class in the meeting app (R12). */
+    private fun open(url: String) = openLink(url)
 
     /** Card order while this screen is open: a card stays put when its Occ changes, instead of jumping out of view. */
     private val order = LinkedHashMap<String, Int>()
