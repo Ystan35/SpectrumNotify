@@ -613,9 +613,10 @@ object Assistant {
     /** "1 h 20 min", "45 min" */
     private fun span(s: Long) = (if (s >= 3600) "${s / 3600} h " else "") + "${s % 3600 / 60} min"
 
-    private fun untilText(s: Long) = when {
-        s < 3600 -> "in ${s / 60} min"
-        s < 86400 -> "in ${s / 3600} h ${s % 3600 / 60} min"
+    /** "in 12 min", "in about 3 h" (rounded like Home's "Due in ~3h", not "in 2 h 59 min", D8), then calendar days. */
+    internal fun untilText(s: Long) = when {
+        s < 3600 -> "in ${maxOf(1L, s / 60)} min"
+        s < 86400 -> "in about ${(s + 1800) / 3600} h"
         else -> relIn(s)   // calendar days, the same as Home
     }
 

@@ -46,4 +46,11 @@ class OliReminderTest {
     @Test fun a24HourTimeIsFound() = assertEquals(8 * 60 + 30, time("remind me at 0830 to submit"))
     @Test fun aYearIsNotATime() = assertEquals(null, Assistant.CLOCK.find("remind me on 14 nov 2026 about dev fest")?.value)
     @Test fun aTutorialNumberIsNotATime() = assertEquals(null, Assistant.CLOCK.find("submit the tutorial 6b")?.value)
+
+    // D8: Oli's "in" times round like Home
+    @Test fun inTimesRoundLikeHome() {
+        assertEquals("in about 3 h", Assistant.untilText(2 * 3600 + 59 * 60))
+        assertEquals("in 12 min", Assistant.untilText(12 * 60))
+        assertEquals("in about 1 h", Assistant.untilText(80 * 60))
+    }
 }

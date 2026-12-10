@@ -299,6 +299,20 @@ class AssistantActivity : BaseActivity() {
     fun say(r: Assistant.Reply) = show(r)
 
     /** [asked] = the question this answers, for the small "wrong answer?" link; null for Oli's own follow-ups and hidden questions. */
+    /** List lines ("• …") wrap under their text, not under the bullet (D8). */
+    private fun hangingBullets(text: String, paint: android.text.TextPaint): CharSequence {
+        if ("• " !in text) return text
+        val out = android.text.SpannableStringBuilder(text)
+        val indent = paint.measureText("• ").toInt()
+        var at = 0
+        for (line in text.split("\n")) {
+            if (line.startsWith("• ")) out.setSpan(android.text.style.LeadingMarginSpan.Standard(0, indent), at, at + line.length,
+                android.text.Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
+            at += line.length + 1
+        }
+        return out
+    }
+
     private fun show(r: Assistant.Reply, asked: String? = null, restored: Boolean = false) {
         // red only for an emergency; a caring reply's counselling number stays calm
         val alarm = r.numbers.any { it.second == "999" }
@@ -307,7 +321,7 @@ class AssistantActivity : BaseActivity() {
             setPadding(dp(14), dp(10), dp(14), dp(12))
             background = roundBg(Ui.BAR, if (alarm) Ui.RED else Ui.BORDER, this@AssistantActivity, Radius.MD)
         }
-        box.addView(tv(r.text, Type.BODY_L, Ui.TEXT).apply { setTextIsSelectable(true) })
+        box.addView(tv("", Type.BODY_L, Ui.TEXT).apply { text = hangingBullets(r.text, paint); setTextIsSelectable(true) })
         if (r.source.isNotEmpty()) box.addView(tv(r.source, Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(6), 0, 0) })
         fun add(v: View) = box.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
