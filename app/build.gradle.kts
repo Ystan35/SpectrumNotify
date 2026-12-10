@@ -46,7 +46,15 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Robolectric downloads its Android jars while the tests run: from the same mirror (see settings.gradle.kts)
-        unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/") }
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+            // UI review screenshots (local only): ./gradlew testDebugUnitTest --tests '*UiShots*' -PuiShots -PshotDir=/path
+            if (project.hasProperty("uiShots")) {
+                it.systemProperty("uiShots", project.property("uiShots").toString().ifEmpty { "1" })
+                it.systemProperty("shotDir", project.findProperty("shotDir")?.toString() ?: "/tmp/uishots")
+                it.maxHeapSize = "3g"
+            }
+        }
     }
 }
 
