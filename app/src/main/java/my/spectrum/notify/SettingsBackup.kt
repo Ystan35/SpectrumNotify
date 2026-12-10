@@ -28,10 +28,10 @@ object SettingsBackup {
     private val FILES = listOf("settings", "timetable", "courses", "shortcuts", "shuttle", "sections", "events", "shorts", "home")
 
     /**
-     * This phone's own: its push id, which app version it has seen, and its phone-calendar link (the switch, and
+     * This phone's own: its push id, which app version it has seen (and shown What's new for), and its phone-calendar link (the switch, and
      * calendar entries still to delete) and which phone calendars it shows (row ids). Never exported, and kept on import.
      */
-    private val DEVICE = setOf("fcmToken", "buildVersionCode", "updateSeenCode", "calendarSync", "calOrphans", "phoneCalendarOn", "phoneCalendars")
+    private val DEVICE = setOf("fcmToken", "buildVersionCode", "updateSeenCode", "calendarSync", "calOrphans", "phoneCalendarOn", "phoneCalendars", "whatsNewSeen")
 
     /** "health" mixes run state with your choices: only these keys travel. */
     private val HEALTH = Regex("^(hiddenEvents|hiddenMeta|doneTasks|dueDone:.*)$")

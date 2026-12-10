@@ -20,6 +20,7 @@ class App : Application() {
             if (p.buildVersionCode != code) {
                 p.buildVersionCode = code
                 p.updateSeenCode = 0   // new install/update: allow one update notification for newer versions
+                WhatsNew.onVersionChange(this, code, Guide.freshInstall(this))
             }
         } catch (_: Exception) { }
         val default = Thread.getDefaultUncaughtExceptionHandler()

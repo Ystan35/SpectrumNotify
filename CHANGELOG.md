@@ -2,9 +2,12 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
-## Unreleased
+## 0.39.0 (versionCode 105)
+Your phone calendar in the app, push to talk for Oli, and a note on what changed after each update.
+- **What's new:** after an update, a card on Home says what the new version brings, in a few lines. See all opens the full list; Got it hides the card until the next update. Settings → App & maintenance → What's new shows this version and the last few at any time. A new install skips the card (the tour comes first).
 - **Phone calendar in the app:** Settings → App & maintenance → Show my phone calendar in the app. Events from the calendars you pick (Google Calendar included) show in Home, Day, Week and Month. Tap one to open it in the Calendar app. Read only: they are never sent to the AI or Oli, and this app sets no reminders for them.
 - **Push to talk for Oli:** hold the mic button beside the box and speak; let go and your words are in the box, ready to send. A short tap listens until you stop talking. The phone's speech service turns speech into text (on the phone when it can, otherwise it may use the internet); Oli only gets the text. The microphone is asked for on the first press. Turn it off in Settings → AI assistant → Voice input.
+- **Behind the scenes:** the GitHub release page shows this list instead of pull request titles, and a release stops when its entry has no summary line or no item.
 
 ## 0.38.1 (versionCode 104)
 Class times agree everywhere, safer settings import and AI key, and checks so these bugs stay fixed.
