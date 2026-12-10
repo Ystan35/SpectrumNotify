@@ -37,6 +37,30 @@ class UmLinksWidget : AppWidgetProvider() {
         /** Tiles that fit across / down, from the space the launcher gives (home screens differ, so not a cell count). */
         private fun fit(sizeDp: Int, chrome: Int, tile: Int): Int = ((sizeDp - chrome) / tile).coerceIn(1, MAX_CELLS)
 
+        /** The header row: 48dp, so its two buttons have a 48dp tap area (A8). */
+        private const val HEADER = 48
+        /** A tile, for counting rows (B10: 72 left a 2x2 with one row of two tall tiles). */
+        private const val TILE_H = 64
+
+        /** [cols] × [rows] tiles; the first [shown] are links, then a "+N more" tile when [more]. */
+        data class Grid(val cols: Int, val rows: Int, val shown: Int, val more: Boolean, val iconsOnly: Boolean)
+
+        /**
+         * The grid for a [wDp]×[hDp] widget with [count] links. Too short for the header and a row: one row of icons, no
+         * header or names. One slot shows the first link (the pencil, or the app, opens the full list), never only "+N more".
+         */
+        fun grid(wDp: Int, hDp: Int, count: Int): Grid {
+            val cols = fit(wDp, 10, 70)
+            val iconsOnly = hDp < HEADER + TILE_H
+            // no empty rows: when the links run out, the tiles grow to fill the widget
+            val rows = fit(hDp, if (iconsOnly) 0 else HEADER, TILE_H).let { if (iconsOnly) 1 else it }
+                .coerceAtMost(((count + cols - 1) / cols).coerceAtLeast(1))
+            val slots = cols * rows
+            // a full grid with links left over: the last tile says how many, and opens the list (not when it is the only tile)
+            val more = count > slots && slots > 1
+            return Grid(cols, rows, if (more) slots - 1 else minOf(count, slots), more, iconsOnly)
+        }
+
         private fun editor(ctx: Context, requestCode: Int): PendingIntent = PendingIntent.getActivity(
             ctx, requestCode,
             Intent(ctx, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_OPEN, "umlinks")
@@ -48,15 +72,13 @@ class UmLinksWidget : AppWidgetProvider() {
             val links = Shortcuts.all(ctx)
             for (id in ids) {
                 val opts = mgr.getAppWidgetOptions(id)
-                val cols = fit(opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110), 10, 70)
-                // no empty rows: when the links run out, the tiles grow to fill the widget
-                val rows = fit(opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110), 36, 72)
-                    .coerceAtMost(((links.size + cols - 1) / cols).coerceAtLeast(1))
-                val slots = cols * rows
-                // a full grid with links left over: the last tile says how many, and opens the list
-                val shown = if (links.size > slots) slots - 1 else links.size
+                val g = grid(opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110), opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110), links.size)
+                val cols = g.cols; val rows = g.rows; val shown = g.shown
                 val v = RemoteViews(ctx.packageName, R.layout.widget_links)
-                v.setTextViewText(R.id.widget_links_label, if (cols == 1) "" else "LINKS")
+                v.setViewVisibility(R.id.widget_links_header, if (g.iconsOnly) View.GONE else View.VISIBLE)
+                v.setTextViewText(R.id.widget_links_label, if (cols == 1) "" else "Links")
+                // one column has room for one 48dp header button: the pencil (it opens the full list)
+                v.setViewVisibility(R.id.widget_links_open, if (cols == 1) View.GONE else View.VISIBLE)
                 v.setOnClickPendingIntent(R.id.widget_links_edit, editor(ctx, id * 100))
                 v.setOnClickPendingIntent(R.id.widget_links_open, PendingIntent.getActivity(
                     ctx, id * 100 + 98,
@@ -75,6 +97,7 @@ class UmLinksWidget : AppWidgetProvider() {
                                 val l = links[i]
                                 t.setImageViewResource(R.id.widget_tile_icon, Shortcuts.iconRes(l.icon))
                                 t.setTextViewText(R.id.widget_tile_name, l.name)
+                                if (g.iconsOnly) t.setViewVisibility(R.id.widget_tile_name, View.GONE)
                                 t.setContentDescription(R.id.widget_tile, "Open ${l.name}")
                                 t.setOnClickPendingIntent(R.id.widget_tile, PendingIntent.getActivity(
                                     ctx, id * 100 + i + 1,
@@ -82,7 +105,7 @@ class UmLinksWidget : AppWidgetProvider() {
                                     PICK_FLAGS,
                                 ))
                             }
-                            i == shown && (links.size > slots || links.isEmpty()) -> {
+                            i == shown && (g.more || links.isEmpty()) -> {
                                 val label = if (links.isEmpty()) "Add links" else "+${links.size - shown} more"
                                 t.setImageViewResource(R.id.widget_tile_icon, R.drawable.lk_link)
                                 t.setTextViewText(R.id.widget_tile_name, label)
