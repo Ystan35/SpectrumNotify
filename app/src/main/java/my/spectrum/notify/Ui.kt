@@ -441,7 +441,10 @@ fun LinearLayout.field(value: String, hint: String = "", password: Boolean = fal
     et.minHeight = context.dp(Ui.touch(48))
     et.setPadding(context.dp(12), context.dp(10), context.dp(12), context.dp(10))
     if (password) {
+        // a password field switches to monospace: keep the app's own font, hint included (A5)
+        val tf = et.typeface
         et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        et.typeface = tf
     } else {
         when (kind) {
             1 -> et.inputType = InputType.TYPE_CLASS_NUMBER
@@ -476,7 +479,10 @@ fun LinearLayout.btn(text: String, emphasis: Emphasis, onClick: () -> Unit): But
         )
     }
     b.setOnClickListener { onClick() }
-    addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(Ui.touch(48))).apply {
+    // grows with its text: a label that wraps at large text was cut in half by a fixed height (B6)
+    b.minHeight = context.dp(Ui.touch(48)); b.minimumHeight = context.dp(Ui.touch(48))
+    b.setPadding(context.dp(18), context.dp(8), context.dp(18), context.dp(8))
+    addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         topMargin = context.dp(10)
     })
     return b
@@ -531,6 +537,9 @@ fun readableOn(fill: Int, usual: Int, other: Int): Int = if (contrast(other, fil
 
 /** [tint] as text on [bg]; [fallback] when it reads under 3:1 (a pale phone-calendar colour). */
 fun tintText(tint: Int, bg: Int, fallback: Int): Int = if (contrast(tint, bg) >= 3.0) tint else fallback
+
+/** Text on a route badge, in both modes: white or dark (#0F1722), whichever contrasts more with [fill] (A6). */
+fun routeInk(fill: Int): Int = readableOn(fill or 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF0F1722.toInt())
 
 /** Text on a fill of any colour (a phone calendar's included): [onAccent] unless the theme's text colour reads better. */
 fun onTint(fill: Int): Int = readableOn(fill, onAccent(), Ui.TEXT)

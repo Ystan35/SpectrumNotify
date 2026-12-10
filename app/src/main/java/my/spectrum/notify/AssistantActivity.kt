@@ -46,7 +46,7 @@ class AssistantActivity : BaseActivity() {
         var askFromTo: String? = null      // Oli just asked "Where from?"
         var at = 0L
         const val KEEP_MS = 10 * 60 * 1000L
-        const val HINT = "Ask Oli about classes, deadlines, the bus…"
+        const val HINT = "Ask Oli a question"   // fits at large text; the welcome lists the topics (D7)
         const val REQ_MIC = 7
         var micDenied = false              // refused once: with "don't ask again" the next press points to Settings
         fun trim() { while (history.size > 6) history.removeAt(0) }

@@ -12,6 +12,7 @@
         <item name="android:colorPrimary">#FF7CC4F5</item>
         <item name="android:textColorPrimary">#FFEAF1F8</item>
         <item name="android:textColorSecondary">#FF9FB3C8</item>
+        <item name="android:buttonBarButtonStyle">@style/AppDialogButton</item>
     </style>
     <style name="AppDialog.Light" parent="@android:style/Theme.DeviceDefault.Light.Dialog.Alert">
         <item name="android:fontFamily">@font/atkinson</item>
@@ -20,5 +21,11 @@
         <item name="android:colorPrimary">#FF1B5FA8</item>
         <item name="android:textColorPrimary">#FF17212C</item>
         <item name="android:textColorSecondary">#FF4F5C6B</item>
+        <item name="android:buttonBarButtonStyle">@style/AppDialogButton</item>
+    </style>
+    <!-- dialog buttons in sentence case, like the app's own buttons (CANCEL, SAVE ALL... were capitals, D6) -->
+    <style name="AppDialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">@font/atkinson</item>
     </style>
 </resources>

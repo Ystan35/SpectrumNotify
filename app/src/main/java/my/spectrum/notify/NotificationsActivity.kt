@@ -75,7 +75,13 @@ class NotificationsActivity : BaseActivity() {
         content.addView(recHead)
         // five equal icon buttons across the width: nothing scrolls sideways or hides off-screen
         chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; tag = "guide:notifFilter" }
-        content.addView(chipRow, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
+        // chips take their natural width and the row scrolls sideways when they don't fit ("Deadli…" at large text, D1);
+        // when they do fit, they share the row out as before
+        content.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+            addView(chipRow, FrameLayout.LayoutParams(WRAP, WRAP))
+        }, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
         recordsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(recordsBox, lp(MATCH, WRAP))
 
@@ -180,7 +186,8 @@ class NotificationsActivity : BaseActivity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 minimumHeight = dp(Ui.touch(56))
-                setPadding(0, dp(8), 0, dp(6))
+                minimumWidth = dp(Ui.touch(56))
+                setPadding(dp(12), dp(8), dp(12), dp(6))
                 background = rippleBg(if (sel) Ui.SIGNAL else Ui.BAR, if (sel) Ui.SIGNAL else Ui.BORDER, this@NotificationsActivity, Radius.MD)
                 isClickable = true
                 isSelected = sel
@@ -207,10 +214,9 @@ class NotificationsActivity : BaseActivity() {
             item.addView(tv(f.second, Type.CAPTION, fg, sel).apply {
                 gravity = Gravity.CENTER
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
                 setPadding(dp(2), dp(4), dp(2), 0)
-            }, lp(MATCH, WRAP))
-            chipRow.addView(item, lp(0, WRAP, 1f).apply { if (i > 0) leftMargin = dp(6) })
+            }, lp(WRAP, WRAP))
+            chipRow.addView(item, lp(WRAP, WRAP, 1f).apply { if (i > 0) leftMargin = dp(6) })
         }
     }
 
@@ -416,6 +422,8 @@ class NotificationsActivity : BaseActivity() {
         fun applyOpen() {
             title.maxLines = if (open) Int.MAX_VALUE else 2
             body?.maxLines = if (open) Int.MAX_VALUE else 2
+            // a cut body ends in "…", so it shows there is more (D2)
+            body?.ellipsize = if (open) null else android.text.TextUtils.TruncateAt.END
             body?.setTextColor(if (open) Ui.TEXT else Ui.DIM)
             for ((i, c) in chips.withIndex()) c.visibility = if (i == 0 || open) View.VISIBLE else View.GONE
             card.background = roundBg(Ui.BAR, if (open) col else Ui.BORDER, this, Radius.MD)

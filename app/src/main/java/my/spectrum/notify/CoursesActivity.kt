@@ -111,7 +111,7 @@ class CoursesActivity : BaseActivity() {
         box.addView(actions, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
         if (Prefs.isUm(this)) box.addView(button("+  Add a course from the UM timetable", Emphasis.TERTIARY) {
             startActivity(Intent(this, CatalogActivity::class.java))
-        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+        }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })   // stays left when it wraps (D5)
         for (c in list) {
             box.addView(card(c, colours[c.code] ?: Ui.CYAN, learned[c.code.uppercase()] ?: emptyList(), st, ov, full = false).apply {
                 if (c == list.first()) tag = "guide:course"
