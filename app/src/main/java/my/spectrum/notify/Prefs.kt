@@ -235,11 +235,9 @@ class Prefs(ctx: Context) {
     fun occChecksPending(): List<String> =
         sp.all.keys.filter { it.startsWith("occcheck:") && sp.getBoolean(it, false) }.map { it.removePrefix("occcheck:") }
 
-    /** Attendance duplicate labels per course, e.g. attlabel:WIX1003 = "0=Lecture,1=Tutorial". */
-    fun attendanceLabel(course: String): String? =
-        health.getString("attlabel:$course", null)
-
-    fun setAttendanceLabel(course: String, first: String, second: String) {
-        health.edit().putString("attlabel:$course", "0=$first,1=$second").apply()
+    /** Removes the labels the old hidden Attendance screen saved (attlabel:<course>); nothing read them (Q7). */
+    fun dropOldAttendanceLabels() {
+        val old = health.all.keys.filter { it.startsWith("attlabel:") }
+        if (old.isNotEmpty()) health.edit().apply { old.forEach { remove(it) } }.apply()
     }
 }
