@@ -476,18 +476,28 @@ object ShuttleModel {
             // the same bus trips, boarded or left at a neighbouring stop: keep the one with the least walking
             .sortedWith(compareBy<Journey> { j -> j.legs.filterIsInstance<Leg.Walk>().sumOf { it.end - it.start } }.thenBy { it.arrive })
             .distinctBy { j -> j.buses.joinToString("|") { it.ride.trip } }
-        var out = if (arriveBy) kept.sortedWith(compareByDescending<Journey> { it.depart }.thenBy { it.arrive })
-            else kept.sortedWith(compareBy<Journey> { it.arrive }.thenByDescending { it.depart })
-        out = out.take(max)
+        var out = kept.sortedWith(order(arriveBy)).take(max)
 
         val w = walkEstimate(from, to)
         if (w != null) {
             val start = if (arriveBy) time - w.second else time
             val walk = Journey(listOf(Leg.Walk(from, to, w.first, start, start + w.second)))
             val beatsBuses = out.isEmpty() || (if (arriveBy) walk.depart >= out.first().depart else walk.arrive <= out.first().arrive)
-            if (w.second <= WALK_MAX_MIN || beatsBuses) out = if (beatsBuses) listOf(walk) + out else out + walk
+            if (w.second <= WALK_MAX_MIN || beatsBuses) out = withWalk(out, walk, arriveBy)
         }
         return out
+    }
+
+    /** Trips in the order they are listed: by arrival (leave at / now), or latest departure first (arrive by). */
+    private fun order(arriveBy: Boolean): Comparator<Journey> =
+        if (arriveBy) compareByDescending<Journey> { it.depart }.thenBy { it.arrive }
+        else compareBy<Journey> { it.arrive }.thenByDescending { it.depart }
+
+    /** The walk sorted in among the buses, not always last (Q6); on a tie it goes first. */
+    fun withWalk(buses: List<Journey>, walk: Journey, arriveBy: Boolean): List<Journey> {
+        // before the first trip it beats or ties: arrives no later (leave at), or leaves no earlier (arrive by)
+        val at = buses.indexOfFirst { b -> if (arriveBy) walk.depart >= b.depart else walk.arrive <= b.arrive }
+        return if (at < 0) buses + walk else buses.take(at) + walk + buses.drop(at)
     }
 
     /** Google Maps directions ([mode] "walking" or "transit"): by coordinates when both places have them, else by name. */

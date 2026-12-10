@@ -308,8 +308,10 @@ class ShuttleActivity : BaseActivity() {
                 setOnClickListener { chosenJ = i; render() }
             }
             val mins = j.arrive - j.depart
-            val kind = when (j.buses.size) { 0 -> "walk"; 1 -> "direct"; else -> "${j.buses.size - 1} change" }
-            val head = "${ShuttleModel.fmt(j.depart)} → ${ShuttleModel.fmt(j.arrive)}  ·  $mins min  ·  $kind"
+            // no-break spaces keep "1 change", "19 min" and "16:17 → 16:36" whole when the heading wraps (D9)
+            val nb = '\u00A0'
+            val kind = when (j.buses.size) { 0 -> "walk"; 1 -> "direct"; else -> "${j.buses.size - 1}${nb}change" }
+            val head = "${ShuttleModel.fmt(j.depart)}$nb→$nb${ShuttleModel.fmt(j.arrive)}  ·  $mins${nb}min  ·  $kind"
             card.addView(tv(head, Type.BODY_L, Ui.TEXT, true))
             // roughly how long until the first bus comes, and until you have to set off (within the next day)
             val waitLine = waitText(j, java.time.temporal.ChronoUnit.DAYS.between(today, day) * 24 * 60 - now)
@@ -413,7 +415,8 @@ class ShuttleActivity : BaseActivity() {
                 isClickable = true
                 setOnClickListener { routeIdx = d.routes.indexOf(r); render() }
             }
-            row.addView(tv(r.id, Type.BODY, onAccent(), true).apply {
+            // white or dark ink, whichever reads better on this route's colour (white on BA, D, E read 3.3:1, A6)
+            row.addView(tv(r.id, Type.BODY, routeInk(r.color), true).apply {
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply { cornerRadius = dp(Radius.SM).toFloat(); setColor(r.color) }
             }, LinearLayout.LayoutParams(dp(44), dp(32)))

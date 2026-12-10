@@ -31,7 +31,7 @@ fun Activity.pickerField(
         setPadding(dp(12), dp(12), dp(12), dp(12))
         minHeight = dp(Ui.touch(48))
         gravity = Gravity.CENTER_VERTICAL
-        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END   // a long place name takes two lines at large text (D9)
         background = rippleBg(Ui.BAR, Ui.BORDER, this@pickerField, Radius.SM)
         isClickable = true
         contentDescription = "$title: $text. Tap to choose."
