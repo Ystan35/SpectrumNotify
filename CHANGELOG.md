@@ -2,6 +2,22 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.39.1 (versionCode 106)
+A floating note for what's new, folding sections on Home, a countdown on each course page, and fixes from a full review of every screen.
+- **What's new as a small note:** after an update, "New in 0.39.1" and one line float above the bottom bar on Home until you close them (✕ or a sideways swipe). Settings → App & maintenance → What's new still has everything.
+- **Home sections fold:** Due soon, Your events and Get set up have a heading with a one-line summary ("3 due · next in 2h"). Tap a heading to fold or open it; the app remembers your choice.
+- **Next class on the course page:** a highlighted card near the top counts down each minute ("Starts in 2h 15m", or "Now · ends in 1h 18m" with a progress bar), and the weekly class it belongs to is tagged Next or Now. A running class no longer says it starts "in under a minute".
+- **Oli and reminders (ticket SN-WFWLJ):** "set me a reminder", "set reminder", "create a reminder", "make a reminder" and "reminder to …" now add a reminder, and "830am", "0830" and "8.30am" are read as 8:30. Before, "set me an reminder tomorrow 830am …" got tomorrow's classes. Oli's lists wrap under the text instead of the bullet, and times read "in about 3 h" like Home.
+- **Notifications:** class alerts (upcoming class, has started, signed your attendance?, leave by, meeting link, event reminders) show under Classes instead of Update. The filter chips keep their full names and scroll sideways at large text, and a folded message ends in "…".
+- **Widgets:** the Next class widget fits every size and phone font: at 2×1 it shows the course and "15:30 · ends in 1:12:05"; at a large font the room makes way so Attend and Page always fit. It says Today or Tomorrow like Home, shows tomorrow's first class once today is done, uses the app's own icons, counts down by itself and redraws when a class starts or ends. The links widget shows two rows at 2×2, a link (not only "+7 more") in a single slot, and icons only on one row. Widget buttons are larger.
+- **Easier to read and tap:** the Home class card and the Due in chips are darker where text was faint, Shuttle route badges use white or dark letters to suit each colour, and "Online" on week blocks is in dark ink. Buttons, text boxes and dialog buttons are at least 48 dp, 56 dp with Big touch targets. Dialog buttons are no longer in capitals, and the AI assistant box labels its fields.
+- **Large text:** "Notifications" fits the bottom bar, week hour labels stay on one line, the "Pick a course from the UM timetable" button grows with its text, the course page's "Usually" list gets the full width, Shuttle trip headings keep "1 change" and "19 min" together, and long place names take two lines.
+- **Timetable:** a tap on a class in Day opens the same popup as Week and Month. The popup's choices read "Same as usual" and "Course setting". The day that peeks in at the right of the week shows its name.
+- **Shuttle:** walking is listed among the buses by when it gets you there, not always last.
+- **Events:** last week's session of a weekly event is no longer listed as upcoming, and a new event starts at the next whole hour (after 23:00, tomorrow 10:00).
+- **Home pager:** reads "Today · 1 of 2" and "Tomorrow · 1 of 2".
+- **Behind the scenes:** the hidden Attendance screen, unreachable since 0.9.1, is removed with its saved labels. New tests run every notification title through the filters, and check the reminder sentences from the ticket, the widget sizes, event times, the walk order and the contrast fixes.
+
 ## 0.39.0 (versionCode 105)
 Your phone calendar in the app, push to talk for Oli, and a note on what changed after each update.
 - **What's new:** after an update, a card on Home says what the new version brings, in a few lines. See all opens the full list; Got it hides the card until the next update. Settings → App & maintenance → What's new shows this version and the last few at any time. A new install skips the card (the tour comes first).
