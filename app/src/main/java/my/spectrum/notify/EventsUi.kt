@@ -119,6 +119,7 @@ object EventsUi {
                 setText(value); hint = hintText
                 textSize = Type.BODY * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM)
                 setSingleLine(single)
+                minimumHeight = dp(Ui.touch(48))   // A7
                 background = roundBg(Ui.BAR, Ui.BORDER, activity, Radius.SM)
                 setPadding(dp(10), dp(9), dp(10), dp(9))
             }
@@ -331,7 +332,7 @@ object EventsUi {
             hint = "How many"; inputType = android.text.InputType.TYPE_CLASS_NUMBER
             textSize = Type.BODY_L * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM); setSingleLine()
             background = roundBg(Ui.BAR, Ui.BORDER, activity, Radius.SM)
-            setPadding(dp(12), dp(10), dp(12), dp(10)); minHeight = dp(Ui.touch(48))
+            setPadding(dp(12), dp(10), dp(12), dp(10)); minimumHeight = dp(Ui.touch(48))
         }
         col.addView(number, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         col.chips(units.map { it.first }, setOf(unit), false) { sel -> unit = sel.firstOrNull() ?: unit }

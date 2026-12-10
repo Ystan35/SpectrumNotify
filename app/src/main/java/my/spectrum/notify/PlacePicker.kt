@@ -70,6 +70,7 @@ fun Activity.pickPlace(
     val search = android.widget.EditText(this).apply {
         hint = "Search, e.g. FSKTM, KK12, library"
         setSingleLine()
+        minimumHeight = dp(Ui.touch(48))   // A7
         textSize = Type.BODY_L * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM)
         background = roundBg(Ui.BAR, Ui.BORDER, this@pickPlace, Radius.SM)
         setPadding(dp(12), dp(10), dp(12), dp(10))

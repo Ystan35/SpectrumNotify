@@ -59,7 +59,8 @@ object Ui {
 
     /** Alert dialogs in the app's colour mode (the plain Dialog_Alert style is always dark). */
     val dialogTheme: Int
-        get() = if (dark) R.style.AppDialog else R.style.AppDialog_Light
+        get() = if (touchDp > 48) (if (dark) R.style.AppDialog_Big else R.style.AppDialog_Light_Big)
+            else if (dark) R.style.AppDialog else R.style.AppDialog_Light
     init { palette(true, false) }
 
     /** d = dark mode, hc = Settings > High contrast (brighter text and accents, stronger edges). */
@@ -453,6 +454,9 @@ fun LinearLayout.field(value: String, hint: String = "", password: Boolean = fal
             else -> et.setSingleLine()
         }
     }
+    // setSingleLine() above sets a line count, which drops the TextView minHeight: the view-level minimum holds
+    // (Oli's question box and the course search were 42dp, A7)
+    et.minimumHeight = context.dp(Ui.touch(48))
     addView(et, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         topMargin = context.dp(6)
     })
@@ -584,7 +588,7 @@ fun Context.chip(
         textSize = size * Ui.fontScale
         gravity = Gravity.CENTER
         minHeight = c.dp(Ui.touch(48))
-        minWidth = c.dp(48)
+        minWidth = c.dp(Ui.touch(48))   // route chips too follow Big touch (A7)
         setPadding(c.dp(padH), 0, c.dp(padH), 0)
         setTextColor(if (selected) onFill(accent) else Ui.TEXT)
         if (selected) setTypeface(typeface, Typeface.BOLD)
@@ -617,7 +621,7 @@ fun LinearLayout.segmented(labels: List<String>, selected: Int, onPick: (Int) ->
         val on = i == selected
         bar.addView(ctx.tv(l, Type.BODY, if (on) onFill(Ui.SIGNAL) else Ui.TEXT, on).apply {
             gravity = Gravity.CENTER
-            minHeight = ctx.dp(Ui.touch(48) - 6)
+            minHeight = ctx.dp(Ui.touch(48))   // each part a full touch target (was 42, A4)
             background = if (on) roundBg(Ui.SIGNAL, Ui.SIGNAL, ctx, Radius.PILL)
                 else android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(Ui.tint(Ui.CYAN, 60)), null,

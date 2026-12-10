@@ -425,7 +425,7 @@ class MainActivity : BaseActivity() {
                 contentDescription = "$label. Long press to change the link"
             }
             gravity = Gravity.CENTER
-            minHeight = dp(44)
+            minHeight = dp(Ui.touch(48))   // 48dp, 56 with Big touch (was 44, A4)
             // three in a row: one line each, the label shrinks a little rather than breaking mid-word ("Attendan / ce")
             maxLines = 1
             setPadding(dp(4), dp(4), dp(4), dp(4))

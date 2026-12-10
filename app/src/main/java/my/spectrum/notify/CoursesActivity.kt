@@ -416,8 +416,13 @@ class CoursesActivity : BaseActivity() {
         // the long-term setting for the whole course, the same as the row in Settings → Online or in person
         section("Online or in person")
         val code = c.code.uppercase()
-        val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        modeRow.addView(tv("Usually", Type.BODY, Ui.TEXT, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        // at large text the label goes above and the dropdown takes the full width ("As time.." was cut, D4)
+        val stacked = Ui.fontScale > 1.1f
+        val modeRow = LinearLayout(this).apply {
+            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (stacked) Gravity.START else Gravity.CENTER_VERTICAL
+        }
+        modeRow.addView(tv("Usually", Type.BODY, Ui.TEXT, true), if (stacked) LinearLayout.LayoutParams(MATCH, WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f))
         val modes = Timetable.COURSE_MODES
         modeRow.addView(spinner(modes.map { it.second }, modes.indexOfFirst { it.first == Timetable.courseMode(this, code) }.coerceAtLeast(0)) { pos ->
             val m = modes[pos].first
@@ -427,7 +432,8 @@ class CoursesActivity : BaseActivity() {
                 render()
                 if (m == "online") askMissingMeetingLinks(code) { render() }
             }
-        }.apply { contentDescription = "$code: usually as timetable, online or in person" }, LinearLayout.LayoutParams(dp(176), WRAP))
+        }.apply { contentDescription = "$code: usually as timetable, online or in person" },
+            if (stacked) LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) } else LinearLayout.LayoutParams(dp(176), WRAP))
         box.addView(modeRow)
         box.addView(tv(Timetable.COURSE_MODES_HELP + " For one class, or just one week, tap the class above.", Type.CAPTION, Ui.DIM)
             .apply { setPadding(0, dp(4), 0, 0) })
@@ -502,7 +508,7 @@ class CoursesActivity : BaseActivity() {
             setSelection(current.length)
             hint = "e.g. ENT, HCI"
             textSize = Type.BODY * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM); setSingleLine()
-            minHeight = dp(Ui.touch(48))
+            minimumHeight = dp(Ui.touch(48))
             background = roundBg(Ui.BAR, Ui.BORDER_STRONG, this@CoursesActivity, Radius.SM)
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
@@ -558,7 +564,7 @@ class CoursesActivity : BaseActivity() {
                 hint = "short name"
                 textSize = Type.LABEL * Ui.fontScale
                 setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM); setSingleLine()
-                minWidth = dp(90)
+                minWidth = dp(90); minimumHeight = dp(Ui.touch(48))
                 background = roundBg(Ui.BAR, Ui.BORDER, this@CoursesActivity, Radius.SM)
                 setPadding(dp(10), dp(8), dp(10), dp(8))
             }

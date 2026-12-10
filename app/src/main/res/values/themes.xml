@@ -23,9 +23,20 @@
         <item name="android:textColorSecondary">#FF4F5C6B</item>
         <item name="android:buttonBarButtonStyle">@style/AppDialogButton</item>
     </style>
+    <!-- Big touch targets on: dialog buttons 56dp tall (A7) -->
+    <style name="AppDialog.Big">
+        <item name="android:buttonBarButtonStyle">@style/AppDialogButton.Big</item>
+    </style>
+    <style name="AppDialog.Light.Big">
+        <item name="android:buttonBarButtonStyle">@style/AppDialogButton.Big</item>
+    </style>
+    <style name="AppDialogButton.Big">
+        <item name="android:minHeight">56dp</item>
+    </style>
     <!-- dialog buttons in sentence case, like the app's own buttons (CANCEL, SAVE ALL... were capitals, D6) -->
     <style name="AppDialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
         <item name="android:textAllCaps">false</item>
+        <item name="android:minHeight">48dp</item>
         <item name="android:fontFamily">@font/atkinson</item>
     </style>
 </resources>

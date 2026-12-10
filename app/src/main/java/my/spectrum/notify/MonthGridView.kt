@@ -111,6 +111,7 @@ object MonthGridView {
                 gravity = Gravity.CENTER
                 isClickable = true
                 contentDescription = "Choose month"
+                minHeight = dp(Ui.touch(48))   // was 30dp tall (A4)
                 background = rippleBg(Ui.BAR, 0, activity, Radius.MD)
                 setPadding(dp(8), dp(4), dp(8), dp(4))
                 setOnClickListener {

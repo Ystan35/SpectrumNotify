@@ -745,7 +745,7 @@ class TimetableActivity : BaseActivity() {
             setTextColor(if (filled) onFill(Ui.SIGNAL) else Ui.CYAN)
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
-            minHeight = dp(44)
+            minHeight = dp(Ui.touch(48))
             background = GradientDrawable().apply {
                 cornerRadius = dp(Radius.PILL).toFloat()
                 if (filled) setColor(Ui.SIGNAL) else { setColor(0x00000000); setStroke(outline(), Ui.CYAN) }
