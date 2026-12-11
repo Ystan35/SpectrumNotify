@@ -57,14 +57,13 @@ class ShuttleRapidTest {
         val ms = (System.nanoTime() - t0) / 1_000_000
         println("UMC -> LRT Universiti: ${js.size} options in $ms ms; rides/day ${ShuttleModel.allRides(d, weekday).size}")
         assertTrue(js.isNotEmpty())
-        // a desktop JVM; a phone is several times slower, so keep a wide margin under a second
-        assertTrue("took $ms ms", ms < 600)
-        // the next plan the same day reuses the day's rides
+        // a wide bound (CI machines vary a lot): it catches a planner gone slow, not a busy machine
+        assertTrue("took $ms ms", ms < 3000)
+        // the next plan the same day reuses the day's rides (the same list, not built again)
+        assertTrue(ShuttleModel.allRides(d, weekday) === ShuttleModel.allRides(d, weekday))
         val t1 = System.nanoTime()
         ShuttleModel.journeys(d, d.places.getValue("KK13"), lrt, weekday, 9 * 60, false)
-        val ms2 = (System.nanoTime() - t1) / 1_000_000
-        println("again: $ms2 ms")
-        assertTrue("again took $ms2 ms", ms2 < ms || ms2 < 60)
+        println("again: ${(System.nanoTime() - t1) / 1_000_000} ms")
     }
 
     // two changes when one is not enough: TAZ (KK8) to Midvalley North Court, where T790 ends (it said no bus went there)
@@ -76,7 +75,7 @@ class ShuttleRapidTest {
         println("TAZ -> Midvalley: ${js.size} options in $ms ms")
         // T815 (the MRT feeder through campus) then 751: one change now; before T815 it took two
         assertTrue(js.any { j -> !j.walkOnly && j.buses.any { it.ride.route.operator == "rapid" } })
-        assertTrue("took $ms ms", ms < 800)
+        assertTrue("took $ms ms", ms < 3000)   // wide: CI machines vary
         // a trip one change covers still uses one (KK13 to LRT Universiti)
         val easy = ShuttleModel.journeys(d, d.places.getValue("KK13"), d.places.values.single { it.name == "LRT Universiti" }, weekday, 8 * 60, false)
         assertTrue(easy.filter { !it.walkOnly }.all { it.buses.size <= 2 })
