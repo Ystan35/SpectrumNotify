@@ -38,6 +38,7 @@ class ShuttleActivity : BaseActivity() {
         const val ME = "@me"
         private const val REQ_LOCATION = 41
         private const val REQ_WHERE_FROM = 42
+        private const val REQ_NOTIFY = 45
         private const val REQ_WHERE_TO = 44
         /** A place found on the map (Where to?), not one of the app's: "@pt:lat,lng". */
         const val POINT = "@pt:"
@@ -188,6 +189,13 @@ class ShuttleActivity : BaseActivity() {
     @Deprecated("Deprecated in Java")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIFY) {
+            // without notifications the trip still runs on its screen
+            if (grantResults.none { it == android.content.pm.PackageManager.PERMISSION_GRANTED })
+                Toast.makeText(this, "Notifications are off: the trip shows on its screen only.", Toast.LENGTH_LONG).show()
+            pendingTrip?.invoke(); pendingTrip = null
+            return
+        }
         if (requestCode != REQ_LOCATION) return
         if (grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) locate()
         else Toast.makeText(this, "Without location, pick where you are from the list or tap a dot on the map.", Toast.LENGTH_LONG).show()
@@ -530,17 +538,25 @@ class ShuttleActivity : BaseActivity() {
                 when (l) { is ShuttleModel.Leg.Walk -> "🚶 ${l.end - l.start}${nb}min"; is ShuttleModel.Leg.Bus -> l.ride.route.label.removePrefix("Route ") }
             }, Type.LABEL, Ui.DIM).apply { setPadding(0, dp(2), 0, 0) })
             // roughly how long until the first bus comes, and until you have to set off (within the next day)
-            val waitLine = waitText(j, java.time.temporal.ChronoUnit.DAYS.between(today, day) * 24 * 60 - now)
+            // the soonest way's first bus, live where Rapid KL reports it (today only): it replaces the timetable's guess;
+            // later ways keep their timetable times (the live bus is the one you would catch now)
+            val liveFirst = if (i == 0 && day == today) j.buses.firstOrNull()?.ride?.takeIf { it.route.operator == "rapid" }?.let { r ->
+                LiveBuses.minutesTo(d, r.route, r.fromIdx)?.let { m -> Pair(r, m) } } else null
+            val waitLine = if (liveFirst != null) "" else waitText(j, java.time.temporal.ChronoUnit.DAYS.between(today, day) * 24 * 60 - now)
             if (waitLine.isNotEmpty()) card.addView(iconText(R.drawable.ic_timer, waitLine, Type.LABEL, Ui.CYAN, true).apply { setPadding(0, dp(4), 0, 0) })
-            // the trip's Rapid KL bus, live where it is reporting (today only)
-            if (day == today) j.buses.firstOrNull { it.ride.route.operator == "rapid" }?.ride?.let { r ->
-                LiveBuses.minutesTo(d, r.route, r.fromIdx)?.let { m ->
-                    card.addView(iconText(R.drawable.ic_dot, "Live: ${r.route.label.removePrefix("Rapid ")} at ${place(d, r.route.stops[r.fromIdx])} " +
-                        (if (m <= 0) "now" else "in $m min"), Type.LABEL, liveInk(), true).apply { setPadding(0, dp(4), 0, 0); compoundDrawablePadding = dp(6) })
-                }
+            liveFirst?.let { (r, m) ->
+                card.addView(iconText(R.drawable.ic_dot, "Live: ${r.route.label.removePrefix("Rapid ")} at ${place(d, r.route.stops[r.fromIdx])} " +
+                    (if (m <= 0) "now" else "in $m min"), Type.LABEL, liveInk(), true).apply { setPadding(0, dp(4), 0, 0); compoundDrawablePadding = dp(6) })
             }
             // the chosen way, step by step
             if (on) card.addView(steps(d, j))
+            // start it: the bus you wait for stays in a notification (live where Rapid KL reports it), and a screen
+            // with the map shows where the buses are
+            if (on && !j.walkOnly && day == today) card.addView(button("Start trip", Emphasis.PRIMARY, Ui.SIGNAL) { startTrip(d, j, from, to, day) }.apply {
+                setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.lk_bus, 0, 0, 0)
+                compoundDrawableTintList = android.content.res.ColorStateList.valueOf(onFill(Ui.SIGNAL)); compoundDrawablePadding = dp(8)
+                contentDescription = "Start trip: follow the bus in a notification and on a live map"
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
             // a long walk: Google Maps' public transport directions instead of a walking route
             val longWalk = j.arrive - j.depart > 45
             if (on && j.walkOnly) card.addView(button(if (longWalk) "Directions in Google Maps" else "Walking route in Maps", Emphasis.SECONDARY) {
@@ -566,6 +582,21 @@ class ShuttleActivity : BaseActivity() {
             if (left.isNotEmpty()) return left
         }
         return ShuttleModel.journeys(d, from, to, day, time, mode == 2, max = 3).also { planKey = key; planAt = time; planList = it }
+    }
+
+    private var pendingTrip: (() -> Unit)? = null
+
+    /** Start trip: keeps it, starts the notification, opens the trip screen (asks for notifications first if needed). */
+    private fun startTrip(d: ShuttleModel.Data, j: ShuttleModel.Journey, from: ShuttleModel.Place, to: ShuttleModel.Place, day: LocalDate) {
+        val go = {
+            TripTracker.start(this, d, j, from, to, day)
+            TripService.start(this)
+            startActivity(Intent(this, TripActivity::class.java))
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingTrip = go
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+        } else go()
     }
 
     /** A way's steps as a numbered line down the side: walk, bus (where to get on and off), walk. */
@@ -619,6 +650,12 @@ class ShuttleActivity : BaseActivity() {
         planBox.removeAllViews()
         restBox.removeAllViews()
         tabBox.removeAllViews()
+        // a trip running: one tap back to it
+        if (TripTracker.active(this)) tabBox.addView(iconText(R.drawable.lk_bus, "Your trip is running · Open", Type.LABEL, onFill(Ui.SIGNAL), true).apply {
+            minHeight = dp(Ui.touch(48)); setPadding(dp(14), 0, dp(14), 0); compoundDrawablePadding = dp(8); gravity = Gravity.CENTER_VERTICAL
+            background = rippleBg(Ui.SIGNAL, Ui.SIGNAL, this@ShuttleActivity, Radius.PILL); isClickable = true
+            setOnClickListener { startActivity(Intent(this@ShuttleActivity, TripActivity::class.java)) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         tabBox.chips(listOf("Navigate", "Explore"), setOf(tab), false) { tab = it.first(); render() }
         (map.view.parent as? ViewGroup)?.removeView(map.view)
         val mapLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320)).apply { topMargin = dp(12) }

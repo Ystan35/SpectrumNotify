@@ -2,6 +2,14 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.42.0 (versionCode 111)
+Follow your bus: start a trip and the bus you are waiting for stays on your screen, live where Rapid KL reports it.
+- **Start trip:** in Directions, the chosen way has a Start trip button. A notification then stays at the top while the trip runs: the next bus with a countdown ("T789 at UM Central in 4 min · live"), when to leave and what comes next, updated every 30 seconds. It pops up with a sound once each at "leave now", "the bus is 2 minutes away" and "get off soon", has Open map and End trip, and ends by itself after you arrive.
+- **Trip screen:** what to do now in large type, the steps with the one you are on marked, and a map zoomed to your stop with the live buses on it, moving as they report. The Shuttle screen shows "Your trip is running · Open" while it runs.
+- **Live Rapid KL times:** Explore shows "● Live · in 6 min" for the next bus of a Rapid KL route that is reporting where it is, or says no bus is reporting and the time is the timetable's. Directions shows the live bus for the soonest way. Read from Rapid KL's public live feed while the Shuttle screen or a trip is open; nothing about you is sent. The UM shuttle has no live feed and stays on its timetable.
+- **Plan a trip:** each field and its round button (your location, swap) sit on one row, the matches open full width under it, "Back to directions" is at the top, and a chosen place shows its name only.
+- **Behind the scenes:** a small reader for the live feed (no extra library), a recorded feed and the trip's stages in tests. The trip uses a "data sync" foreground service, which Android requires for updates while the app is closed.
+
 ## 0.41.0 (versionCode 110)
 Getting there, part 1: type a place to find it, Rapid KL buses and train stations, any place on the map, and a Directions screen.
 - **Type to search:** From and To in the Shuttle planner, Next buses from in Explore, Settings → Home stop and a class's nearest stop are now one search box you type into. Matches appear right under it, grouped (your places, faculties and buildings, colleges, UM shuttle stops, stations, Rapid KL stops), each with a tag and the routes that stop there. College numbers work however you write them (KK1, kk 8, KK-8, kolej 8), and the exact one comes first: KK1 is Tunku Abdul Rahman RC, before KK10–KK13. Places nearer UM come first. Before you type, it shows your home stop and recent picks; ✕ clears it.

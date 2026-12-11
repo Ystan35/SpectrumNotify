@@ -236,6 +236,41 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         if (moved && fit.isNotEmpty()) { pendingFit = fit; applyFit() }
     }
 
+    /** Shows [points] (and what lies between) instead of what [show] chose: a trip's current step. */
+    fun fitTo(points: List<GeoPoint>) {
+        if (points.isEmpty()) return
+        pendingFit = points; applyFit()
+    }
+
+    /** Live buses on top of what [show] drew (a started trip): the route's colour, its number, a white edge. */
+    fun addBuses(buses: List<Triple<GeoPoint, String, Int>>) {
+        view.overlays.removeAll { it is Marker && it.id == "live" }
+        for ((g, label, color) in buses) view.overlays.add(Marker(view).apply {
+            id = "live"
+            position = g
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            setIcon(busIcon(label, color))
+            title = "$label, live"
+            infoWindow = null
+            setOnMarkerClickListener { _, _ -> true }
+        })
+        view.invalidate()
+    }
+
+    /** A bus: a rounded badge with its route number. */
+    private fun busIcon(label: String, color: Int): BitmapDrawable {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = ctx.dp(11).toFloat(); typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val w = (paint.measureText(label) + ctx.dp(22)).toInt(); val h = ctx.dp(22)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        paint.color = 0xFFFFFFFF.toInt(); c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), h / 2f, h / 2f, paint)
+        paint.color = color; val e = ctx.dp(2).toFloat(); c.drawRoundRect(e, e, w - e, h - e, h / 2f - e, h / 2f - e, paint)
+        ctx.getDrawable(R.drawable.lk_bus)?.mutate()?.let { ic -> val s = ctx.dp(12); val t = (h - s) / 2; ic.setBounds(ctx.dp(5), t, ctx.dp(5) + s, t + s); ic.setTint(0xFFFFFFFF.toInt()); ic.draw(c) }
+        paint.color = 0xFFFFFFFF.toInt()
+        c.drawText(label, ctx.dp(19).toFloat(), h / 2f - (paint.descent() + paint.ascent()) / 2, paint)
+        return BitmapDrawable(ctx.resources, bmp)
+    }
+
     /**
      * A short map name: the abbreviation in brackets (API, FSKTM), "Engineering" for "Faculty of Engineering",
      * "Za'ba (KK7)" for a college, Rapid KL stops without their KL code.
