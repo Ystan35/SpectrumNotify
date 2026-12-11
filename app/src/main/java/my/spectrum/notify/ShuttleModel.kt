@@ -65,9 +65,14 @@ object ShuttleModel {
         val shape: List<List<Pair<Double, Double>>> = emptyList(),
         /** Where this direction goes ("Hab Pasar Seni"); "" for a loop. A two-way Rapid KL route is two Routes. */
         val towards: String = "",
+        /** A train line's name to show ("LRT Kelana Jaya line"). */
+        val title: String = "",
     ) {
         val frequent: Boolean get() = bands.isNotEmpty()
-        val label: String get() = if (operator == "rapid") "Rapid $id" else "Route $id"
+        val isRail: Boolean get() = operator == "rail"
+        /** The UM shuttle (fixed trips, Friday prayer break), not Rapid KL or a train. */
+        val isUm: Boolean get() = operator == "um"
+        val label: String get() = title.ifEmpty { if (operator == "rapid") "Rapid $id" else "Route $id" }
 
         /** The service bands on [date], e.g. "every 15 min, 5:45–23:30". */
         fun bandsOn(date: LocalDate): List<Band> = bands.filter { date.dayOfWeek.value in it.days }
@@ -148,7 +153,8 @@ object ShuttleModel {
         return Schedule(
             ints(o.optJSONArray("days")).toSet().ifEmpty { base?.days ?: emptySet() },
             starts.distinct().sorted().ifEmpty { base?.starts ?: emptyList() },
-            if (fb.size == 2) hm(fb[0]) until hm(fb[1]) else base?.fridayBreak,
+            // a route that says "fridayBreak": [] has none (a Rapid KL feeder), else it takes the UM shuttle's
+            if (fb.size == 2) hm(fb[0]) until hm(fb[1]) else if (o.has("fridayBreak")) null else base?.fridayBreak,
         )
     }
 
@@ -210,6 +216,7 @@ object ShuttleModel {
                 o.optString("operator", "um"), bands,
                 parseShape(o.optJSONArray("shape")),
                 o.optString("towards", ""),
+                o.optString("title", ""),
             ))
         }
         val fac = LinkedHashMap<String, String>()
@@ -392,6 +399,8 @@ object ShuttleModel {
         /** By the stop you get on at, and by the stop you get off at. */
         val byFrom: Map<String, List<Ride>> = all.groupBy { it.route.stops[it.fromIdx] }
         val byTo: Map<String, List<Ride>> = all.groupBy { it.route.stops[it.toIdx] }
+        /** By the stop you get on at, soonest first (for the middle bus of a trip with two changes). */
+        val byFromSorted: Map<String, List<Ride>> by lazy { byFrom.mapValues { (_, v) -> v.sortedBy { it.depart } } }
     }
     @Volatile private var ridesCache: DayRides? = null
 
@@ -403,7 +412,14 @@ object ShuttleModel {
     /** Every ride on [date]: each trip, from each stop to each later stop (and the loop cases [ride] allows). */
     fun allRides(d: Data, date: LocalDate): List<Ride> = day(d, date).all
 
+    /** A ride between two stops both this far from UM is left out: no trip from or to UM needs it (and it keeps the
+     *  day's rides few enough for a phone now that long Rapid KL routes keep all their stops). */
+    private const val FAR_M = 5000
+    private val UM_CENTRE = Place("", "", false, "", "", 3.121085, 101.653628)
+
     private fun computeRides(d: Data, date: LocalDate): List<Ride> {
+        val far = HashMap<String, Boolean>()
+        fun isFar(id: String) = far.getOrPut(id) { d.places[id]?.let { p -> (meters(UM_CENTRE, p) ?: 0) > FAR_M } ?: false }
         val out = ArrayList<Ride>()
         for (r in d.routes) {
             val rs = runs(r, date)
@@ -411,7 +427,9 @@ object ShuttleModel {
                 for (i in run.first until r.stops.size - 1) {
                     val reached = HashSet<String>()
                     reached.add(r.stops[i])
+                    val farFrom = isFar(r.stops[i])
                     for (j in i + 1 until r.stops.size) if (reached.add(r.stops[j])) {
+                        if (farFrom && isFar(r.stops[j])) continue
                         out.add(Ride(r, i, j, run.at(i), run.at(j) + run.wait, run.wait))
                     }
                     if (r.frequent && r.loop) {
@@ -459,7 +477,7 @@ object ShuttleModel {
     }
 
     /**
-     * Ways from [from] to [to] on [date], at most one change of bus. [arriveBy] false: leave at or after [time],
+     * Ways from [from] to [to] on [date], at most one change of bus, or two when one is not enough. [arriveBy] false: leave at or after [time],
      * soonest arrival first; true: arrive by [time], latest departure first. Up to [max] journeys, plus walking
      * the whole way when that is under [WALK_MAX_MIN] minutes (or faster than any bus).
      */
@@ -475,21 +493,27 @@ object ShuttleModel {
         // first buses worth trying: around the asked time (keeps the search small)
         fun near(r: Ride) = if (arriveBy) r.depart in time - 240..time else r.depart in time - 30..time + 240
         val cand = ArrayList<Journey>()
+        val changeMemo = HashMap<String, List<Pair<String, Int>>>()
 
         fun walkLeg(a: Place, b: Place, start: Int, min: Int, m: Int?) = Leg.Walk(a, b, m, start, start + min)
         // the place, then the stop by id
         fun place(id: String) = d.places.getValue(id)
-        fun build(r1: Ride, change: Pair<String, Int>?, r2: Ride?): Journey {
+        fun build(r1: Ride, change: Pair<String, Int>?, r2: Ride?, change2: Pair<String, Int>? = null, r3: Ride? = null): Journey {
             val legs = ArrayList<Leg>()
             val a = r1.route.stops[r1.fromIdx]
             val (accMin, accM) = onAt.getValue(a)
             if (a != from.id) legs.add(walkLeg(from, place(a), r1.depart - accMin, accMin, accM))
             legs.add(Leg.Bus(r1))
-            val last = r2 ?: r1
+            val last = r3 ?: r2 ?: r1
             if (r2 != null && change != null) {
                 val x = r1.route.stops[r1.toIdx]
                 if (change.first != x) legs.add(walkLeg(place(x), place(change.first), r1.arrive, change.second, meters(place(x), place(change.first))))
                 legs.add(Leg.Bus(r2))
+            }
+            if (r2 != null && r3 != null && change2 != null) {
+                val y = r2.route.stops[r2.toIdx]
+                if (change2.first != y) legs.add(walkLeg(place(y), place(change2.first), r2.arrive, change2.second, meters(place(y), place(change2.first))))
+                legs.add(Leg.Bus(r3))
             }
             val b = last.route.stops[last.toIdx]
             val (egMin, egM) = offAt.getValue(b)
@@ -500,7 +524,6 @@ object ShuttleModel {
         val directs = rides.filter { it.route.stops[it.fromIdx] in onAt && it.route.stops[it.toIdx] in offAt }
         for (r in directs) cand.add(build(r, null, null))
         // one change: first bus to x, walk to x' (or stay at x), second bus on to the destination
-        val changeMemo = HashMap<String, List<Pair<String, Int>>>()
         for (r1 in rides) {
             if (r1.route.stops[r1.fromIdx] !in onAt || !near(r1)) continue
             val x = r1.route.stops[r1.toIdx]
@@ -512,6 +535,48 @@ object ShuttleModel {
                     .filter { it.depart >= ready && it.route.id != r1.route.id }
                     .minByOrNull { it.arrive } ?: continue
                 cand.add(build(r1, Pair(x2, w), r2))
+            }
+        }
+        // no bus with one change at most: try two (TAZ → UM Central → KK13 → T790 to Mid Valley). Only then, as it
+        // looks at many more rides: each first bus, the soonest middle buses after it, then the last bus.
+        if (cand.none { !it.walkOnly && (if (arriveBy) it.arrive <= time else it.depart >= time) }) {
+            val lastBySorted = byBoard.mapValues { (_, v) -> v.sortedBy { it.depart } }
+            fun firstAfter(list: List<Ride>, t: Int): Int {
+                var lo = 0; var hi = list.size
+                while (lo < hi) { val m = (lo + hi) / 2; if (list[m].depart < t) lo = m + 1 else hi = m }
+                return lo
+            }
+            for (r1 in rides) {
+                if (!near(r1)) continue
+                val x = r1.route.stops[r1.toIdx]
+                if (x in offAt) continue
+                for ((x2, w1) in changeMemo.getOrPut(x) { changes(d, x) }) {
+                    val mids = day.byFromSorted[x2] ?: continue
+                    val ready1 = r1.arrive + w1 + CHANGE_MIN
+                    var seen = 0
+                    var best: Journey? = null
+                    for (k in firstAfter(mids, ready1) until mids.size) {
+                        val r2 = mids[k]
+                        if (r2.depart - ready1 > 60 || ++seen > 60) break
+                        if (r2.route.id == r1.route.id) continue
+                        val y = r2.route.stops[r2.toIdx]
+                        if (y in offAt) continue
+                        for ((y2, w2) in changeMemo.getOrPut(y) { changes(d, y) }) {
+                            val lasts = lastBySorted[y2] ?: continue
+                            val ready2 = r2.arrive + w2 + CHANGE_MIN
+                            var r3: Ride? = null
+                            for (m in firstAfter(lasts, ready2) until minOf(lasts.size, firstAfter(lasts, ready2) + 40)) {
+                                val c = lasts[m]
+                                if (c.route.id == r2.route.id || c.route.id == r1.route.id) continue
+                                if (r3 == null || c.arrive < r3.arrive) r3 = c
+                            }
+                            if (r3 == null) continue
+                            val j = build(r1, Pair(x2, w1), r2, Pair(y2, w2), r3)
+                            if (best == null || j.arrive < best.arrive) best = j
+                        }
+                    }
+                    best?.let { cand.add(it) }
+                }
             }
         }
         val inTime = cand.filter { if (arriveBy) it.arrive <= time else it.depart >= time }
@@ -532,7 +597,9 @@ object ShuttleModel {
             val beatsBuses = out.isEmpty() || (if (arriveBy) walk.depart >= out.first().depart else walk.arrive <= out.first().arrive)
             if (w.second <= WALK_MAX_MIN || beatsBuses) out = withWalk(out, walk, arriveBy)
         }
-        return out
+        // no option that takes far longer than the quickest way (a 92-minute bus trip beside a 22-minute walk)
+        val best = out.minOfOrNull { it.arrive - it.depart } ?: return out
+        return out.filter { it.arrive - it.depart <= minOf(best * 2, best + 45).coerceAtLeast(best + 10) }
     }
 
     /** Trips in the order they are listed: by arrival (leave at / now), or latest departure first (arrive by). */

@@ -19,12 +19,15 @@ class ShuttleRapidTest {
         assertTrue(r750.any { it.towards == "Hab Pasar Seni" })
         // a loop is one Route with no "towards"
         assertEquals("", rapid.single { it.id == "T789" }.towards)
-        assertTrue(rapid.all { it.bands.isNotEmpty() })
+        // every Rapid KL route has times: "every N minutes" bands, or a timetable (the MRT feeders)
+        assertTrue(rapid.all { it.bands.isNotEmpty() || it.schedule.starts.isNotEmpty() })
     }
 
     @Test fun stopsAndStationsHaveTheirKind() {
         val lrt = d.places.values.single { it.name == "LRT Universiti" }
-        assertTrue(lrt.isRail); assertEquals("Kelana Jaya line", lrt.line); assertTrue(!lrt.isStop)
+        // a station is a stop of the train lines (R6 + trains): plans can change between bus and train there
+        assertTrue(lrt.isRail); assertEquals("Kelana Jaya line", lrt.line); assertTrue(lrt.isStop)
+        assertEquals("LRT USJ 7", d.places.getValue("SKJ31").name)
         assertTrue(d.places.values.any { it.name == "MRT Phileo Damansara" && it.isRail })
         assertTrue(d.places.getValue("R1102").isRapid)
         assertTrue(d.places.getValue("UMC").isUmStop)
@@ -62,5 +65,49 @@ class ShuttleRapidTest {
         val ms2 = (System.nanoTime() - t1) / 1_000_000
         println("again: $ms2 ms")
         assertTrue("again took $ms2 ms", ms2 < ms || ms2 < 60)
+    }
+
+    // two changes when one is not enough: TAZ (KK8) to Midvalley North Court, where T790 ends (it said no bus went there)
+    @Test fun twoChangesWhenOneIsNotEnough() {
+        val mv = d.places.values.single { it.name.startsWith("Midvalley North Court") }
+        val t0 = System.nanoTime()
+        val js = ShuttleModel.journeys(d, d.places.getValue("TAZ"), mv, LocalDate.of(2026, 12, 11), 10 * 60, false)
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        println("TAZ -> Midvalley: ${js.size} options in $ms ms")
+        // T815 (the MRT feeder through campus) then 751: one change now; before T815 it took two
+        assertTrue(js.any { j -> !j.walkOnly && j.buses.any { it.ride.route.operator == "rapid" } })
+        assertTrue("took $ms ms", ms < 800)
+        // a trip one change covers still uses one (KK13 to LRT Universiti)
+        val easy = ShuttleModel.journeys(d, d.places.getValue("KK13"), d.places.values.single { it.name == "LRT Universiti" }, weekday, 8 * 60, false)
+        assertTrue(easy.filter { !it.walkOnly }.all { it.buses.size <= 2 })
+    }
+
+    // USJ 7 by train, as a student goes: bus to LRT Universiti, then the Kelana Jaya line towards Putra Heights
+    @Test fun farAlongARouteStillPlans() {
+        val usj7 = ShuttleModel.Place("@pt:usj7", "USJ7", false, "", "3.055,101.592", 3.0550, 101.5920)
+        val js = ShuttleModel.journeys(d, d.places.getValue("TAZ"), usj7, weekday, 8 * 60, false)
+        println("TAZ -> USJ7: " + js.joinToString(" || ") { j -> ShuttleModel.fmt(j.depart) + "-" + ShuttleModel.fmt(j.arrive) + " " + j.buses.joinToString(">") { it.ride.route.id } })
+        assertTrue(js.any { j -> j.buses.any { it.ride.route.id == "KJL" && it.ride.route.towards == "Putra Heights" } })
+        // and the station itself
+        val toStation = ShuttleModel.journeys(d, d.places.getValue("TAZ"), d.places.getValue("SKJ31"), weekday, 8 * 60, false)
+        assertTrue(toStation.first { !it.walkOnly }.buses.last().ride.route.isRail)
+    }
+
+    // the MRT feeder through campus, with its real timetable (no waiting time added)
+    @Test fun t815IsTimedAndThroughCampus() {
+        val t815 = d.routes.filter { it.id == "T815" }
+        assertEquals(2, t815.size)   // weekdays and weekends
+        assertTrue(t815.all { !it.frequent && it.loop && "UMC" in it.stops && it.schedule.fridayBreak == null })
+        val js = ShuttleModel.journeys(d, d.places.getValue("UMC"), d.places.getValue("SKG12"), weekday, 9 * 60, false)
+        val bus = js.first { j -> j.buses.any { it.ride.route.id == "T815" } }.buses.single().ride
+        assertEquals(0, bus.wait)
+        assertTrue(bus.arrive - bus.depart <= 35)
+    }
+
+    // trips that take far longer than walking are not offered (a 92-minute bus trip beside a 22-minute walk)
+    @Test fun noOptionFarSlowerThanTheQuickest() {
+        val js = ShuttleModel.journeys(d, d.places.getValue("FSKTM"), d.places.getValue("SKG12"), weekday, 17 * 60, false)
+        val best = js.minOf { it.arrive - it.depart }
+        assertTrue(js.all { it.arrive - it.depart <= minOf(best * 2, best + 45).coerceAtLeast(best + 10) })
     }
 }

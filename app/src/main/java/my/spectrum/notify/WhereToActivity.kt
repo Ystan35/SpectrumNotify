@@ -40,7 +40,22 @@ class WhereToActivity : BaseActivity() {
         const val RES_LAT = "lat"
         const val RES_LNG = "lng"
         private const val RECENT = "recentDest"
+        private const val PICK = "pendingPick"
+
+        /**
+         * The last place picked, kept for a minute in case its answer does not reach the Shuttle screen (Android may
+         * rebuild that screen while this one is open). Taking it clears it.
+         */
+        fun takePick(a: android.app.Activity): JSONObject? {
+            val sp = a.getSharedPreferences("shuttle", MODE_PRIVATE)
+            val raw = sp.getString(PICK, null) ?: return null
+            sp.edit().remove(PICK).apply()
+            return try { JSONObject(raw).takeIf { System.currentTimeMillis() - it.optLong("t") < 60_000 } } catch (_: Exception) { null }
+        }
     }
+
+    private fun keepPick(o: JSONObject) =
+        getSharedPreferences("shuttle", MODE_PRIVATE).edit().putString(PICK, o.put("start", start).put("t", System.currentTimeMillis()).toString()).commit()
 
     private lateinit var col: LinearLayout
     private lateinit var search: EditText
@@ -331,11 +346,13 @@ class WhereToActivity : BaseActivity() {
 
     private fun finishWith(id: String) {
         RecentPlaces.add(this, id)
+        keepPick(JSONObject().put("id", id))
         setResult(RESULT_OK, Intent().putExtra(RES_ID, id))
         finish()
     }
 
     private fun finishWithPoint(name: String, lat: Double, lng: Double) {
+        keepPick(JSONObject().put("name", name).put("lat", lat).put("lng", lng))
         setResult(RESULT_OK, Intent().putExtra(RES_NAME, name).putExtra(RES_LAT, lat).putExtra(RES_LNG, lng))
         finish()
     }

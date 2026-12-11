@@ -6,12 +6,17 @@ Adds Rapid KL bus routes from Prasarana's official GTFS feed to app/src/main/ass
     curl -L -o rail.zip "https://api.data.gov.my/gtfs-static/prasarana?category=rapid-rail-kl"
     python3 tools/gtfs_to_bus.py rapid.zip T789 750 751 770 772 780 PJ01 PJ02 T786 T790 --rail rail.zip
 
+--rail also adds the Kelana Jaya (LRT) and Kajang (MRT) lines as routes, both ways, from the rail feed's frequencies.
+MRT feeder buses come from their own feed; run once more for them (routes already in bus.json are kept):
+
+    curl -L -o feeder.zip "https://api.data.gov.my/gtfs-static/prasarana?category=rapid-bus-mrtfeeder"
+    python3 tools/gtfs_to_bus.py feeder.zip T815 T816
+
 For each route and each direction: the stop order and minutes between stops (from the weekday trip with the most
 stops in that direction), "towards" (where that direction goes), the service bands (start, end, minutes between
 buses, from frequencies.txt) for weekdays and weekends, and every stop as a place with its coordinates. A loop
-(T789) is one direction. Long routes keep only their stops within KEEP_KM of UM Central plus both ends, so the
-planner (which tries every ride of the day on the phone) stays quick and a ride "towards Hab Pasar Seni" still
-works. --rail adds the LRT / MRT stations within RAIL_KM of UM Central as places of kind "rail" (R6). Place ids are "R" + the stop code ("KL1109 PERPUSTAKAAN UM" -> R1109) unless a
+(T789) is one direction. Every stop is kept, so a trip from UM to anywhere a route goes works (USJ 7 on 770); the
+planner on the phone skips rides that start and end far from UM. --rail adds the LRT / MRT stations within RAIL_KM of UM Central as places of kind "rail" (R6). Place ids are "R" + the stop code ("KL1109 PERPUSTAKAAN UM" -> R1109) unless a
 stop is mapped onto an existing UM shuttle place in SAME_PLACE. Existing routes and places with the same ids are
 replaced; everything else in bus.json is kept. Bump generatedAt so phones download the new file.
 """
@@ -36,7 +41,8 @@ SAME_PLACE = {
 UM_CENTRAL = (3.121085, 101.653628)
 # a Rapid KL stop this close to a UM shuttle stop is the same stop: one place, the UM name, the Rapid name as an alias
 SAME_STOP_M = 40
-KEEP_KM = 5.0
+# every stop of a route is kept (route 770 passes USJ 7, 10 km away); the app skips rides between two far stops itself
+KEEP_KM = 1e9
 RAIL_KM = 3.0
 
 DAYS = {"monday": 1, "tuesday": 2, "wednesday": 3, "thursday": 4, "friday": 5, "saturday": 6, "sunday": 7}
@@ -59,7 +65,7 @@ def hm(m):
 
 def nice(name):
     """'KL1109 PERPUSTAKAAN UM' -> 'Perpustakaan UM (KL1109)'; '(M) ' marks are dropped."""
-    name = re.sub(r"^\(M\)\s*", "", name.strip())
+    name = re.sub(r"^\(M\d*\)\s*", "", name.strip())
     m = re.match(r"^([A-Z]{2}\d{2,4})\s+(.*)$", name)
     code, rest = (m.group(1), m.group(2)) if m else ("", name)
     keep = {"UM", "LRT", "MRT", "PKNS", "KL", "SK", "SMK", "UIA", "PPUM", "KWSP", "USJ", "KTM", "PJ"}
@@ -93,8 +99,8 @@ def rail(zip_path, places):
             continue
         line = lines.get(s["route_id"]) or lines.get("KGL" if s["route_id"] == "MRT" else "")
         pid = "S" + s["stop_id"]
-        name = s["category"] + " " + " ".join(w.capitalize() for w in s["stop_name"].split())
-        places[pid] = {"id": pid, "name": name, "stop": False, "kind": "rail",
+        name = station_name(s["category"], s["stop_name"])
+        places[pid] = {"id": pid, "name": name, "stop": True, "kind": "rail",
                        "line": (line["route_long_name"] if line else s["category"]).replace(" Line", " line"),
                        "lat": round(lat, 6), "lng": round(lng, 6)}
         added.append(name)
@@ -109,7 +115,7 @@ def same_stops(stops, places):
     """GTFS stop_id -> UM shuttle place id, for Rapid KL stops within SAME_STOP_M of a UM stop (UM Central is
     Rapid KL's 'Perpustakaan UM (KL1109)'), plus the ones set by hand in SAME_PLACE."""
     um = [p for p in places.values() if p.get("stop") and "lat" in p and p.get("kind", "um") == "um" and not p["id"].startswith("R")]
-    out = dict(SAME_PLACE)
+    out = {k: v for k, v in SAME_PLACE.items() if k in stops}
     for sid, s in stops.items():
         lat, lng = float(s["stop_lat"]), float(s["stop_lon"])
         if km(lat, lng) > 3:
@@ -118,6 +124,67 @@ def same_stops(stops, places):
         if best and metres(lat, lng, best["lat"], best["lng"]) <= SAME_STOP_M:
             out[sid] = best["id"]
     return out
+
+
+RAIL_LINES = {"KJL": "LRT", "KGL": "MRT"}   # the lines through stations near UM: Kelana Jaya (Universiti) and Kajang (Phileo Damansara)
+
+
+def station_name(kind, raw):
+    """'LRT USJ 7', 'LRT KL Sentral - redONE', 'MRT TTDI': short forms stay in capitals."""
+    keep = {"USJ", "SS", "KL", "KLCC", "CBP", "TTDI", "UIA", "TRX", "KJ", "MRT", "LRT", "KTM", "PJ", "TBS", "UPM", "IOI"}
+    words = []
+    for w in raw.split():
+        words.append(w if w in keep or any(c.isdigit() for c in w) else ("redONE" if w == "REDONE" else w.capitalize()))
+    return kind + " " + " ".join(words)
+
+
+def rail_lines(zip_path, places, out_routes):
+    """The train lines through UM's stations as routes (operator "rail"), both ways, every station a place."""
+    z = zipfile.ZipFile(zip_path)
+    lines = {r["route_short_name"]: r for r in read(z, "routes.txt")}
+    stops = {s["stop_id"]: s for s in read(z, "stops.txt")}
+    trips = read(z, "trips.txt")
+    days = {c["service_id"]: sorted(d for k, d in DAYS.items() if c.get(k) == "1") for c in read(z, "calendar.txt")}
+    times = defaultdict(list)
+    for r in read(z, "stop_times.txt"):
+        times[r["trip_id"]].append(r)
+    freqs = defaultdict(list)
+    for f in read(z, "frequencies.txt"):
+        freqs[f["trip_id"]].append(f)
+    for short, kind in RAIL_LINES.items():
+        line = lines[short]
+        name = line["route_long_name"].replace(" Line", " line")
+        mine = [t for t in trips if t["trip_id"].startswith(short + "_")]
+        for d in sorted({t["direction_id"] for t in mine}):
+            way = [t for t in mine if t["direction_id"] == d]
+            pattern = max((t for t in way if 1 in days.get(t["service_id"], [])), key=lambda t: len(times[t["trip_id"]]))
+            rows = sorted(times[pattern["trip_id"]], key=lambda x: int(x["stop_sequence"]))
+            t0 = minutes(rows[0]["departure_time"])
+            ids, offs = [], []
+            for row in rows:
+                st = stops[row["stop_id"]]
+                pid = "S" + row["stop_id"]
+                old = places.get(pid, {})
+                places[pid] = {**old, "id": pid, "name": station_name(kind, st["stop_name"]),
+                               "stop": True, "kind": "rail", "line": name,
+                               "lat": round(float(st["stop_lat"]), 6), "lng": round(float(st["stop_lon"]), 6)}
+                ids.append(pid)
+                offs.append(round(minutes(row["arrival_time"]) - t0))
+            bands = []
+            for t in way:
+                for f in freqs[t["trip_id"]]:
+                    bands.append({"days": days.get(t["service_id"], []), "from": hm(minutes(f["start_time"])),
+                                  "to": hm(minutes(f["end_time"])), "every": max(1, round(int(f["headway_secs"]) / 60))})
+            seen, uniq = set(), []
+            for b in sorted(bands, key=lambda b: (b["days"][0] if b["days"] else 9, b["from"])):
+                k = (tuple(b["days"]), b["from"])
+                if k not in seen:
+                    seen.add(k); uniq.append(b)
+            towards = places[ids[-1]]["name"].split(" ", 1)[1]
+            out_routes.append({"id": short, "operator": "rail", "title": kind + " " + name, "name": name,
+                               "color": "#" + (line.get("route_color") or "D50032").upper(), "loop": False,
+                               "stops": ids, "offsets": offs, "bands": uniq, "towards": towards})
+            print(f"{short} towards {towards}: {len(ids)} stations, {offs[-1]} min end to end, {len(uniq)} bands", file=sys.stderr)
 
 
 def place_id(stop_id, stop_name, same=None):
@@ -130,7 +197,8 @@ def place_id(stop_id, stop_name, same=None):
 
 def main(zip_path, wanted, rail_zip=None):
     z = zipfile.ZipFile(zip_path)
-    routes = {r["route_short_name"]: r for r in read(z, "routes.txt")}
+    # the feeder feed keeps the route number in route_long_name
+    routes = {(r["route_short_name"] or r["route_long_name"]): r for r in read(z, "routes.txt")}
     stops = {s["stop_id"]: s for s in read(z, "stops.txt")}
     trips = read(z, "trips.txt")
     service_days = {}
@@ -143,9 +211,11 @@ def main(zip_path, wanted, rail_zip=None):
         if r["trip_id"] in trip_ids:
             times[r["trip_id"]].append(r)
     freqs = defaultdict(list)
-    for f in read(z, "frequencies.txt"):
-        if f["trip_id"] in trip_ids:
-            freqs[f["trip_id"]].append(f)
+    has_freqs = "frequencies.txt" in z.namelist()
+    if has_freqs:
+        for f in read(z, "frequencies.txt"):
+            if f["trip_id"] in trip_ids:
+                freqs[f["trip_id"]].append(f)
 
     data = json.load(open(BUS_JSON, encoding="utf-8"))
     places = {p["id"]: p for p in data["places"]}
@@ -153,6 +223,8 @@ def main(zip_path, wanted, rail_zip=None):
     # the Rapid KL ids those stops had before they were merged, so a saved home stop or recent pick still finds them
     merged = dict(data.get("merged", {}))
     for sid, pid in same.items():
+        if sid not in stops:   # a stop of the other feed (SAME_PLACE is set for the bus feed)
+            continue
         old = place_id(sid, stops[sid]["stop_name"], {})
         if old != pid:
             merged[old] = pid
@@ -197,7 +269,7 @@ def main(zip_path, wanted, rail_zip=None):
                     places[pid].setdefault("lat", round(float(s["stop_lat"]), 6))
                     places[pid].setdefault("lng", round(float(s["stop_lon"]), 6))
                     rname = nice(s["stop_name"])
-                    places[pid]["rapidName"] = rname
+                    places[pid].setdefault("rapidName", rname)   # the bus feed's name, with its stop code, wins
                     code = re.search(r"\(([A-Z]{2}\d{2,4})\)$", rname)
                     bare = re.sub(r"\s*\([A-Z]{2}\d{2,4}\)$", "", rname)
                     aka = places[pid].get("aka", [])
@@ -212,6 +284,14 @@ def main(zip_path, wanted, rail_zip=None):
                 for f in freqs[t["trip_id"]]:
                     bands.append({"days": service_days.get(t["service_id"], []), "from": hm(minutes(f["start_time"])),
                                   "to": hm(minutes(f["end_time"])), "every": int(f["headway_secs"]) // 60})
+            timed = {}
+            if not has_freqs:
+                # each trip timed (the feeder feed): a timetable per service (weekdays, weekends), the real minutes,
+                # so no waiting time is added as it is for an "every N minutes" route
+                for t in rtrips:
+                    if (t.get("direction_id", "0") or "0") == d and times[t["trip_id"]]:
+                        first = min(times[t["trip_id"]], key=lambda x: int(x["stop_sequence"]))
+                        timed.setdefault(t["service_id"], set()).add(hm(minutes(first["departure_time"])))
             # one band per (days, from): both directions' trips can repeat the same band
             seen, uniq = set(), []
             for b in sorted(bands, key=lambda b: (b["days"][0] if b["days"] else 9, b["from"])):
@@ -220,16 +300,28 @@ def main(zip_path, wanted, rail_zip=None):
                     seen.add(k); uniq.append(b)
             head = pattern.get("trip_headsign") or stops[rows[-1]["stop_id"]]["stop_name"]
             route = {
-                "id": short, "operator": "rapid", "name": r["route_long_name"], "color": "#" + (r.get("route_color") or "008716"),
-                "loop": loop, "stops": ids, "offsets": offs, "bands": uniq,
+                "id": short, "operator": "rapid", "name": r["route_long_name"] if r["route_long_name"] != short else re.sub(r"\b(Mrt|Lrt|Um|Ss\d*|Pj\w*)\b", lambda m: m.group(0).upper(), (pattern.get("trip_headsign") or short).title()),
+                "color": "#" + (r.get("route_color") or "008716"), "loop": loop, "stops": ids, "offsets": offs, "bands": uniq,
             }
             if not loop:
                 route["towards"] = towards(head)
-            out_routes.append(route)
+            if timed:
+                # one route per timetable (weekdays, weekends); a Friday in both keeps the weekday one
+                seen_days = set()
+                for sid, ts in sorted(timed.items(), key=lambda kv: -len(service_days.get(kv[0], []))):
+                    days = [x for x in service_days.get(sid, []) if x not in seen_days]
+                    if not days:
+                        continue
+                    seen_days.update(days)
+                    out_routes.append({**route, "bands": [], "schedule": {"days": days, "times": sorted(ts), "fridayBreak": []}})
+            else:
+                out_routes.append(route)
             print(f"{short} {route.get('towards', 'loop')}: {len(ids)} of {len(rows)} stops, {offs[-1]} min end to end, {len(uniq)} bands", file=sys.stderr)
 
     if rail_zip:
+        out_routes = [r for r in out_routes if r.get("operator") != "rail"]
         rail(rail_zip, places)
+        rail_lines(rail_zip, places, out_routes)
     data["merged"] = merged
     data["routes"] = out_routes
     data["places"] = list(places.values())

@@ -64,8 +64,10 @@
    "lat": 3.129076,
    "lng": 101.660247,
    "aka": [
-    "KK11"
-   ]
+    "KK11",
+    "Pusat Sukan UM"
+   ],
+   "rapidName": "Pusat Sukan UM"
   },
   {
    "id": "RDNS",
@@ -86,7 +88,8 @@
    "aka": [
     "KK1",
     "Kolej Kediaman Pertama UM",
-    "KL1103"
+    "KL1103",
+    "Kolej Kediaman Pertama"
    ],
    "rapidName": "Kolej Kediaman Pertama UM (KL1103)"
   },
@@ -102,7 +105,8 @@
     "Engineering",
     "Fakulti Kejuruteraan",
     "Jabatan Bioperubatan UM",
-    "KL1104"
+    "KL1104",
+    "Fakulti Kejuruteraan (Utara)"
    ],
    "rapidName": "Jabatan Bioperubatan UM (KL1104)"
   },
@@ -116,7 +120,8 @@
     "PASUM",
     "Asasi",
     "Pusat Asasi Sains UM",
-    "KL1108"
+    "KL1108",
+    "Pusat Asasi Sains (Dari Stn)"
    ],
    "rapidName": "Pusat Asasi Sains UM (KL1108)"
   },
@@ -127,8 +132,10 @@
    "lat": 3.126749,
    "lng": 101.659741,
    "aka": [
-    "KK5"
-   ]
+    "KK5",
+    "Kolej Kediaman Kelima"
+   ],
+   "rapidName": "Kolej Kediaman Kelima"
   },
   {
    "id": "APM",
@@ -137,8 +144,10 @@
    "lat": 3.126178,
    "lng": 101.651487,
    "aka": [
-    "APMUM"
-   ]
+    "APMUM",
+    "Fakulti Pengajian Melayu"
+   ],
+   "rapidName": "Fakulti Pengajian Melayu"
   },
   {
    "id": "KBZ",
@@ -205,8 +214,10 @@
    "aka": [
     "FK",
     "Engineering",
-    "Fakulti Kejuruteraan"
-   ]
+    "Fakulti Kejuruteraan",
+    "Fakulti Perniagaan Dan Perakaunan"
+   ],
+   "rapidName": "Fakulti Perniagaan Dan Perakaunan"
   },
   {
    "id": "IH",
@@ -651,6 +662,150 @@
    "lng": 101.507558
   },
   {
+   "id": "R968",
+   "name": "SMK Sekyen 2 (Opp) (SA968)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.07375,
+   "lng": 101.50965
+  },
+  {
+   "id": "R15",
+   "name": "Taman Tasik Shah Alam (SA15)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.068967,
+   "lng": 101.515673
+  },
+  {
+   "id": "R16",
+   "name": "Kompleks PKNS (Opp) (SA16)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.071462,
+   "lng": 101.516276
+  },
+  {
+   "id": "R1008076",
+   "name": "Shah Alam Walk",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.073295,
+   "lng": 101.516828
+  },
+  {
+   "id": "R856",
+   "name": "Wisma Mbsa (SA856)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.073127,
+   "lng": 101.519848
+  },
+  {
+   "id": "R786",
+   "name": "Hentian Bandar Seksyen 14 (SA786)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.072443,
+   "lng": 101.521352
+  },
+  {
+   "id": "R19",
+   "name": "Komersial Ss19/8",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118898,
+   "lng": 101.628694
+  },
+  {
+   "id": "R23",
+   "name": "USJ 9 Taipan (Utara) (SJ23)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.047218,
+   "lng": 101.588295
+  },
+  {
+   "id": "R1008397",
+   "name": "Vista Alam Apartment (Opp)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.070078,
+   "lng": 101.525623
+  },
+  {
+   "id": "R26",
+   "name": "Perumahan Seksyen 11 (SA26)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.068763,
+   "lng": 101.529672
+  },
+  {
+   "id": "R27",
+   "name": "Bulatan Kayangan (SA27)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.072956,
+   "lng": 101.532649
+  },
+  {
+   "id": "R49",
+   "name": "Lotus Extra Shah Alam (SA49)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.071098,
+   "lng": 101.538111
+  },
+  {
+   "id": "R914",
+   "name": "Jejantas Petron Bt 3 (SA914)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.073509,
+   "lng": 101.548536
+  },
+  {
+   "id": "R916",
+   "name": "Spg Batu 3 Ke KL (SA916)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.075422,
+   "lng": 101.555983
+  },
+  {
+   "id": "R918",
+   "name": "Isola Residence (Opp) (SA918)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.082736,
+   "lng": 101.580283
+  },
+  {
+   "id": "R605",
+   "name": "Bt 10/Mentari Court (Opp) (PJ605)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.083486,
+   "lng": 101.607292
+  },
+  {
+   "id": "R611",
+   "name": "KTM Setia Jaya (Opp) (PJ611)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.083955,
+   "lng": 101.612602
+  },
+  {
+   "id": "R601",
+   "name": "Plaza Seri Setia (PJ601)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.08456,
+   "lng": 101.61834
+  },
+  {
    "id": "R599",
    "name": "Highway Center (PJ599)",
    "stop": true,
@@ -777,6 +932,14 @@
    "kind": "rapid",
    "lat": 3.138258,
    "lng": 101.694216
+  },
+  {
+   "id": "R1091",
+   "name": "Public Bank (Opp) (KL1091)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.138761,
+   "lng": 101.695062
   },
   {
    "id": "R2214",
@@ -939,12 +1102,412 @@
    "lng": 101.632326
   },
   {
+   "id": "R600",
+   "name": "KTM Seri Setia (PJ600)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.084471,
+   "lng": 101.620047
+  },
+  {
+   "id": "R744",
+   "name": "KTM Setia Jaya (PJ744)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.083701,
+   "lng": 101.61282
+  },
+  {
+   "id": "R606",
+   "name": "Bt10/Mentari Court (PJ606)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.083141,
+   "lng": 101.608181
+  },
+  {
+   "id": "R590",
+   "name": "Isola Residence (SJ590)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.082306,
+   "lng": 101.57981
+  },
+  {
+   "id": "R917",
+   "name": "Spg Bt 3 Ke Klang (SA917)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.07513,
+   "lng": 101.556082
+  },
+  {
+   "id": "R915",
+   "name": "Jejantas Shell Bt 3 (Opp) (SA915)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.073311,
+   "lng": 101.549176
+  },
+  {
+   "id": "R1003915",
+   "name": "Sa1 Lotus Extra Shah Alam (Opp)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.07093,
+   "lng": 101.537766
+  },
+  {
+   "id": "R1000358",
+   "name": "Sa2 Bulatan Kayangan",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.07301,
+   "lng": 101.532931
+  },
+  {
+   "id": "R1003083",
+   "name": "Sa3 Perumahan Seksyen 11 (Opp)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.068486,
+   "lng": 101.529788
+  },
+  {
+   "id": "R1008398",
+   "name": "Vista Alam Apartment",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.070032,
+   "lng": 101.525336
+  },
+  {
+   "id": "R24",
+   "name": "USJ 10 Taipan (Utara) (SJ24)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.049566,
+   "lng": 101.585588
+  },
+  {
+   "id": "R18",
+   "name": "Wisma Pkps (SA18)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.073348,
+   "lng": 101.522982
+  },
+  {
+   "id": "R855",
+   "name": "Wisma Mbsa (Opp) (SA855)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.072952,
+   "lng": 101.520611
+  },
+  {
+   "id": "R854",
+   "name": "Kompleks PKNS Shah Alam (SA854)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.072057,
+   "lng": 101.51693
+  },
+  {
+   "id": "R1003267",
+   "name": "Sa6 Sirim",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.068753,
+   "lng": 101.514972
+  },
+  {
+   "id": "R967",
+   "name": "SMK Seksyen 2 (SA967)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.073193,
+   "lng": 101.509487
+  },
+  {
+   "id": "R1000171",
+   "name": "Sa7 Hub Seksyen 2",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.071795,
+   "lng": 101.508006
+  },
+  {
+   "id": "R1004166",
+   "name": "Sa8 Uitm Pintu Utama",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.070854,
+   "lng": 101.504336
+  },
+  {
+   "id": "R1000170",
+   "name": "Sa9 Apartment Baiduri",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.073911,
+   "lng": 101.501054
+  },
+  {
+   "id": "R10",
+   "name": "Unisel Pintu Utama (SA10)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.077917,
+   "lng": 101.496151
+  },
+  {
+   "id": "R34",
+   "name": "Unisel (SA34)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.077464,
+   "lng": 101.494395
+  },
+  {
+   "id": "R35",
+   "name": "Petronas Seksyen 7 (SA35)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.075333,
+   "lng": 101.493305
+  },
+  {
+   "id": "R36",
+   "name": "USJ 10 Taipan (Barat) (SJ36)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.048475,
+   "lng": 101.582982
+  },
+  {
+   "id": "R788",
+   "name": "Uitm Shah Alam (Barat) (SA788)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.068427,
+   "lng": 101.491554
+  },
+  {
+   "id": "R263",
+   "name": "SMK Sultan Abd Samad (PJ263)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118222,
+   "lng": 101.645127
+  },
+  {
+   "id": "R264",
+   "name": "Uitm - Kolej Kediaman Perindu (SA264)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.066099,
+   "lng": 101.501294
+  },
+  {
+   "id": "R265",
+   "name": "Uitm - Kompleks Pusat Islam (SA265)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.067353,
+   "lng": 101.501934
+  },
+  {
+   "id": "R266",
+   "name": "Uitm - Kolej Kediaman Seroja (SA266)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.067806,
+   "lng": 101.505794
+  },
+  {
+   "id": "R268",
+   "name": "PJ Midtown (PJ268)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.113255,
+   "lng": 101.641136
+  },
+  {
+   "id": "R269",
+   "name": "Nissan Service PJ (PJ269)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.116491,
+   "lng": 101.643032
+  },
+  {
+   "id": "R271",
+   "name": "Lembaga Farmasi Malaysia (PJ271)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118512,
+   "lng": 101.639473
+  },
+  {
+   "id": "R272",
+   "name": "Jaya One Mall (PJ272)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118685,
+   "lng": 101.635364
+  },
+  {
+   "id": "R38",
+   "name": "Uitm Shah Alam (Barat) (SA38)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.068428,
+   "lng": 101.491106
+  },
+  {
+   "id": "R39",
+   "name": "Hospital Shah Alam (SA39)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.0727,
+   "lng": 101.491667
+  },
+  {
+   "id": "R40",
+   "name": "Tasik Seksyen 7 (SA40)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.075836,
+   "lng": 101.493231
+  },
+  {
+   "id": "R41",
+   "name": "Unisel (Opp) (SA41)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.077472,
+   "lng": 101.494058
+  },
+  {
+   "id": "R11",
+   "name": "Unisel (Opp) (SA11)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.078165,
+   "lng": 101.496426
+  },
+  {
+   "id": "R12",
+   "name": "Apartment Baiduri (Opp) (SA12)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.073409,
+   "lng": 101.501788
+  },
+  {
+   "id": "R13",
+   "name": "Uitm Pintu Utama (Opp) (SA13)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.071664,
+   "lng": 101.503794
+  },
+  {
    "id": "R411",
    "name": "Apt Inai Court (Opp) (PJ411)",
    "stop": true,
    "kind": "rapid",
    "lat": 3.085194,
    "lng": 101.654585
+  },
+  {
+   "id": "R417",
+   "name": "Masjid Taman Sri Muda (Opp) (SA417)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.034469,
+   "lng": 101.534236
+  },
+  {
+   "id": "R416",
+   "name": "Taman Sri Muda Seksyen 25 (SA416)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.036958,
+   "lng": 101.534044
+  },
+  {
+   "id": "R418",
+   "name": "Seksyen 23 (SA418)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.042275,
+   "lng": 101.533891
+  },
+  {
+   "id": "R422",
+   "name": "Seksyen 23 (Utara) (SA422)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.046606,
+   "lng": 101.531852
+  },
+  {
+   "id": "R423",
+   "name": "Seksyen 19 (Selatan) (SA423)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.04843,
+   "lng": 101.530184
+  },
+  {
+   "id": "R936",
+   "name": "Perumahan Seksyen 18 (SA936)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.049145,
+   "lng": 101.524773
+  },
+  {
+   "id": "R937",
+   "name": "SMK Seksyen 18 (SA937)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.051462,
+   "lng": 101.524147
+  },
+  {
+   "id": "R938",
+   "name": "Balai Polis Seksyen 15 (SA938)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.059682,
+   "lng": 101.521675
+  },
+  {
+   "id": "R379",
+   "name": "Dataran Otomobil (SA379)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.063282,
+   "lng": 101.525747
+  },
+  {
+   "id": "R380",
+   "name": "Naza Warehouse (Opp) (SA380)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.06403,
+   "lng": 101.530368
+  },
+  {
+   "id": "R382",
+   "name": "Perindustrian Seksyen 15 (SA382)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.064917,
+   "lng": 101.538749
   },
   {
    "id": "R1004348",
@@ -963,12 +1526,340 @@
    "lng": 101.688237
   },
   {
-   "id": "R629",
-   "name": "Taman Perindustrian USJ1 (SJ629)",
+   "id": "R329",
+   "name": "Melewar (SA329)",
    "stop": true,
    "kind": "rapid",
-   "lat": 3.048568,
-   "lng": 101.605762
+   "lat": 3.071879,
+   "lng": 101.547927
+  },
+  {
+   "id": "R330",
+   "name": "Goodyear (SA330)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.066726,
+   "lng": 101.543997
+  },
+  {
+   "id": "R332",
+   "name": "Komersial Seksyen 15 (SA332)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.064669,
+   "lng": 101.539207
+  },
+  {
+   "id": "R333",
+   "name": "Medan Selera Seksyen 15 (SA333)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.06453,
+   "lng": 101.5371
+  },
+  {
+   "id": "R334",
+   "name": "Dataran Otomobil (Timur) (SA334)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.064231,
+   "lng": 101.532774
+  },
+  {
+   "id": "R335",
+   "name": "Kompleks Felda (SA335)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.062904,
+   "lng": 101.524775
+  },
+  {
+   "id": "R933",
+   "name": "Balai Polis Shah Alam (Opp) (SA933)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.059683,
+   "lng": 101.521933
+  },
+  {
+   "id": "R934",
+   "name": "SMK Seksyen 18 (Opp) (SA934)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.05181,
+   "lng": 101.524353
+  },
+  {
+   "id": "R935",
+   "name": "Sekyen 19 (Utara) (SA935)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.049168,
+   "lng": 101.525118
+  },
+  {
+   "id": "R425",
+   "name": "Seksyen 23 (Barat) (SA425)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.048564,
+   "lng": 101.528026
+  },
+  {
+   "id": "R454",
+   "name": "Seksyen 19 (Selatan) (SA454)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.048676,
+   "lng": 101.530374
+  },
+  {
+   "id": "R421",
+   "name": "Seksyen 23 (Utara) (SA421)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.047091,
+   "lng": 101.532133
+  },
+  {
+   "id": "R388",
+   "name": "Casa Indah (PJ388)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.149751,
+   "lng": 101.586405
+  },
+  {
+   "id": "R389",
+   "name": "Taman Sri Muda Seksyen 25 (Utara) (SA389)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.036845,
+   "lng": 101.534379
+  },
+  {
+   "id": "R392",
+   "name": "Masjid Taman Sri Muda (SA392)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.034145,
+   "lng": 101.534517
+  },
+  {
+   "id": "R405",
+   "name": "Hab Taman Sri Muda (SA405)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.030726,
+   "lng": 101.534991
+  },
+  {
+   "id": "R407",
+   "name": "Apartment Andorra (SA407)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.026263,
+   "lng": 101.536468
+  },
+  {
+   "id": "R408",
+   "name": "Komersial Seksyen 25 (SA408)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.02421,
+   "lng": 101.537441
+  },
+  {
+   "id": "R406",
+   "name": "SMK Taman Sri Muda (Timur) (SA406)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.025614,
+   "lng": 101.541454
+  },
+  {
+   "id": "R629",
+   "name": "Bandar Utama (Opp) (PJ629)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.149985,
+   "lng": 101.617426
+  },
+  {
+   "id": "R630",
+   "name": "Jejantas Damansara Utama (PJ630)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.135094,
+   "lng": 101.624479
+  },
+  {
+   "id": "R632",
+   "name": "Pusat Industri Iks USJ1 (SJ632)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.048506,
+   "lng": 101.601748
+  },
+  {
+   "id": "R77",
+   "name": "Apartment Meranti (SJ77)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.046148,
+   "lng": 101.601575
+  },
+  {
+   "id": "R78",
+   "name": "Pangsapuri Angsana (SJ78)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.044505,
+   "lng": 101.601982
+  },
+  {
+   "id": "R81",
+   "name": "Apartment Angsana (Selatan) (SJ81)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.042995,
+   "lng": 101.60075
+  },
+  {
+   "id": "R690",
+   "name": "Apartment Jasmine Blok 4 (SA690)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.163214,
+   "lng": 101.535467
+  },
+  {
+   "id": "R725",
+   "name": "Goodyear Court 6 (Selatan) (SJ725)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.042999,
+   "lng": 101.593605
+  },
+  {
+   "id": "R82",
+   "name": "Goodyear Court 7 (SJ82)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.042916,
+   "lng": 101.590921
+  },
+  {
+   "id": "R537",
+   "name": "Ipd Subang Jaya (Opp) (SJ537)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.045879,
+   "lng": 101.588305
+  },
+  {
+   "id": "R546",
+   "name": "LRT Taipan (SJ546)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.0482,
+   "lng": 101.590383
+  },
+  {
+   "id": "R692",
+   "name": "Brt USJ 7 (SJ692)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.05345,
+   "lng": 101.5918
+  },
+  {
+   "id": "R633",
+   "name": "Da Men Mall (Opp) (SJ633)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.058043,
+   "lng": 101.591806
+  },
+  {
+   "id": "R634",
+   "name": "Summit USJ (Opp) (SJ634)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.059654,
+   "lng": 101.592127
+  },
+  {
+   "id": "R695",
+   "name": "Flat Ss13 (Opp) (SJ695)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.066269,
+   "lng": 101.592863
+  },
+  {
+   "id": "R636",
+   "name": "Kompleks 3K (Opp) (SJ636)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.069686,
+   "lng": 101.592848
+  },
+  {
+   "id": "R229",
+   "name": "Kompleks 3C (Opp) (PJ229)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.073384,
+   "lng": 101.601469
+  },
+  {
+   "id": "R294",
+   "name": "Sunway Clio (Opp) (PJ294)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.073723,
+   "lng": 101.603559
+  },
+  {
+   "id": "R614",
+   "name": "Masjid Al-Husna (PJ614)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.074256,
+   "lng": 101.608951
+  },
+  {
+   "id": "R178",
+   "name": "Brt Mentari (PJ178)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.076421,
+   "lng": 101.610095
+  },
+  {
+   "id": "R179",
+   "name": "Sunway Mentari (Barat) (PJ179)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.076606,
+   "lng": 101.611625
+  },
+  {
+   "id": "R180",
+   "name": "Sunway Mentari (Timur) (PJ180)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.076579,
+   "lng": 101.613017
+  },
+  {
+   "id": "R560",
+   "name": "Icon City (PJ560)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.084379,
+   "lng": 101.614769
   },
   {
    "id": "R1535",
@@ -1019,12 +1910,340 @@
    "lng": 101.636336
   },
   {
+   "id": "R622",
+   "name": "Perumahan Pjs 6 (PJ622)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.079853,
+   "lng": 101.613795
+  },
+  {
+   "id": "R580",
+   "name": "Bhp Sunway Mentari (PJ580)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.078422,
+   "lng": 101.613815
+  },
+  {
+   "id": "R615",
+   "name": "Sunway Pyramid (PJ615)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.073588,
+   "lng": 101.605895
+  },
+  {
+   "id": "R617",
+   "name": "Kompleks 3C (PJ617)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.072993,
+   "lng": 101.600748
+  },
+  {
+   "id": "R65",
+   "name": "Kompleks 3K (SJ65)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.069478,
+   "lng": 101.593363
+  },
+  {
+   "id": "R686",
+   "name": "Pangsapuri Sri Pelangi (SA686)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.169085,
+   "lng": 101.534285
+  },
+  {
+   "id": "R66",
+   "name": "Summit USJ (SJ66)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.059761,
+   "lng": 101.59255
+  },
+  {
+   "id": "R693",
+   "name": "LRT USJ 7 (SJ693)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.054758,
+   "lng": 101.592176
+  },
+  {
+   "id": "R687",
+   "name": "Taman Puteri Subang (SA687)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.167513,
+   "lng": 101.534259
+  },
+  {
+   "id": "R549",
+   "name": "LRT Taipan (SJ549)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.0482,
+   "lng": 101.590702
+  },
+  {
+   "id": "R37",
+   "name": "USJ 9 (Barat) (SJ37)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.043187,
+   "lng": 101.582999
+  },
+  {
+   "id": "R28",
+   "name": "USJ 9 (Selatan) (SJ28)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.039514,
+   "lng": 101.584697
+  },
+  {
+   "id": "R544",
+   "name": "Goodyear Court 10 (SJ544)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.037925,
+   "lng": 101.590717
+  },
+  {
+   "id": "R688",
+   "name": "Apartment Jasmin (SA688)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.165047,
+   "lng": 101.535131
+  },
+  {
+   "id": "R1000883",
+   "name": "Goodyear Court 9C (Opp)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.040567,
+   "lng": 101.592563
+  },
+  {
+   "id": "R720",
+   "name": "Subang Perdana Goodyear Court 6 (SJ720)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.043239,
+   "lng": 101.593236
+  },
+  {
+   "id": "R689",
+   "name": "Komersial Pinggiran Subang (SA689)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.162553,
+   "lng": 101.536003
+  },
+  {
+   "id": "R79",
+   "name": "Pangsapuri Jati1/Apartment Angsana (Utara) (SJ79)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.044832,
+   "lng": 101.601621
+  },
+  {
+   "id": "R628",
+   "name": "Empire City (PJ628)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.165622,
+   "lng": 101.615167
+  },
+  {
+   "id": "R80",
+   "name": "Pusat Industri Iks USJ1 (SJ80)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.048662,
+   "lng": 101.601492
+  },
+  {
    "id": "R699",
    "name": "Hab Bas U5 (SA699)",
    "stop": true,
    "kind": "rapid",
    "lat": 3.177228,
    "lng": 101.536335
+  },
+  {
+   "id": "R703",
+   "name": "Mahsing Integrated Park (Timur) (SA703)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.178706,
+   "lng": 101.535787
+  },
+  {
+   "id": "R704",
+   "name": "Mutiara Subang (Opp) (SA704)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.183078,
+   "lng": 101.535779
+  },
+  {
+   "id": "R721",
+   "name": "Pangsapuri Utarid Subang (Utara) (SA721)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.184248,
+   "lng": 101.535235
+  },
+  {
+   "id": "R722",
+   "name": "SMK Damansara Utama (PJ722)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.137431,
+   "lng": 101.624474
+  },
+  {
+   "id": "R723",
+   "name": "Jejantas Ss 22 (PJ723)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.132152,
+   "lng": 101.620722
+  },
+  {
+   "id": "R749",
+   "name": "Wisma Mcis (PJ749)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.101027,
+   "lng": 101.642235
+  },
+  {
+   "id": "R664",
+   "name": "Taman Subang Baru (SA664)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.152921,
+   "lng": 101.529267
+  },
+  {
+   "id": "R667",
+   "name": "Kg Melayu Subang (Barat) (SA667)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.148669,
+   "lng": 101.530516
+  },
+  {
+   "id": "R668",
+   "name": "Gugusan Matahari (PJ668)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.150611,
+   "lng": 101.580394
+  },
+  {
+   "id": "R669",
+   "name": "Pekan Baru Subang (SA669)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.145411,
+   "lng": 101.537984
+  },
+  {
+   "id": "R672",
+   "name": "Komersial Subang Perdana (SA672)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.149769,
+   "lng": 101.543583
+  },
+  {
+   "id": "R673",
+   "name": "U5 (Barat) (SA673)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.145268,
+   "lng": 101.544585
+  },
+  {
+   "id": "R674",
+   "name": "U5 (Selatan) (SA674)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.140041,
+   "lng": 101.547028
+  },
+  {
+   "id": "R922",
+   "name": "Kg Baru Subang (Selatan) (SA922)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.138181,
+   "lng": 101.552859
+  },
+  {
+   "id": "R904",
+   "name": "Subang Skypark Terminal (Opp) (SA904)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.133476,
+   "lng": 101.554369
+  },
+  {
+   "id": "R902",
+   "name": "Malaysian Airline Berhad (SA902)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.130825,
+   "lng": 101.555973
+  },
+  {
+   "id": "R900",
+   "name": "Aerotree (Opp) (SA900)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.124724,
+   "lng": 101.559552
+  },
+  {
+   "id": "R905",
+   "name": "Petronas Subang Airport (SA905)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.116991,
+   "lng": 101.564615
+  },
+  {
+   "id": "R907",
+   "name": "Oasis Ara Damansara (Auto City) (SA907)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.113908,
+   "lng": 101.569725
+  },
+  {
+   "id": "R607",
+   "name": "Oasis Rio Damansara/Symphony (PJ607)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.110238,
+   "lng": 101.580256
+  },
+  {
+   "id": "R609",
+   "name": "LRT Ara Damansara (PJ609)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.107592,
+   "lng": 101.58608
   },
   {
    "id": "R2212",
@@ -1043,6 +2262,182 @@
    "lng": 101.689217
   },
   {
+   "id": "R610",
+   "name": "LRT Ara Damansara (Opp) (PJ610)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.107109,
+   "lng": 101.585532
+  },
+  {
+   "id": "R608",
+   "name": "Dataran Phb (PJ608)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.108999,
+   "lng": 101.582599
+  },
+  {
+   "id": "R908",
+   "name": "Oasis Ara Damansara (Selatan) (SA908)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.112912,
+   "lng": 101.571467
+  },
+  {
+   "id": "R906",
+   "name": "Bulatan Subang Airport (SA906)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.116973,
+   "lng": 101.563811
+  },
+  {
+   "id": "R899",
+   "name": "Aerotree (SA899)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.124361,
+   "lng": 101.55939
+  },
+  {
+   "id": "R901",
+   "name": "Subang Skypark (SA901)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.131166,
+   "lng": 101.555337
+  },
+  {
+   "id": "R921",
+   "name": "Kg Baru Subang (Selatan) (SA921)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.138994,
+   "lng": 101.552405
+  },
+  {
+   "id": "R604",
+   "name": "U5 (Selatan) (SA604)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.140191,
+   "lng": 101.546844
+  },
+  {
+   "id": "R603",
+   "name": "U5 (Barat) (SA603)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.146088,
+   "lng": 101.543611
+  },
+  {
+   "id": "R654",
+   "name": "Komersial Subang Perdana (SA654)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.149544,
+   "lng": 101.543415
+  },
+  {
+   "id": "R655",
+   "name": "Pekan Baru Subang (SA655)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.145205,
+   "lng": 101.538202
+  },
+  {
+   "id": "R656",
+   "name": "Kg Melayu Subang (Selatan) (SA656)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.144174,
+   "lng": 101.536324
+  },
+  {
+   "id": "R1006785",
+   "name": "Sjkc Subang",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.142784,
+   "lng": 101.534938
+  },
+  {
+   "id": "R661",
+   "name": "Kg Melayu Subang (Barat) (SA661)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.148488,
+   "lng": 101.530508
+  },
+  {
+   "id": "R663",
+   "name": "Taman Subang Baru (SA663)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.152513,
+   "lng": 101.529148
+  },
+  {
+   "id": "R777",
+   "name": "Kg Melayu Subang (Utara) (SA777)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.160127,
+   "lng": 101.532547
+  },
+  {
+   "id": "R891",
+   "name": "Apartment Jasmin (Opp) (SA891)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.165103,
+   "lng": 101.534858
+  },
+  {
+   "id": "R691",
+   "name": "Komersial Puteri Subang (SA691)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.167557,
+   "lng": 101.533989
+  },
+  {
+   "id": "R694",
+   "name": "Perumahan Subang Galaksi (SA694)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.169365,
+   "lng": 101.534011
+  },
+  {
+   "id": "R718",
+   "name": "Taman Subang Pelangi (Utara) (SA718)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.174006,
+   "lng": 101.531931
+  },
+  {
+   "id": "R707",
+   "name": "Pangsapuri Utarid Subang (Selatan) (SA707)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.182572,
+   "lng": 101.535168
+  },
+  {
+   "id": "R698",
+   "name": "Komersial Subang U5 (SA698)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.178695,
+   "lng": 101.535927
+  },
+  {
    "id": "R63",
    "name": "Ppr Kota Damansara (PJ63)",
    "stop": true,
@@ -1051,20 +2446,204 @@
    "lng": 101.577334
   },
   {
-   "id": "R722",
-   "name": "SMK Damansara Utama (PJ722)",
+   "id": "R70",
+   "name": "Komersial Nuri 7A (PJ70)",
    "stop": true,
    "kind": "rapid",
-   "lat": 3.137431,
-   "lng": 101.624474
+   "lat": 3.172511,
+   "lng": 101.576523
   },
   {
-   "id": "R630",
-   "name": "Jejantas Damansara Utama (PJ630)",
+   "id": "R71",
+   "name": "Pangsapuri Kasia (Opp) (PJ71)",
    "stop": true,
    "kind": "rapid",
-   "lat": 3.135094,
-   "lng": 101.624479
+   "lat": 3.170344,
+   "lng": 101.575523
+  },
+  {
+   "id": "R72",
+   "name": "SK Seksyen 7 Kd (Opp) (PJ72)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.169023,
+   "lng": 101.575702
+  },
+  {
+   "id": "R73",
+   "name": "Perumahan Seksyen 7 (PJ73)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.167498,
+   "lng": 101.577208
+  },
+  {
+   "id": "R792",
+   "name": "Komersial Seksyen 6 (Timur) (PJ792)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.161077,
+   "lng": 101.581512
+  },
+  {
+   "id": "R97",
+   "name": "Balai Polis Trafik Kota Damansara (PJ97)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.159387,
+   "lng": 101.575426
+  },
+  {
+   "id": "R98",
+   "name": "Pangsapuri Cempaka 1 (Opp) (PJ98)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.157974,
+   "lng": 101.574307
+  },
+  {
+   "id": "R99",
+   "name": "Pangsapuri Cempaka 6 (Opp) (PJ99)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.156852,
+   "lng": 101.57438
+  },
+  {
+   "id": "R100",
+   "name": "SK Seksyen 6 Kd (PJ100)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.155491,
+   "lng": 101.575597
+  },
+  {
+   "id": "R101",
+   "name": "Pangsapuri Teratai (Opp) (PJ101)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.155216,
+   "lng": 101.577493
+  },
+  {
+   "id": "R659",
+   "name": "Gugusan Seroja (PJ659)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.154181,
+   "lng": 101.577979
+  },
+  {
+   "id": "R660",
+   "name": "Komersial Sepah Puteri (PJ660)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.156235,
+   "lng": 101.583059
+  },
+  {
+   "id": "R92",
+   "name": "Pangsapuri Siantan (Opp) (PJ92)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.156251,
+   "lng": 101.584793
+  },
+  {
+   "id": "R790",
+   "name": "Sra Seksyen 5 (PJ790)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.160781,
+   "lng": 101.587662
+  },
+  {
+   "id": "R665",
+   "name": "Masjid Kota Damansara (PJ665)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.161602,
+   "lng": 101.586886
+  },
+  {
+   "id": "R89",
+   "name": "Pangsapuri Carlina (PJ89)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.158282,
+   "lng": 101.587221
+  },
+  {
+   "id": "R91",
+   "name": "Pangsapuri Siantan (PJ91)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.156103,
+   "lng": 101.585074
+  },
+  {
+   "id": "R666",
+   "name": "Komersial Sepah Puteri (PJ666)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.156067,
+   "lng": 101.583167
+  },
+  {
+   "id": "R355",
+   "name": "Gugusan Semarak 4 (PJ355)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.153917,
+   "lng": 101.580029
+  },
+  {
+   "id": "R360",
+   "name": "Gugusan Mawar (PJ360)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.151152,
+   "lng": 101.578658
+  },
+  {
+   "id": "R366",
+   "name": "Apartment D'Shire Villa (PJ366)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.150244,
+   "lng": 101.583845
+  },
+  {
+   "id": "R368",
+   "name": "MRT Surian (PJ368)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.149946,
+   "lng": 101.593092
+  },
+  {
+   "id": "R369",
+   "name": "Palm Spring (PJ369)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.149632,
+   "lng": 101.598903
+  },
+  {
+   "id": "R370",
+   "name": "Pelangi Astana (Opp) (PJ370)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.154399,
+   "lng": 101.603414
+  },
+  {
+   "id": "R534",
+   "name": "Ikea (PJ534)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.155339,
+   "lng": 101.611652
   },
   {
    "id": "R208",
@@ -1299,14 +2878,6 @@
    "lng": 101.623325
   },
   {
-   "id": "R723",
-   "name": "Jejantas Ss 22 (PJ723)",
-   "stop": true,
-   "kind": "rapid",
-   "lat": 3.132152,
-   "lng": 101.620722
-  },
-  {
    "id": "R67",
    "name": "Ocbc (PJ67)",
    "stop": true,
@@ -1331,12 +2902,156 @@
    "lng": 101.620646
   },
   {
+   "id": "R532",
+   "name": "One Utama Ldp (PJ532)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.150434,
+   "lng": 101.616524
+  },
+  {
+   "id": "R533",
+   "name": "Ikea (Barat) (PJ533)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.154912,
+   "lng": 101.610549
+  },
+  {
+   "id": "R383",
+   "name": "Pelangi Astana (PJ383)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.153593,
+   "lng": 101.603289
+  },
+  {
+   "id": "R384",
+   "name": "Shell Sunway Damansara (PJ384)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.149862,
+   "lng": 101.600192
+  },
+  {
+   "id": "R387",
+   "name": "MRT Surian (PJ387)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.149407,
+   "lng": 101.593449
+  },
+  {
+   "id": "R395",
+   "name": "MRT Kota Damansara (PJ395)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.15011,
+   "lng": 101.578551
+  },
+  {
+   "id": "R354",
+   "name": "Gugusan Seroja (PJ354)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.153494,
+   "lng": 101.577674
+  },
+  {
+   "id": "R102",
+   "name": "Pangsapuri Teratai (PJ102)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.155115,
+   "lng": 101.577404
+  },
+  {
+   "id": "R103",
+   "name": "Pangsapuri Tanjung (PJ103)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.155381,
+   "lng": 101.575613
+  },
+  {
+   "id": "R104",
+   "name": "Pangsapuri Cempaka 6 (PJ104)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.156663,
+   "lng": 101.574355
+  },
+  {
+   "id": "R105",
+   "name": "Pangsapuri Cempaka 1 (PJ105)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.158097,
+   "lng": 101.574211
+  },
+  {
+   "id": "R1007063",
+   "name": "SMK Seksyen 10 Kd (Opp)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.169991,
+   "lng": 101.578117
+  },
+  {
+   "id": "R801",
+   "name": "Kasturi Idaman (PJ801)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.176993,
+   "lng": 101.577412
+  },
+  {
    "id": "R137",
    "name": "Terminal Taman Medan (PJ137)",
    "stop": true,
    "kind": "rapid",
    "lat": 3.075537,
    "lng": 101.633102
+  },
+  {
+   "id": "R138",
+   "name": "Pjs 4 (Timur) (PJ138)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.076043,
+   "lng": 101.629572
+  },
+  {
+   "id": "R139",
+   "name": "Pjs 4 (Barat) (PJ139)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.076345,
+   "lng": 101.627899
+  },
+  {
+   "id": "R140",
+   "name": "Pjcc (PJ140)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.078428,
+   "lng": 101.627186
+  },
+  {
+   "id": "R141",
+   "name": "PJ South City (PJ141)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.080845,
+   "lng": 101.627209
+  },
+  {
+   "id": "R143",
+   "name": "Surau Madrasatul Imaniya (PJ143)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.083289,
+   "lng": 101.627176
   },
   {
    "id": "R730",
@@ -1611,12 +3326,44 @@
    "lng": 101.628116
   },
   {
-   "id": "R749",
-   "name": "Wisma Mcis (PJ749)",
+   "id": "R145",
+   "name": "Gerai Pjs 2C (PJ145)",
    "stop": true,
    "kind": "rapid",
-   "lat": 3.101027,
-   "lng": 101.642235
+   "lat": 3.081736,
+   "lng": 101.627329
+  },
+  {
+   "id": "R742",
+   "name": "PJ South City (PJ742)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.079994,
+   "lng": 101.627322
+  },
+  {
+   "id": "R147",
+   "name": "Pjcc (PJ147)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.077964,
+   "lng": 101.627341
+  },
+  {
+   "id": "R148",
+   "name": "Pjs 4 (Barat) (PJ148)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.076623,
+   "lng": 101.627909
+  },
+  {
+   "id": "R149",
+   "name": "Pjs 4 (Timur) (PJ149)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.076324,
+   "lng": 101.629378
   },
   {
    "id": "R716",
@@ -1689,22 +3436,6 @@
    "kind": "rapid",
    "lat": 3.110434,
    "lng": 101.638836
-  },
-  {
-   "id": "R268",
-   "name": "PJ Midtown (PJ268)",
-   "stop": true,
-   "kind": "rapid",
-   "lat": 3.113255,
-   "lng": 101.641136
-  },
-  {
-   "id": "R269",
-   "name": "Nissan Service PJ (PJ269)",
-   "stop": true,
-   "kind": "rapid",
-   "lat": 3.116491,
-   "lng": 101.643032
   },
   {
    "id": "R239",
@@ -1843,36 +3574,12 @@
    "lng": 101.648049
   },
   {
-   "id": "R263",
-   "name": "SMK Sultan Abd Samad (PJ263)",
-   "stop": true,
-   "kind": "rapid",
-   "lat": 3.118222,
-   "lng": 101.645127
-  },
-  {
    "id": "R270",
    "name": "Masjid Kolej Islam (Opp) (PJ270)",
    "stop": true,
    "kind": "rapid",
    "lat": 3.118476,
    "lng": 101.641036
-  },
-  {
-   "id": "R271",
-   "name": "Lembaga Farmasi Malaysia (PJ271)",
-   "stop": true,
-   "kind": "rapid",
-   "lat": 3.118512,
-   "lng": 101.639473
-  },
-  {
-   "id": "R272",
-   "name": "Jaya One Mall (PJ272)",
-   "stop": true,
-   "kind": "rapid",
-   "lat": 3.118685,
-   "lng": 101.635364
   },
   {
    "id": "R715",
@@ -1893,7 +3600,7 @@
   {
    "id": "SKJ21",
    "name": "LRT Asia Jaya",
-   "stop": false,
+   "stop": true,
    "kind": "rail",
    "line": "Kelana Jaya line",
    "lat": 3.104343,
@@ -1902,7 +3609,7 @@
   {
    "id": "SKJ20",
    "name": "LRT Taman Jaya",
-   "stop": false,
+   "stop": true,
    "kind": "rail",
    "line": "Kelana Jaya line",
    "lat": 3.104086,
@@ -1911,7 +3618,7 @@
   {
    "id": "SKJ19",
    "name": "LRT Universiti",
-   "stop": false,
+   "stop": true,
    "kind": "rail",
    "line": "Kelana Jaya line",
    "lat": 3.114616,
@@ -1920,7 +3627,7 @@
   {
    "id": "SKJ18",
    "name": "LRT Kerinchi",
-   "stop": false,
+   "stop": true,
    "kind": "rail",
    "line": "Kelana Jaya line",
    "lat": 3.115506,
@@ -1929,7 +3636,7 @@
   {
    "id": "SKJ17",
    "name": "LRT Abdullah Hukum",
-   "stop": false,
+   "stop": true,
    "kind": "rail",
    "line": "Kelana Jaya line",
    "lat": 3.118735,
@@ -1938,7 +3645,7 @@
   {
    "id": "SKJ16",
    "name": "LRT Bangsar - Bank Rakyat",
-   "stop": false,
+   "stop": true,
    "kind": "rail",
    "line": "Kelana Jaya line",
    "lat": 3.127588,
@@ -1947,7 +3654,7 @@
   {
    "id": "SKG12",
    "name": "MRT Phileo Damansara",
-   "stop": false,
+   "stop": true,
    "kind": "rail",
    "line": "Kajang line",
    "lat": 3.129864,
@@ -1956,11 +3663,765 @@
   {
    "id": "SKG13",
    "name": "MRT Pusat Bandar Damansara",
-   "stop": false,
+   "stop": true,
    "kind": "rail",
    "line": "Kajang line",
    "lat": 3.143444,
    "lng": 101.662857
+  },
+  {
+   "id": "SKJ37",
+   "name": "LRT Putra Heights",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 2.996227,
+   "lng": 101.575462
+  },
+  {
+   "id": "SKJ36",
+   "name": "LRT Subang Alam",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.009421,
+   "lng": 101.572281
+  },
+  {
+   "id": "SKJ35",
+   "name": "LRT Alam Megah",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.023151,
+   "lng": 101.572029
+  },
+  {
+   "id": "SKJ34",
+   "name": "LRT USJ 21",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.029881,
+   "lng": 101.581711
+  },
+  {
+   "id": "SKJ33",
+   "name": "LRT Wawasan",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.035062,
+   "lng": 101.588348
+  },
+  {
+   "id": "SKJ32",
+   "name": "LRT Taipan",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.04815,
+   "lng": 101.590233
+  },
+  {
+   "id": "SKJ31",
+   "name": "LRT USJ 7",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.054956,
+   "lng": 101.592194
+  },
+  {
+   "id": "SKJ30",
+   "name": "LRT SS 18",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.067182,
+   "lng": 101.585945
+  },
+  {
+   "id": "SKJ29",
+   "name": "LRT SS 15",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.075972,
+   "lng": 101.585983
+  },
+  {
+   "id": "SKJ28",
+   "name": "LRT Subang Jaya",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.08466,
+   "lng": 101.588127
+  },
+  {
+   "id": "SKJ27",
+   "name": "LRT Glenmarie",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.094732,
+   "lng": 101.590622
+  },
+  {
+   "id": "SKJ26",
+   "name": "LRT Ara Damansara",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.108643,
+   "lng": 101.586372
+  },
+  {
+   "id": "SKJ25",
+   "name": "LRT Lembah Subang",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.112094,
+   "lng": 101.591034
+  },
+  {
+   "id": "SKJ24",
+   "name": "LRT Kelana Jaya",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.112497,
+   "lng": 101.6043
+  },
+  {
+   "id": "SKJ23",
+   "name": "LRT Taman Bahagia",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.11079,
+   "lng": 101.612856
+  },
+  {
+   "id": "SKJ22",
+   "name": "LRT Taman Paramount",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.104716,
+   "lng": 101.623192
+  },
+  {
+   "id": "SKJ15",
+   "name": "LRT KL Sentral - redONE",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.13442,
+   "lng": 101.68625
+  },
+  {
+   "id": "SKJ14",
+   "name": "LRT Pasar Seni",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.142439,
+   "lng": 101.69531
+  },
+  {
+   "id": "SKJ13",
+   "name": "LRT Masjid Jamek",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.149714,
+   "lng": 101.696815
+  },
+  {
+   "id": "SKJ12",
+   "name": "LRT Dang Wangi",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.156942,
+   "lng": 101.701975
+  },
+  {
+   "id": "SKJ11",
+   "name": "LRT Kampung Baru - CBP Coopbank Pertama",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.161386,
+   "lng": 101.706608
+  },
+  {
+   "id": "SKJ10",
+   "name": "LRT KLCC",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.158935,
+   "lng": 101.713287
+  },
+  {
+   "id": "SKJ9",
+   "name": "LRT Ampang Park",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.159894,
+   "lng": 101.719017
+  },
+  {
+   "id": "SKJ8",
+   "name": "LRT Damai",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.164406,
+   "lng": 101.724489
+  },
+  {
+   "id": "SKJ7",
+   "name": "LRT Dato' Keramat",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.16509,
+   "lng": 101.73184
+  },
+  {
+   "id": "SKJ6",
+   "name": "LRT Jelatek",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.167204,
+   "lng": 101.735344
+  },
+  {
+   "id": "SKJ5",
+   "name": "LRT Setiawangsa",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.17576,
+   "lng": 101.73584
+  },
+  {
+   "id": "SKJ4",
+   "name": "LRT Sri Rampai",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.199176,
+   "lng": 101.73747
+  },
+  {
+   "id": "SKJ3",
+   "name": "LRT Wangsa Maju",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.205751,
+   "lng": 101.731796
+  },
+  {
+   "id": "SKJ2",
+   "name": "LRT Taman Melati",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.219558,
+   "lng": 101.72197
+  },
+  {
+   "id": "SKJ1",
+   "name": "LRT Gombak",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.231793,
+   "lng": 101.724427
+  },
+  {
+   "id": "SKG04",
+   "name": "MRT Kwasa Damansara",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.176146,
+   "lng": 101.572052
+  },
+  {
+   "id": "SKG05",
+   "name": "MRT Kwasa Sentral",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.170112,
+   "lng": 101.564651
+  },
+  {
+   "id": "SKG06",
+   "name": "MRT Kota Damansara",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.150134,
+   "lng": 101.57869
+  },
+  {
+   "id": "SKG07",
+   "name": "MRT Surian",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.14948,
+   "lng": 101.593925
+  },
+  {
+   "id": "SKG08",
+   "name": "MRT Mutiara Damansara",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.155301,
+   "lng": 101.609077
+  },
+  {
+   "id": "SKG09",
+   "name": "MRT Bandar Utama",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.14671,
+   "lng": 101.618599
+  },
+  {
+   "id": "SKG10",
+   "name": "MRT Taman Tun Dr Ismail",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.13613,
+   "lng": 101.630539
+  },
+  {
+   "id": "SKG14",
+   "name": "MRT Semantan",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.150977,
+   "lng": 101.665497
+  },
+  {
+   "id": "SKG15",
+   "name": "MRT Muzium Negara",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.137317,
+   "lng": 101.687336
+  },
+  {
+   "id": "SKG16",
+   "name": "MRT Pasar Seni",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.142293,
+   "lng": 101.695564
+  },
+  {
+   "id": "SKG17",
+   "name": "MRT Merdeka",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.141969,
+   "lng": 101.70205
+  },
+  {
+   "id": "SKG18A",
+   "name": "MRT Bukit Bintang",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.146503,
+   "lng": 101.710947
+  },
+  {
+   "id": "SKG20",
+   "name": "MRT Tun Razak Exchange",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.142403,
+   "lng": 101.720156
+  },
+  {
+   "id": "SKG21",
+   "name": "MRT Cochrane",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.132829,
+   "lng": 101.722962
+  },
+  {
+   "id": "SKG22",
+   "name": "MRT Maluri",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.123623,
+   "lng": 101.727809
+  },
+  {
+   "id": "SKG23",
+   "name": "MRT Taman Pertama",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.112547,
+   "lng": 101.729371
+  },
+  {
+   "id": "SKG24",
+   "name": "MRT Taman Midah",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.104505,
+   "lng": 101.732186
+  },
+  {
+   "id": "SKG25",
+   "name": "MRT Taman Mutiara",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.090989,
+   "lng": 101.740453
+  },
+  {
+   "id": "SKG26",
+   "name": "MRT Taman Connaught",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.079172,
+   "lng": 101.74522
+  },
+  {
+   "id": "SKG27",
+   "name": "MRT Taman Suntex",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.071578,
+   "lng": 101.763552
+  },
+  {
+   "id": "SKG28",
+   "name": "MRT Sri Raya",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.062273,
+   "lng": 101.772899
+  },
+  {
+   "id": "SKG29",
+   "name": "MRT Bandar Tun Hussein Onn",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.048223,
+   "lng": 101.775109
+  },
+  {
+   "id": "SKG30",
+   "name": "MRT Batu 11 Cheras",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.041339,
+   "lng": 101.773383
+  },
+  {
+   "id": "SKG31",
+   "name": "MRT Bukit Dukung",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.026413,
+   "lng": 101.771072
+  },
+  {
+   "id": "SKG33",
+   "name": "MRT Sungai Jernih",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.000948,
+   "lng": 101.783857
+  },
+  {
+   "id": "SKG34",
+   "name": "MRT Stadium Kajang",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 2.994514,
+   "lng": 101.786338
+  },
+  {
+   "id": "SKG35",
+   "name": "MRT Kajang",
+   "stop": true,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 2.982778,
+   "lng": 101.790278
+  },
+  {
+   "id": "R12000750",
+   "name": "MRT Phileo Damansara Pintu A",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.128419,
+   "lng": 101.642747
+  },
+  {
+   "id": "R12000765",
+   "name": "Tiara Damansara (Utara)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.127542,
+   "lng": 101.639015
+  },
+  {
+   "id": "R12000766",
+   "name": "Tiara Damansara (Selatan)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.124972,
+   "lng": 101.638453
+  },
+  {
+   "id": "R12000767",
+   "name": "UIA PJ (Barat)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.120783,
+   "lng": 101.638431
+  },
+  {
+   "id": "R12000769",
+   "name": "UIA PJ (Selatan)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118803,
+   "lng": 101.639111
+  },
+  {
+   "id": "R12000771",
+   "name": "SMK Sultan Abd Samad (Timur)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118629,
+   "lng": 101.64512
+  },
+  {
+   "id": "R12000772",
+   "name": "Mahsa University (Timur)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117022,
+   "lng": 101.649783
+  },
+  {
+   "id": "R12000798",
+   "name": "Institut Pengajian Siswazah",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.124555,
+   "lng": 101.660094
+  },
+  {
+   "id": "R12000801",
+   "name": "Kolej Kediaman Kesepuluh",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.129867,
+   "lng": 101.650516
+  },
+  {
+   "id": "R12000802",
+   "name": "Fakulti Sains Komputer",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.127692,
+   "lng": 101.650261
+  },
+  {
+   "id": "R12000804",
+   "name": "Kolej Kediaman Keempat",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.124387,
+   "lng": 101.651543
+  },
+  {
+   "id": "R12000776",
+   "name": "Fakulti Undang-Undang",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118615,
+   "lng": 101.661024
+  },
+  {
+   "id": "R12000779",
+   "name": "Mahsa University (Barat)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117962,
+   "lng": 101.648049
+  },
+  {
+   "id": "R12000780",
+   "name": "SMK Sultan Abd Samad (Barat)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118271,
+   "lng": 101.645074
+  },
+  {
+   "id": "R12000781",
+   "name": "Pusat Asasi Mahallah Aisyah UIA",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.119611,
+   "lng": 101.643203
+  },
+  {
+   "id": "R12000782",
+   "name": "Eastin Hotel",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.128304,
+   "lng": 101.64286
+  },
+  {
+   "id": "R12000474",
+   "name": "Kg Seri Damansara",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.131581,
+   "lng": 101.631948
+  },
+  {
+   "id": "R12000751",
+   "name": "Damansara Intan",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.130767,
+   "lng": 101.628631
+  },
+  {
+   "id": "R12000752",
+   "name": "Bomba Ss2",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.126158,
+   "lng": 101.6232
+  },
+  {
+   "id": "R12000833",
+   "name": "Pusat Perniagaan Ss2 (Selatan)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117278,
+   "lng": 101.620978
+  },
+  {
+   "id": "R12003263",
+   "name": "Balai Polis Seapark",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117022,
+   "lng": 101.623122
+  },
+  {
+   "id": "R12000757",
+   "name": "Jejantas Ss2/24 (Utara)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118025,
+   "lng": 101.62525
+  },
+  {
+   "id": "R12000759",
+   "name": "Hotel Lisa De Inn",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118231,
+   "lng": 101.63065
+  },
+  {
+   "id": "R12000479",
+   "name": "Pasar Seksyen 17",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.120059,
+   "lng": 101.632165
+  },
+  {
+   "id": "R12000761",
+   "name": "Padang Srk Sri Damai",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.121181,
+   "lng": 101.633833
+  },
+  {
+   "id": "R12000481",
+   "name": "Happy Mansion Apartment",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.123393,
+   "lng": 101.634025
+  },
+  {
+   "id": "R12000482",
+   "name": "Happy Apartment Gate A",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.124705,
+   "lng": 101.634562
+  },
+  {
+   "id": "R12000760",
+   "name": "Shell 17/22",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.124703,
+   "lng": 101.636736
+  },
+  {
+   "id": "R12003042",
+   "name": "Perumahan Seksyen 16",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.123638,
+   "lng": 101.640228
   }
  ],
  "faculties": {
@@ -9645,6 +12106,24 @@
    "loop": false,
    "stops": [
     "R14",
+    "R968",
+    "R15",
+    "R16",
+    "R1008076",
+    "R856",
+    "R786",
+    "R19",
+    "R23",
+    "R1008397",
+    "R26",
+    "R27",
+    "R49",
+    "R914",
+    "R916",
+    "R918",
+    "R605",
+    "R611",
+    "R601",
     "R599",
     "R437",
     "R442",
@@ -9662,10 +12141,29 @@
     "R1079",
     "R1090",
     "R1925",
+    "R1091",
     "R2214"
    ],
    "offsets": [
     0,
+    1,
+    3,
+    4,
+    4,
+    5,
+    7,
+    7,
+    9,
+    9,
+    10,
+    12,
+    14,
+    16,
+    18,
+    24,
+    31,
+    32,
+    33,
     37,
     41,
     43,
@@ -9683,6 +12181,7 @@
     56,
     57,
     58,
+    59,
     60
    ],
    "bands": [
@@ -9854,6 +12353,46 @@
     "R435",
     "R750",
     "R598",
+    "R600",
+    "R744",
+    "R606",
+    "R590",
+    "R917",
+    "R915",
+    "R1003915",
+    "R1000358",
+    "R1003083",
+    "R1008398",
+    "R24",
+    "R18",
+    "R786",
+    "R855",
+    "R854",
+    "R1003267",
+    "R967",
+    "R1000171",
+    "R1004166",
+    "R1000170",
+    "R10",
+    "R34",
+    "R35",
+    "R36",
+    "R788",
+    "R263",
+    "R264",
+    "R265",
+    "R266",
+    "R268",
+    "R269",
+    "R271",
+    "R272",
+    "R38",
+    "R39",
+    "R40",
+    "R41",
+    "R11",
+    "R12",
+    "R13",
     "R14"
    ],
    "offsets": [
@@ -9877,6 +12416,46 @@
     15,
     16,
     18,
+    20,
+    21,
+    22,
+    27,
+    31,
+    32,
+    35,
+    36,
+    37,
+    38,
+    38,
+    39,
+    40,
+    40,
+    41,
+    42,
+    43,
+    44,
+    44,
+    45,
+    46,
+    47,
+    47,
+    48,
+    48,
+    49,
+    51,
+    51,
+    52,
+    53,
+    54,
+    54,
+    55,
+    56,
+    56,
+    57,
+    57,
+    58,
+    59,
+    59,
     60
    ],
    "bands": [
@@ -10050,6 +12629,23 @@
    "loop": false,
    "stops": [
     "R411",
+    "R417",
+    "R416",
+    "R418",
+    "R422",
+    "R423",
+    "R936",
+    "R937",
+    "R938",
+    "R379",
+    "R380",
+    "R382",
+    "R914",
+    "R916",
+    "R918",
+    "R605",
+    "R611",
+    "R601",
     "R437",
     "R443",
     "R597",
@@ -10065,10 +12661,28 @@
     "R1079",
     "R1090",
     "R1925",
+    "R1091",
     "R1004348"
    ],
    "offsets": [
     0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    7,
+    8,
+    10,
+    11,
+    13,
+    15,
+    19,
+    20,
+    27,
+    33,
+    34,
+    36,
     43,
     50,
     50,
@@ -10084,6 +12698,7 @@
     62,
     62,
     63,
+    64,
     70
    ],
    "bands": [
@@ -10285,6 +12900,31 @@
     "R84",
     "R435",
     "R750",
+    "R600",
+    "R744",
+    "R606",
+    "R590",
+    "R917",
+    "R915",
+    "R329",
+    "R330",
+    "R332",
+    "R333",
+    "R334",
+    "R335",
+    "R933",
+    "R934",
+    "R935",
+    "R425",
+    "R454",
+    "R421",
+    "R388",
+    "R389",
+    "R392",
+    "R405",
+    "R407",
+    "R408",
+    "R406",
     "R411"
    ],
    "offsets": [
@@ -10308,6 +12948,31 @@
     30,
     31,
     38,
+    46,
+    48,
+    49,
+    50,
+    51,
+    51,
+    53,
+    55,
+    57,
+    57,
+    59,
+    59,
+    60,
+    62,
+    63,
+    64,
+    65,
+    66,
+    66,
+    67,
+    70,
+    72,
+    73,
+    74,
+    75,
     80
    ],
    "bands": [
@@ -10511,6 +13176,29 @@
    "loop": false,
    "stops": [
     "R629",
+    "R630",
+    "R632",
+    "R77",
+    "R78",
+    "R81",
+    "R690",
+    "R725",
+    "R82",
+    "R537",
+    "R546",
+    "R692",
+    "R633",
+    "R634",
+    "R695",
+    "R636",
+    "R229",
+    "R294",
+    "R614",
+    "R178",
+    "R179",
+    "R180",
+    "R560",
+    "R601",
     "R437",
     "R443",
     "R597",
@@ -10519,10 +13207,34 @@
     "R1079",
     "R1090",
     "R1925",
+    "R1091",
     "R2213"
    ],
    "offsets": [
     0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    8,
+    9,
+    9,
+    11,
+    12,
+    13,
+    16,
+    19,
+    20,
+    21,
+    23,
+    23,
+    24,
+    26,
+    27,
+    32,
+    41,
+    50,
     53,
     56,
     58,
@@ -10531,6 +13243,7 @@
     62,
     65,
     67,
+    72,
     75
    ],
    "bands": [
@@ -10697,6 +13410,31 @@
     "R84",
     "R435",
     "R750",
+    "R600",
+    "R622",
+    "R580",
+    "R615",
+    "R617",
+    "R65",
+    "R686",
+    "R66",
+    "R693",
+    "R687",
+    "R549",
+    "R23",
+    "R24",
+    "R36",
+    "R37",
+    "R28",
+    "R544",
+    "R688",
+    "R1000883",
+    "R720",
+    "R689",
+    "R84",
+    "R79",
+    "R628",
+    "R80",
     "R629"
    ],
    "offsets": [
@@ -10715,6 +13453,31 @@
     33,
     35,
     36,
+    40,
+    44,
+    47,
+    47,
+    49,
+    50,
+    51,
+    52,
+    54,
+    55,
+    57,
+    58,
+    59,
+    60,
+    62,
+    63,
+    64,
+    65,
+    65,
+    66,
+    67,
+    68,
+    69,
+    69,
+    70,
     70
    ],
    "bands": [
@@ -10888,6 +13651,34 @@
    "loop": false,
    "stops": [
     "R699",
+    "R703",
+    "R704",
+    "R721",
+    "R722",
+    "R723",
+    "R686",
+    "R687",
+    "R688",
+    "R689",
+    "R749",
+    "R664",
+    "R667",
+    "R668",
+    "R669",
+    "R672",
+    "R673",
+    "R674",
+    "R922",
+    "R904",
+    "R902",
+    "R900",
+    "R905",
+    "R907",
+    "R607",
+    "R609",
+    "R605",
+    "R611",
+    "R601",
     "R437",
     "R443",
     "R597",
@@ -10902,10 +13693,39 @@
     "R1079",
     "R1090",
     "R1925",
+    "R1091",
     "R2212"
    ],
    "offsets": [
     0,
+    0,
+    1,
+    1,
+    2,
+    3,
+    4,
+    6,
+    6,
+    6,
+    7,
+    9,
+    11,
+    12,
+    14,
+    15,
+    17,
+    18,
+    19,
+    20,
+    22,
+    24,
+    26,
+    26,
+    28,
+    31,
+    33,
+    41,
+    42,
     43,
     44,
     47,
@@ -10919,6 +13739,7 @@
     64,
     65,
     65,
+    67,
     67,
     70
    ],
@@ -11233,6 +14054,35 @@
     "R441",
     "R435",
     "R750",
+    "R600",
+    "R744",
+    "R606",
+    "R610",
+    "R608",
+    "R908",
+    "R906",
+    "R899",
+    "R901",
+    "R921",
+    "R604",
+    "R603",
+    "R654",
+    "R655",
+    "R656",
+    "R1006785",
+    "R661",
+    "R663",
+    "R777",
+    "R690",
+    "R891",
+    "R691",
+    "R694",
+    "R718",
+    "R703",
+    "R704",
+    "R721",
+    "R707",
+    "R698",
     "R699"
    ],
    "offsets": [
@@ -11254,6 +14104,35 @@
     18,
     19,
     20,
+    22,
+    31,
+    33,
+    34,
+    42,
+    45,
+    49,
+    49,
+    52,
+    54,
+    57,
+    58,
+    60,
+    61,
+    62,
+    64,
+    65,
+    65,
+    67,
+    69,
+    71,
+    72,
+    73,
+    73,
+    75,
+    76,
+    77,
+    78,
+    80,
     80
    ],
    "bands": [
@@ -11571,6 +14450,34 @@
    "loop": false,
    "stops": [
     "R63",
+    "R70",
+    "R71",
+    "R72",
+    "R73",
+    "R792",
+    "R97",
+    "R98",
+    "R99",
+    "R100",
+    "R101",
+    "R659",
+    "R660",
+    "R92",
+    "R790",
+    "R665",
+    "R89",
+    "R91",
+    "R666",
+    "R355",
+    "R360",
+    "R668",
+    "R366",
+    "R368",
+    "R369",
+    "R370",
+    "R534",
+    "R628",
+    "R629",
     "R722",
     "R630",
     "R208",
@@ -11599,10 +14506,39 @@
     "R1079",
     "R1090",
     "R1925",
+    "R1091",
     "R1004340"
    ],
    "offsets": [
     0,
+    1,
+    2,
+    4,
+    4,
+    4,
+    5,
+    5,
+    6,
+    6,
+    6,
+    7,
+    7,
+    9,
+    9,
+    10,
+    11,
+    11,
+    12,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    21,
+    24,
+    26,
     27,
     28,
     29,
@@ -11630,6 +14566,7 @@
     48,
     48,
     48,
+    49,
     49,
     50
    ],
@@ -11835,6 +14772,25 @@
     "R134",
     "R724",
     "R208",
+    "R532",
+    "R533",
+    "R383",
+    "R384",
+    "R387",
+    "R388",
+    "R395",
+    "R354",
+    "R102",
+    "R103",
+    "R104",
+    "R105",
+    "R1007063",
+    "R70",
+    "R71",
+    "R72",
+    "R73",
+    "R1007063",
+    "R801",
     "R63"
    ],
    "offsets": [
@@ -11876,6 +14832,25 @@
     25,
     25,
     26,
+    28,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    37,
+    38,
+    38,
+    38,
+    40,
+    41,
+    43,
+    44,
+    46,
+    47,
     50
    ],
    "bands": [
@@ -12064,6 +15039,11 @@
    "loop": false,
    "stops": [
     "R137",
+    "R138",
+    "R139",
+    "R140",
+    "R141",
+    "R143",
     "R730",
     "R731",
     "R733",
@@ -12103,6 +15083,11 @@
    ],
    "offsets": [
     0,
+    0,
+    1,
+    1,
+    2,
+    2,
     3,
     4,
     5,
@@ -12356,6 +15341,11 @@
     "R737",
     "R739",
     "R741",
+    "R145",
+    "R742",
+    "R147",
+    "R148",
+    "R149",
     "R137"
    ],
    "offsets": [
@@ -12372,6 +15362,11 @@
     14,
     17,
     19,
+    20,
+    20,
+    21,
+    21,
+    22,
     25
    ],
    "bands": [
@@ -13239,6 +16234,1051 @@
     }
    ],
    "towards": "Stesen LRT Paramount"
+  },
+  {
+   "id": "KJL",
+   "operator": "rail",
+   "title": "LRT Kelana Jaya line",
+   "name": "Kelana Jaya line",
+   "color": "#D50032",
+   "loop": false,
+   "stops": [
+    "SKJ37",
+    "SKJ36",
+    "SKJ35",
+    "SKJ34",
+    "SKJ33",
+    "SKJ32",
+    "SKJ31",
+    "SKJ30",
+    "SKJ29",
+    "SKJ28",
+    "SKJ27",
+    "SKJ26",
+    "SKJ25",
+    "SKJ24",
+    "SKJ23",
+    "SKJ22",
+    "SKJ21",
+    "SKJ20",
+    "SKJ19",
+    "SKJ18",
+    "SKJ17",
+    "SKJ16",
+    "SKJ15",
+    "SKJ14",
+    "SKJ13",
+    "SKJ12",
+    "SKJ11",
+    "SKJ10",
+    "SKJ9",
+    "SKJ8",
+    "SKJ7",
+    "SKJ6",
+    "SKJ5",
+    "SKJ4",
+    "SKJ3",
+    "SKJ2",
+    "SKJ1"
+   ],
+   "offsets": [
+    0,
+    3,
+    6,
+    10,
+    12,
+    15,
+    17,
+    21,
+    24,
+    27,
+    30,
+    33,
+    35,
+    38,
+    40,
+    43,
+    45,
+    47,
+    51,
+    53,
+    55,
+    58,
+    61,
+    64,
+    67,
+    70,
+    72,
+    74,
+    77,
+    79,
+    81,
+    83,
+    85,
+    90,
+    92,
+    95,
+    98
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "07:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "09:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "23:15",
+     "every": 7
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "23:15",
+     "every": 7
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "23:15",
+     "every": 7
+    }
+   ],
+   "towards": "Gombak"
+  },
+  {
+   "id": "KJL",
+   "operator": "rail",
+   "title": "LRT Kelana Jaya line",
+   "name": "Kelana Jaya line",
+   "color": "#D50032",
+   "loop": false,
+   "stops": [
+    "SKJ1",
+    "SKJ2",
+    "SKJ3",
+    "SKJ4",
+    "SKJ5",
+    "SKJ6",
+    "SKJ7",
+    "SKJ8",
+    "SKJ9",
+    "SKJ10",
+    "SKJ11",
+    "SKJ12",
+    "SKJ13",
+    "SKJ14",
+    "SKJ15",
+    "SKJ16",
+    "SKJ17",
+    "SKJ18",
+    "SKJ19",
+    "SKJ20",
+    "SKJ21",
+    "SKJ22",
+    "SKJ23",
+    "SKJ24",
+    "SKJ25",
+    "SKJ26",
+    "SKJ27",
+    "SKJ28",
+    "SKJ29",
+    "SKJ30",
+    "SKJ31",
+    "SKJ32",
+    "SKJ33",
+    "SKJ34",
+    "SKJ35",
+    "SKJ36",
+    "SKJ37"
+   ],
+   "offsets": [
+    0,
+    3,
+    6,
+    8,
+    12,
+    14,
+    16,
+    18,
+    21,
+    24,
+    26,
+    28,
+    31,
+    34,
+    37,
+    39,
+    42,
+    44,
+    46,
+    50,
+    52,
+    54,
+    57,
+    60,
+    63,
+    65,
+    67,
+    70,
+    74,
+    76,
+    80,
+    83,
+    85,
+    88,
+    92,
+    95,
+    98
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "07:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "09:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "23:15",
+     "every": 7
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "23:15",
+     "every": 7
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "23:15",
+     "every": 7
+    }
+   ],
+   "towards": "Putra Heights"
+  },
+  {
+   "id": "KGL",
+   "operator": "rail",
+   "title": "MRT Kajang line",
+   "name": "Kajang line",
+   "color": "#047940",
+   "loop": false,
+   "stops": [
+    "SKG04",
+    "SKG05",
+    "SKG06",
+    "SKG07",
+    "SKG08",
+    "SKG09",
+    "SKG10",
+    "SKG12",
+    "SKG13",
+    "SKG14",
+    "SKG15",
+    "SKG16",
+    "SKG17",
+    "SKG18A",
+    "SKG20",
+    "SKG21",
+    "SKG22",
+    "SKG23",
+    "SKG24",
+    "SKG25",
+    "SKG26",
+    "SKG27",
+    "SKG28",
+    "SKG29",
+    "SKG30",
+    "SKG31",
+    "SKG33",
+    "SKG34",
+    "SKG35"
+   ],
+   "offsets": [
+    0,
+    2,
+    5,
+    8,
+    10,
+    14,
+    17,
+    20,
+    24,
+    28,
+    32,
+    36,
+    38,
+    42,
+    46,
+    48,
+    50,
+    54,
+    57,
+    60,
+    63,
+    67,
+    69,
+    73,
+    75,
+    79,
+    83,
+    86,
+    88
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 6
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 10
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 6
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "24:00",
+     "every": 10
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    }
+   ],
+   "towards": "Kajang"
+  },
+  {
+   "id": "KGL",
+   "operator": "rail",
+   "title": "MRT Kajang line",
+   "name": "Kajang line",
+   "color": "#047940",
+   "loop": false,
+   "stops": [
+    "SKG35",
+    "SKG34",
+    "SKG33",
+    "SKG31",
+    "SKG30",
+    "SKG29",
+    "SKG28",
+    "SKG27",
+    "SKG26",
+    "SKG25",
+    "SKG24",
+    "SKG23",
+    "SKG22",
+    "SKG21",
+    "SKG20",
+    "SKG18A",
+    "SKG17",
+    "SKG16",
+    "SKG15",
+    "SKG14",
+    "SKG13",
+    "SKG12",
+    "SKG10",
+    "SKG09",
+    "SKG08",
+    "SKG07",
+    "SKG06",
+    "SKG05",
+    "SKG04"
+   ],
+   "offsets": [
+    0,
+    2,
+    4,
+    9,
+    12,
+    15,
+    18,
+    21,
+    24,
+    27,
+    31,
+    33,
+    37,
+    39,
+    42,
+    45,
+    49,
+    52,
+    55,
+    60,
+    63,
+    68,
+    70,
+    74,
+    77,
+    80,
+    82,
+    86,
+    88
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 6
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 10
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 6
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "24:00",
+     "every": 10
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    }
+   ],
+   "towards": "Kwasa Damansara"
+  },
+  {
+   "id": "T815",
+   "operator": "rapid",
+   "name": "MRT Phileo Damansara - Universiti Malaya",
+   "color": "#008716",
+   "loop": true,
+   "stops": [
+    "R12000750",
+    "R12000765",
+    "R12000766",
+    "R12000767",
+    "R12000769",
+    "R12000771",
+    "R12000772",
+    "FENGW",
+    "UMC",
+    "CFS",
+    "R12000798",
+    "DAYA",
+    "UA",
+    "R12000801",
+    "R12000802",
+    "APM",
+    "R12000804",
+    "UMC",
+    "CFS",
+    "R12000776",
+    "TAR",
+    "FENG",
+    "FENGW",
+    "R12000779",
+    "R12000780",
+    "R12000781",
+    "R12000782",
+    "R12000750"
+   ],
+   "offsets": [
+    0,
+    6,
+    7,
+    9,
+    10,
+    12,
+    16,
+    19,
+    21,
+    24,
+    26,
+    27,
+    28,
+    32,
+    33,
+    34,
+    34,
+    37,
+    40,
+    42,
+    42,
+    43,
+    44,
+    49,
+    50,
+    54,
+    68,
+    68
+   ],
+   "bands": [],
+   "schedule": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "times": [
+     "06:00",
+     "06:15",
+     "06:30",
+     "06:45",
+     "07:00",
+     "07:15",
+     "07:30",
+     "07:45",
+     "08:00",
+     "08:15",
+     "08:30",
+     "08:45",
+     "09:00",
+     "09:20",
+     "09:40",
+     "10:00",
+     "10:25",
+     "10:40",
+     "11:00",
+     "11:20",
+     "11:40",
+     "12:00",
+     "12:20",
+     "12:40",
+     "13:00",
+     "13:20",
+     "13:40",
+     "14:00",
+     "14:20",
+     "14:40",
+     "15:00",
+     "15:20",
+     "15:35",
+     "15:50",
+     "16:05",
+     "16:20",
+     "16:40",
+     "17:00",
+     "17:20",
+     "17:40",
+     "18:00",
+     "18:20",
+     "18:40",
+     "19:00",
+     "19:20",
+     "19:40",
+     "20:00",
+     "20:20",
+     "20:40",
+     "21:00",
+     "21:30",
+     "22:00",
+     "22:30",
+     "23:00",
+     "23:30"
+    ],
+    "fridayBreak": []
+   }
+  },
+  {
+   "id": "T815",
+   "operator": "rapid",
+   "name": "MRT Phileo Damansara - Universiti Malaya",
+   "color": "#008716",
+   "loop": true,
+   "stops": [
+    "R12000750",
+    "R12000765",
+    "R12000766",
+    "R12000767",
+    "R12000769",
+    "R12000771",
+    "R12000772",
+    "FENGW",
+    "UMC",
+    "CFS",
+    "R12000798",
+    "DAYA",
+    "UA",
+    "R12000801",
+    "R12000802",
+    "APM",
+    "R12000804",
+    "UMC",
+    "CFS",
+    "R12000776",
+    "TAR",
+    "FENG",
+    "FENGW",
+    "R12000779",
+    "R12000780",
+    "R12000781",
+    "R12000782",
+    "R12000750"
+   ],
+   "offsets": [
+    0,
+    6,
+    7,
+    9,
+    10,
+    12,
+    16,
+    19,
+    21,
+    24,
+    26,
+    27,
+    28,
+    32,
+    33,
+    34,
+    34,
+    37,
+    40,
+    42,
+    42,
+    43,
+    44,
+    49,
+    50,
+    54,
+    68,
+    68
+   ],
+   "bands": [],
+   "schedule": {
+    "days": [
+     6,
+     7
+    ],
+    "times": [
+     "06:00",
+     "06:20",
+     "06:40",
+     "07:00",
+     "07:20",
+     "07:40",
+     "08:00",
+     "08:20",
+     "08:40",
+     "09:00",
+     "09:30",
+     "10:00",
+     "10:30",
+     "11:00",
+     "11:30",
+     "12:00",
+     "12:20",
+     "12:40",
+     "13:00",
+     "13:20",
+     "13:40",
+     "14:00",
+     "14:30",
+     "15:00",
+     "15:30",
+     "15:50",
+     "16:10",
+     "16:30",
+     "17:00",
+     "17:30",
+     "18:00",
+     "18:30",
+     "19:00",
+     "19:30",
+     "20:00",
+     "20:30",
+     "21:00",
+     "21:30",
+     "22:00",
+     "22:30",
+     "23:00",
+     "23:30"
+    ],
+    "fridayBreak": []
+   }
+  },
+  {
+   "id": "T816",
+   "operator": "rapid",
+   "name": "MRT Phileo Damansara - SS2",
+   "color": "#008716",
+   "loop": true,
+   "stops": [
+    "R12000750",
+    "R12000474",
+    "R12000751",
+    "R12000752",
+    "R12000833",
+    "R12003263",
+    "R12000757",
+    "R19",
+    "R12000759",
+    "R12000479",
+    "R12000761",
+    "R12000481",
+    "R12000482",
+    "R12000760",
+    "R12003042",
+    "R12000750"
+   ],
+   "offsets": [
+    0,
+    4,
+    5,
+    7,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    18,
+    19,
+    20,
+    25
+   ],
+   "bands": [],
+   "schedule": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "times": [
+     "06:00",
+     "06:25",
+     "06:50",
+     "07:15",
+     "07:40",
+     "08:05",
+     "08:30",
+     "08:55",
+     "09:20",
+     "09:45",
+     "10:10",
+     "10:35",
+     "11:00",
+     "11:30",
+     "12:00",
+     "12:30",
+     "13:00",
+     "13:30",
+     "14:00",
+     "14:30",
+     "15:00",
+     "15:30",
+     "16:00",
+     "16:30",
+     "17:00",
+     "17:30",
+     "18:00",
+     "18:30",
+     "19:00",
+     "19:30",
+     "20:00",
+     "20:30",
+     "21:00",
+     "21:30",
+     "22:00",
+     "22:30",
+     "23:00",
+     "23:30"
+    ],
+    "fridayBreak": []
+   }
+  },
+  {
+   "id": "T816",
+   "operator": "rapid",
+   "name": "MRT Phileo Damansara - SS2",
+   "color": "#008716",
+   "loop": true,
+   "stops": [
+    "R12000750",
+    "R12000474",
+    "R12000751",
+    "R12000752",
+    "R12000833",
+    "R12003263",
+    "R12000757",
+    "R19",
+    "R12000759",
+    "R12000479",
+    "R12000761",
+    "R12000481",
+    "R12000482",
+    "R12000760",
+    "R12003042",
+    "R12000750"
+   ],
+   "offsets": [
+    0,
+    4,
+    5,
+    7,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    18,
+    19,
+    20,
+    25
+   ],
+   "bands": [],
+   "schedule": {
+    "days": [
+     6,
+     7
+    ],
+    "times": [
+     "06:00",
+     "06:25",
+     "06:50",
+     "07:15",
+     "07:40",
+     "08:05",
+     "08:30",
+     "08:55",
+     "09:20",
+     "09:45",
+     "10:10",
+     "10:35",
+     "11:00",
+     "11:25",
+     "11:50",
+     "12:15",
+     "12:40",
+     "13:05",
+     "13:30",
+     "13:55",
+     "14:20",
+     "14:45",
+     "15:10",
+     "15:35",
+     "16:00",
+     "16:25",
+     "16:50",
+     "17:15",
+     "17:40",
+     "18:05",
+     "18:30",
+     "18:55",
+     "19:20",
+     "19:45",
+     "20:10",
+     "20:50",
+     "21:30",
+     "22:10",
+     "22:50",
+     "23:30"
+    ],
+    "fridayBreak": []
+   }
   }
  ],
  "schedule": {
@@ -13271,6 +17311,14 @@
   "R1103": "TAR",
   "R1104": "FENG",
   "R1109": "UMC",
-  "R1438": "BSOUTH"
+  "R1438": "BSOUTH",
+  "R12000773": "FENGW",
+  "R12000775": "CFS",
+  "R12000777": "TAR",
+  "R12000778": "FENG",
+  "R12000797": "UMC",
+  "R12000799": "DAYA",
+  "R12000800": "UA",
+  "R12000803": "APM"
  }
 }

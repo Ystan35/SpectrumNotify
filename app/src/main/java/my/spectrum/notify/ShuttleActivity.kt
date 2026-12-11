@@ -97,8 +97,51 @@ class ShuttleActivity : BaseActivity() {
             tab = 0
             MyPlaces.fromShare(this, text) { id -> setTrip(fromId.takeIf { it != id } ?: "", id) }
         }
+        // rebuilt by Android (another screen took the memory, the theme or the rotation changed): carry on where you were
+        if (savedInstanceState != null) { restore(savedInstanceState); return }
         // EXTRA_NEAREST: Explore at the nearest stop; EXTRA_FROM = ME (Oli's "Use my location"): plan the trip from here
         if (intent.getBooleanExtra(EXTRA_NEAREST, false) || intent.getStringExtra(EXTRA_FROM) == ME) locate()
+    }
+
+    /**
+     * Back to the top after a choice made down the page (a dot on the map) or on another screen (Where to?): the trips
+     * open at the top, and without this the screen stayed on the map and looked as if nothing happened.
+     */
+    private fun showTop(what: String) {
+        var v: View? = planBox
+        while (v != null && v !is android.widget.ScrollView) v = v.parent as? View
+        (v as? android.widget.ScrollView)?.post { v.smoothScrollTo(0, 0) }
+        Toast.makeText(this, what, Toast.LENGTH_SHORT).show()
+    }
+
+    /** A place for this trip only (your location, a place found on the map) as JSON, and back. */
+    private fun placeJson(p: ShuttleModel.Place) = org.json.JSONObject().put("id", p.id).put("name", p.name).put("near", p.near)
+        .put("lat", p.lat ?: Double.NaN).put("lng", p.lng ?: Double.NaN)
+    private fun placeFrom(o: org.json.JSONObject): ShuttleModel.Place? {
+        val lat = o.optDouble("lat"); val lng = o.optDouble("lng")
+        if (lat.isNaN() || lng.isNaN()) return null
+        return ShuttleModel.Place(o.optString("id"), o.optString("name"), false, o.optString("near"), "$lat,$lng", lat, lng)
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString("from", fromId); out.putString("to", toId)
+        out.putInt("mode", mode); out.putInt("at", atMin); out.putLong("day", planDay?.toEpochDay() ?: Long.MIN_VALUE)
+        out.putInt("tab", tab); out.putString("stop", stopId); out.putInt("route", routeIdx); out.putInt("chosen", chosenJ)
+        out.putString("points", org.json.JSONArray(points.values.map { placeJson(it) }).toString())
+        me?.let { out.putString("me", placeJson(it).toString()) }
+    }
+
+    private fun restore(b: Bundle) {
+        try {
+            val a = org.json.JSONArray(b.getString("points") ?: "[]")
+            for (i in 0 until a.length()) placeFrom(a.getJSONObject(i))?.let { points[it.id] = it }
+            me = b.getString("me")?.let { placeFrom(org.json.JSONObject(it)) }
+        } catch (_: Exception) { }
+        fromId = b.getString("from") ?: fromId; toId = b.getString("to") ?: toId
+        mode = b.getInt("mode", mode); atMin = b.getInt("at", atMin)
+        planDay = b.getLong("day", Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }?.let { LocalDate.ofEpochDay(it) }
+        tab = b.getInt("tab", tab); stopId = b.getString("stop") ?: stopId; routeIdx = b.getInt("route", routeIdx); chosenJ = b.getInt("chosen", 0)
     }
 
     private fun placeOf(d: ShuttleModel.Data, id: String): ShuttleModel.Place? = if (id == ME) me else points[id] ?: d.places[id]
@@ -113,21 +156,30 @@ class ShuttleActivity : BaseActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data == null || (requestCode != REQ_WHERE_FROM && requestCode != REQ_WHERE_TO)) return
+        if (requestCode != REQ_WHERE_FROM && requestCode != REQ_WHERE_TO) return
+        // Where to? also leaves its answer in the shuttle settings; take it from there (it is the same answer)
+        WhereToActivity.takePick(this)
+        if (resultCode != RESULT_OK || data == null) return
+        applyPick(requestCode == REQ_WHERE_FROM, data.getStringExtra(WhereToActivity.RES_ID), data.getStringExtra(WhereToActivity.RES_NAME),
+            data.getDoubleExtra(WhereToActivity.RES_LAT, Double.NaN), data.getDoubleExtra(WhereToActivity.RES_LNG, Double.NaN))
+    }
+
+    /** A place chosen in Where to?: one of the app's ([id]), or a point found on the map (a place of its own for this trip). */
+    private fun applyPick(start: Boolean, id0: String?, name0: String?, lat: Double, lng: Double) {
         val d = Shuttle.data(this)
-        val id = data.getStringExtra(WhereToActivity.RES_ID) ?: run {
-            // a place on the map: a place of its own for this trip, with its nearest stop
-            val lat = data.getDoubleExtra(WhereToActivity.RES_LAT, Double.NaN); val lng = data.getDoubleExtra(WhereToActivity.RES_LNG, Double.NaN)
+        val id = id0?.takeIf { it.isNotEmpty() } ?: run {
             if (lat.isNaN() || lng.isNaN()) return
-            val name = data.getStringExtra(WhereToActivity.RES_NAME).orEmpty().ifEmpty { "Picked place" }
+            val name = name0.orEmpty().ifEmpty { "Picked place" }
             val bare = ShuttleModel.Place("", name, false, "", "$lat,$lng", lat, lng)
             val near = d.places.values.filter { it.isStop }.mapNotNull { s -> ShuttleModel.meters(bare, s)?.let { s to it } }.minByOrNull { it.second }
             val pid = POINT + "%.5f,%.5f".format(Locale.ROOT, lat, lng)
             points[pid] = ShuttleModel.Place(pid, name, false, near?.first?.id ?: "", "$lat,$lng", lat, lng)
             pid
         }
-        if (requestCode == REQ_WHERE_FROM) setTrip(id, toId.takeIf { it != id } ?: "")
+        tab = 0; editing = ""
+        if (start) setTrip(id, toId.takeIf { it != id } ?: "")
         else setTrip(fromId.takeIf { it != id } ?: "", id)
+        showTop(if (start) "From ${placeOf(d, id)?.name}" else "Directions to ${placeOf(d, id)?.name}")
     }
 
     /** "📍": asks for location permission the first time, then plans from where you are. */
@@ -172,9 +224,9 @@ class ShuttleActivity : BaseActivity() {
             .setTitle(p.name)
             .setItems(opts.toTypedArray()) { _, which ->
                 when (which) {
-                    0 -> setTrip(p.id, toId.takeIf { it != p.id } ?: "")
-                    1 -> setTrip(fromId.takeIf { it != p.id } ?: fromId, p.id)
-                    else -> { stopId = p.id; tab = 1; render() }
+                    0 -> { editing = ""; setTrip(p.id, toId.takeIf { it != p.id } ?: ""); showTop("From ${p.name}") }
+                    1 -> { editing = ""; setTrip(fromId.takeIf { it != p.id } ?: fromId, p.id); showTop("Directions to ${p.name}") }
+                    else -> { stopId = p.id; tab = 1; render(); showTop("Next buses from ${p.name}") }
                 }
             }
             .setNegativeButton("Cancel", null)
@@ -191,6 +243,8 @@ class ShuttleActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        // a place picked in Where to? whose answer did not come back (Android rebuilt this screen in between)
+        WhereToActivity.takePick(this)?.let { p -> applyPick(p.optBoolean("start"), p.optString("id").ifEmpty { null }, p.optString("name"), p.optDouble("lat"), p.optDouble("lng")) }
         recreateIfLookChanged()
         map.onResume()
         handler.post(tick)
@@ -403,13 +457,13 @@ class ShuttleActivity : BaseActivity() {
         val time = if (mode == 0) now else atMin
         val dayWord = when (day) { today -> "today"; today.plusDays(1) -> "tomorrow"; else -> "on " + day.format(dayFmt) }
         // a day the UM shuttle does not run, or outside teaching weeks: say so before the trips
-        val umRuns = d.routes.any { !it.frequent && ShuttleModel.runs(it, day).isNotEmpty() }
+        val umRuns = d.routes.any { it.isUm && ShuttleModel.runs(it, day).isNotEmpty() }
         when {
             !umRuns -> box.label("No UM shuttle $dayWord (it runs Monday to Friday). Rapid KL buses still run.", Type.CAPTION, Ui.ORANGE, 8)
             !AcademicCalendar.inTeaching(this, day) -> box.label("${dayWord.replaceFirstChar { it.uppercase() }} is outside teaching weeks: the UM shuttle may not run.", Type.CAPTION, Ui.ORANGE, 8)
             day.dayOfWeek == DayOfWeek.FRIDAY -> box.label("Friday: no UM shuttle 12:30 pm – 2:30 pm.", Type.CAPTION, Ui.DIM, 8)
         }
-        val list = ShuttleModel.journeys(d, from, to, day, time, mode == 2, max = 3)
+        val list = plans(d, from, to, day, time)
         // too far to walk and no bus goes there: hand the trip to Google Maps (trains, other buses, Grab)
         val far = (ShuttleModel.meters(from, to) ?: 0) > 3000
         if (far && list.all { it.walkOnly }) {
@@ -438,7 +492,7 @@ class ShuttleActivity : BaseActivity() {
             val mins = j.arrive - j.depart
             // no-break spaces keep "1 change", "19 min" and "16:17 → 16:36" whole when the heading wraps (D9)
             val nb = '\u00A0'
-            val kind = when (j.buses.size) { 0 -> "walk"; 1 -> "direct"; else -> "${j.buses.size - 1}${nb}change" }
+            val kind = when (j.buses.size) { 0 -> "walk"; 1 -> "direct"; else -> "${j.buses.size - 1}${nb}change" + if (j.buses.size > 2) "s" else "" }
             val head = "${ShuttleModel.fmt(j.depart)}$nb→$nb${ShuttleModel.fmt(j.arrive)}  ·  $mins${nb}min  ·  $kind"
             card.addView(tv(head, Type.BODY_L, Ui.TEXT, true))
             // the ride at a glance: walk › bus › walk
@@ -460,6 +514,21 @@ class ShuttleActivity : BaseActivity() {
         }
         if (list.any { j -> j.buses.any { it.ride.route.frequent } }) box.label("Rapid KL times count the longest wait.", Type.CAPTION, Ui.DIM, 4)
         return list.getOrNull(chosenJ)
+    }
+
+    /** The last trips worked out, kept while the same trip is shown: the screen redraws each minute, and a long trip
+     *  (four buses and trains) can take the phone a moment to work out. Leave now reuses them for 5 minutes. */
+    private var planKey = ""
+    private var planAt = 0
+    private var planList: List<ShuttleModel.Journey> = emptyList()
+
+    private fun plans(d: ShuttleModel.Data, from: ShuttleModel.Place, to: ShuttleModel.Place, day: LocalDate, time: Int): List<ShuttleModel.Journey> {
+        val key = "${from.id}|${to.id}|$day|$mode|${if (mode == 0) "" else atMin}|${d.generatedAt}|${d.places.size}"
+        if (key == planKey && (mode != 0 || time - planAt in 0..5)) {
+            val left = if (mode == 0) planList.filter { it.depart >= time } else planList
+            if (left.isNotEmpty()) return left
+        }
+        return ShuttleModel.journeys(d, from, to, day, time, mode == 2, max = 3).also { planKey = key; planAt = time; planList = it }
     }
 
     /** A way's steps as a numbered line down the side: walk, bus (where to get on and off), walk. */
@@ -519,7 +588,14 @@ class ShuttleActivity : BaseActivity() {
         planBox.visibility = if (tab == 0) View.VISIBLE else View.GONE
         restBox.visibility = if (tab == 1) View.VISIBLE else View.GONE
         if (tab == 0) {
-            val shownJourney = renderPlanner(d, today, now)
+            val shownJourney = try { renderPlanner(d, today, now) } catch (e: Exception) {
+                Guard.record(this, "shuttle planner", e)
+                planBox.removeAllViews()
+                planBox.label("Could not show this trip (${e.javaClass.simpleName}). Choose the place again, or tell the developer from Settings → Feedback.", Type.LABEL, Ui.ORANGE, 12)
+                planBox.addView(button("Start again", Emphasis.SECONDARY) { editing = ""; setTrip(Shuttle.homeId(this).ifEmpty { "UMC" }, "") },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+                null
+            }
             planBox.addView(map.view, mapLp)
             planBox.addView(mapKey())
             planBox.label("Green: from · red: to · blue: you · orange: faculties. Tap a stop to choose it. Pinch to zoom.", Type.CAPTION, Ui.DIM, 4)
@@ -533,7 +609,7 @@ class ShuttleActivity : BaseActivity() {
         val runsToday = d.routes.any { ShuttleModel.runs(it, today).isNotEmpty() }
         val status = when {
             !runsToday -> "No buses from here today."
-            d.routes.none { !it.frequent && ShuttleModel.runs(it, today).isNotEmpty() } -> "No UM shuttle today (it runs Monday to Friday). Rapid KL buses still run."
+            d.routes.none { it.isUm && ShuttleModel.runs(it, today).isNotEmpty() } -> "No UM shuttle today (it runs Monday to Friday). Rapid KL buses still run."
             !AcademicCalendar.inTeaching(this, today) -> "Outside teaching weeks: the shuttle may not run (breaks and study week)."
             today.dayOfWeek == DayOfWeek.FRIDAY -> "Friday: no buses 12:30 pm – 2:30 pm (Friday prayer)."
             else -> ""
@@ -581,13 +657,13 @@ class ShuttleActivity : BaseActivity() {
                 setOnClickListener { routeIdx = d.routes.indexOf(r); render() }
             }
             // white or dark ink, whichever reads better on this route's colour (white on BA, D, E read 3.3:1, A6)
-            row.addView(tv(r.id, Type.BODY, routeInk(r.color), true).apply {
+            row.addView(tv(if (r.isRail) r.label.substringBefore(' ') else r.id, Type.BODY, routeInk(r.color), true).apply {
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply { cornerRadius = dp(Radius.SM).toFloat(); setColor(r.color) }
             }, LinearLayout.LayoutParams(dp(44), dp(32)))
             val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
             val mins = dep.time - now
-            val head = if (r.frequent) "Rapid · every ~${dep.run.wait} min (until ${ShuttleModel.fmt(r.bandsOn(today).maxOf { it.to })})"
+            val head = if (r.frequent) "${if (r.isRail) "Train" else "Rapid"} · every ~${dep.run.wait} min (until ${ShuttleModel.fmt(r.bandsOn(today).maxOf { it.to })})"
                 else "${ShuttleModel.fmt(dep.time)}  ·  " + (if (mins <= 0) "now" else "in $mins min")
             texts.addView(tv(head, Type.BODY_L, Ui.TEXT, true))
             texts.addView(tv("→ " + (r.towards.takeIf { it.isNotEmpty() }?.let { "towards $it: " } ?: "") +
@@ -617,12 +693,17 @@ class ShuttleActivity : BaseActivity() {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
         col.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chipRow) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-        val ways = d.routes.withIndex().filter { it.value.id == curId }
+        // a two-way route: which way; a route with a weekday and a weekend timetable: the one for today
+        val sameId = d.routes.withIndex().filter { it.value.id == curId }
+        val ways = sameId.filter { it.value.towards.isNotEmpty() }.distinctBy { it.value.towards }
+        if (ways.isEmpty() && sameId.size > 1 && sameId.none { it.index == routeIdx && ShuttleModel.runs(it.value, today).isNotEmpty() })
+            sameId.firstOrNull { ShuttleModel.runs(it.value, today).isNotEmpty() }?.let { routeIdx = it.index }
         if (ways.size > 1) col.chips(ways.map { "Towards " + it.value.towards }, setOf(ways.indexOfFirst { it.index == routeIdx }.coerceAtLeast(0)), false) { sel ->
             routeIdx = ways[sel.first()].index; render()
         }
-        if (d.routes.any { it.frequent }) col.label(d.routes.filter { !it.frequent }.map { it.id }.distinct().joinToString(", ") + ": UM shuttle · " +
-            d.routes.filter { it.frequent }.map { it.id }.distinct().joinToString(", ") + ": Rapid KL", Type.CAPTION, Ui.DIM, 4)
+        if (d.routes.any { it.frequent }) col.label(d.routes.filter { it.isUm }.map { it.id }.distinct().joinToString(", ") + ": UM shuttle · " +
+            d.routes.filter { it.operator == "rapid" }.map { it.id }.distinct().joinToString(", ") + ": Rapid KL bus · " +
+            d.routes.filter { it.isRail }.distinctBy { it.id }.joinToString(", ") { "${it.id}: ${it.label}" }, Type.CAPTION, Ui.DIM, 4)
         val r = d.routes[routeIdx]
         col.label("${r.label} · ${r.name}" + (if (r.towards.isNotEmpty()) " · towards ${r.towards}" else ""), Type.BODY_L, Ui.TEXT, 12).setTypeface(null, Typeface.BOLD)
         // the route on the map, along the roads; your stop in green
@@ -636,7 +717,7 @@ class ShuttleActivity : BaseActivity() {
         val shown = if (r.frequent) null else runs.firstOrNull { now <= it.end } ?: runs.firstOrNull()
         col.label(
             when {
-                r.frequent -> "Rapid KL bus, no fixed times. Stops, with minutes from ${Shuttle.stopName(this, r.stops[0])}:"
+                r.frequent -> "${if (r.isRail) "Train" else "Rapid KL bus"}, no fixed times. ${if (r.isRail) "Stations" else "Stops"}, with minutes from ${Shuttle.stopName(this, r.stops[0])}:"
                 shown == null -> "No trips today. Stops, with minutes from the start:"
                 now in shown.start..shown.end -> "On the road now (left ${ShuttleModel.fmt(shown.start)}):"
                 else -> "Next trip, ${ShuttleModel.fmt(shown.start)} from ${Shuttle.stopName(this, r.stops[shown.first])}:"
