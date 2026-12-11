@@ -133,6 +133,40 @@ object RecentPlaces {
     }
 }
 
+/**
+ * What was typed, ready to match: lower case, and a college number however it is written ("kk 8", "KK-8",
+ * "kolej 8", "kolej kediaman 8" are all "kk8").
+ */
+fun placeWords(q: String): List<String> =
+    q.lowercase(Locale.ROOT).replace(Regex("""\b(?:kk|kolej(?:\s+kediaman)?)[\s\-]*(\d{1,2})\b"""), "kk$1")
+        .split(Regex("\\s+")).filter { it.isNotBlank() }
+
+/**
+ * How well a place answers [words]: 0 = a short name or id is exactly what was typed ("kk1" is TAR, before KK10–KK13),
+ * 1 = the name or a short name starts with it, 2 = any other match.
+ */
+fun placeRank(p: ShuttleModel.Place, words: List<String>): Int {
+    val q = words.joinToString(" ")
+    return when {
+        p.aka.any { it.lowercase(Locale.ROOT) == q } || p.id.lowercase(Locale.ROOT) == q -> 0
+        p.name.lowercase(Locale.ROOT).startsWith(q) || p.aka.any { it.lowercase(Locale.ROOT).startsWith(q) } -> 1
+        else -> 2
+    }
+}
+
+/**
+ * Places matching what was typed, best first: exact short names, then names that start with it, then the rest; within
+ * each, nearer UM first ("perpustakaan" is UM Central, Rapid KL's Perpustakaan UM, before a library in PJ).
+ */
+fun rankPlaces(all: Collection<ShuttleModel.Place>, typed: String): List<ShuttleModel.Place> {
+    val words = placeWords(typed)
+    if (words.isEmpty()) return emptyList()
+    return all.filter { placeMatches(it, words) }
+        .sortedWith(compareBy<ShuttleModel.Place> { placeRank(it, words) }
+            .thenBy { p -> p.lat?.let { MyPlaces.metersFromUm(it, p.lng ?: 0.0) / 500 } ?: 0 }   // in steps of 500 m: campus first
+            .thenBy { it.name.lowercase(Locale.ROOT) })
+}
+
 /** Does every word of [q] start a word of the place's name, one of its short names, or its id ("api" finds "(API)", not "Rapid")? */
 fun placeMatches(p: ShuttleModel.Place, words: List<String>): Boolean {
     val parts = p.name.lowercase(Locale.ROOT).split(Regex("[^a-z0-9']+")).filter { it.isNotEmpty() }
@@ -216,7 +250,7 @@ fun Activity.placeField(
     fun fill(q: String) {
         list.removeAllViews()
         firstHit = null
-        val words = q.lowercase(Locale.ROOT).split(" ").filter { it.isNotBlank() }
+        val words = placeWords(q)
         fun head(t: String) = list.addView(tv(t, Type.CAPTION, Ui.CYAN, true).apply {
             setPadding(dp(12), dp(10), dp(12), dp(2)); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
         })
@@ -251,10 +285,8 @@ fun Activity.placeField(
             onMore?.let { more -> row(null, "Search the map", "Shops, malls, stations, anywhere", PlaceKind.MINE) { close(); more("") } }
             return
         }
-        // the matches, by kind; a name that starts with what you typed first
-        val qs = q.trim().lowercase(Locale.ROOT)
-        val hits = all.filter { placeMatches(it, words) }
-            .sortedWith(compareBy<ShuttleModel.Place> { if (it.name.lowercase(Locale.ROOT).startsWith(qs)) 0 else 1 }.thenBy { it.name.lowercase(Locale.ROOT) })
+        // the matches, by kind; an exact short name ("kk1") or a name that starts with what you typed first
+        val hits = rankPlaces(all, q)
         firstHit = hits.firstOrNull()?.id
         for (k in PlaceKind.entries) {
             val inK = hits.filter { PlaceKind.of(it) == k }

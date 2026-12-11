@@ -179,7 +179,7 @@ class WhereToActivity : BaseActivity() {
         results.removeAllViews()
         val mine = ++seq
         val d = Shuttle.data(this)
-        val words = q.lowercase(Locale.ROOT).split(" ").filter { it.isNotBlank() }
+        val words = placeWords(q)
         if (words.isEmpty()) {
             results.label("What you type here goes to OpenStreetMap's place search, and a place you open to Wikipedia: only the words " +
                 "and the place, never anything about you. UM's own places are found on the phone.", Type.CAPTION, Ui.DIM, 12)
@@ -196,9 +196,7 @@ class WhereToActivity : BaseActivity() {
             return
         }
         // UM's own places, stops and stations first (offline, instant)
-        val local = Shuttle.placesForPicker(this).filter { placeMatches(it, words) }
-            .sortedWith(compareBy<ShuttleModel.Place> { if (it.name.lowercase(Locale.ROOT).startsWith(q.trim().lowercase(Locale.ROOT))) 0 else 1 }.thenBy { it.name })
-            .take(6)
+        val local = rankPlaces(Shuttle.placesForPicker(this), q).take(6)
         if (local.isNotEmpty()) {
             head("UM, stops and stations")
             local.forEach { p -> row(kindIcon(PlaceKind.of(p), 36), p.label(), placeDetail(d, p), p.lat?.let { MyPlaces.metersFromUm(it, p.lng!!) / 1000.0 }) { finishWith(p.id) } }
