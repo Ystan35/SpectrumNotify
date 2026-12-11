@@ -88,9 +88,9 @@ class ViewerActivity : BaseActivity() {
         src = null; sheetView = null
         zoom = 1f
         val ext = file.extension.lowercase()
-        modeBtn?.let { it.visibility = if (hasPageView()) View.VISIBLE else View.GONE; (it as? TextView)?.text = if (reading || fallback) "Page view" else "Reading view" }
+        modeBtn?.let { it.visibility = if (hasPageView()) View.VISIBLE else View.GONE; (it as? TextView)?.let { b -> val page = reading || fallback; b.text = if (page) "Pages" else "Reading"; b.contentDescription = if (page) "Page view" else "Reading view" } }
         fitBtn?.visibility = View.GONE
-        (fitBtn as? TextView)?.text = "Fit width"
+        (fitBtn as? TextView)?.let { it.text = "Fit"; it.contentDescription = "Fit width" }
         when {
             ext == "pdf" -> showPdf()
             hasPageView() && !reading && !fallback -> showPageView()
@@ -163,15 +163,21 @@ class ViewerActivity : BaseActivity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setPadding(dp(8), dp(4), dp(8), dp(4)); setBackgroundColor(Ui.BAR)
         }
-        // icon and label together, each item centred in its third of the bar
+        // the icon above a short one-line label, each item in an equal share of the bar; at a large text size the
+        // label shrinks a little instead of breaking inside a word ("Read / ing / view")
         fun item(icon: Int, label: String, onTap: () -> Unit) = iconText(icon, label, Type.LABEL, Ui.CYAN, true).apply {
-            gravity = Gravity.CENTER; minHeight = dp(Ui.touch(48)); setPadding(dp(12), 0, dp(12), 0)
-            background = rippleBg(Ui.BAR, 0, this@ViewerActivity, Radius.PILL); isClickable = true
+            val d = compoundDrawablesRelative[0]
+            setCompoundDrawablesRelative(null, d, null, null); compoundDrawablePadding = dp(2)
+            gravity = Gravity.CENTER; minHeight = dp(Ui.touch(48)); setPadding(dp(4), dp(4), dp(4), dp(4))
+            maxLines = 1; isSingleLine = true
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this,
+                10, (Type.LABEL * Ui.fontScale).toInt().coerceAtLeast(11), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            background = rippleBg(Ui.BAR, 0, this@ViewerActivity, Radius.MD); isClickable = true
             setOnClickListener { onTap() }
-        }.also { row.addView(FrameLayout(this).apply { addView(it, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER)) }, LinearLayout.LayoutParams(0, WRAP, 1f)) }
-        fitBtn = item(R.drawable.ic_fit_width, "Fit width") { val sv = sheetView; if (sv != null && sv.isAttachedToWindow) sv.reset() else { zoom = 1f; layoutPages() } }.apply { visibility = View.INVISIBLE }
+        }.also { row.addView(it, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(2); marginEnd = dp(2) }) }
+        fitBtn = item(R.drawable.ic_fit_width, "Fit") { val sv = sheetView; if (sv != null && sv.isAttachedToWindow) sv.reset() else { zoom = 1f; layoutPages() } }.apply { visibility = View.INVISIBLE }
         // page view (as designed) or reading view (text, follows the app's text size)
-        modeBtn = item(R.drawable.ic_file_doc, "Reading view") { if (fallback) { fallback = false; reading = false } else reading = !reading; show() }.apply { visibility = View.GONE }
+        modeBtn = item(R.drawable.ic_file_doc, "Reading") { if (fallback) { fallback = false; reading = false } else reading = !reading; show() }.apply { visibility = View.GONE }
         item(R.drawable.ic_share, "Share") {
             val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
             try {
@@ -295,7 +301,7 @@ class ViewerActivity : BaseActivity() {
         content.removeAllViews()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(24)) }
         note(col, "Reading view: the text and pictures in large print, not the layout. " +
-            if (hasPageView()) "\"Page view\" below shows it as designed." else "\"Open in…\" shows it as designed.")
+            if (hasPageView()) "\"Pages\" below shows it as designed." else "\"Open in…\" shows it as designed.")
         if (doc.blocks.isEmpty()) col.addView(tv(doc.note.ifEmpty { "This file has no text to show." }, Type.BODY, Ui.DIM))
         for (b in doc.blocks) col.addView(when (b) {
             is OfficeReader.Block.Slide -> tv("Slide ${b.number}" + (if (b.title.isNotEmpty()) "\n${b.title}" else ""), Type.TITLE, Ui.TEXT, true).apply {
@@ -355,7 +361,7 @@ class ViewerActivity : BaseActivity() {
             if (g.rows == 0 || g.cols == 0) { sheetView = null; holder.addView(tv("This sheet is empty.", Type.BODY, Ui.DIM).apply { setPadding(dp(20), dp(16), 0, 0) }); return }
             sheetView = SheetView(this, g).also { holder.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
             fitBtn?.visibility = View.VISIBLE
-            (fitBtn as? TextView)?.text = "Back to A1"
+            (fitBtn as? TextView)?.let { it.text = "To A1"; it.contentDescription = "Back to cell A1" }
         }
         if (grids.size > 1) {
             val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(6), dp(8), dp(6)) }
@@ -379,7 +385,7 @@ class ViewerActivity : BaseActivity() {
         val holder = FrameLayout(this)
         box.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(4), dp(12), 0)
-            note(this, "Reading view: values as last saved. \"Page view\" below shows the formatting; charts and macros need \"Open in…\".")
+            note(this, "Reading view: values as last saved. \"Pages\" below shows the formatting; charts and macros need \"Open in…\".")
         })
         box.addView(holder, LinearLayout.LayoutParams(MATCH, 0, 1f))
         fun show(i: Int) {

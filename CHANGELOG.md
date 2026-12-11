@@ -6,10 +6,11 @@
 Course files look like the original: slides as slides, Word files as pages, spreadsheets as spreadsheets. And Materials sorts.
 - **Slides as slides:** PowerPoint files (the 97-2003 .ppt too) show each slide as it was designed: layout, colours, backgrounds, pictures, shapes, tables and text in their places. Pinch to zoom; "Slide 3 of 20" shows where you are.
 - **Word files as pages:** each page as it would print: fonts, sizes and colours, headings, bullets and numbered lists, tables with their shading and merged cells, pictures and page breaks, in the file's page size and margins. Headers, footers and floating text boxes are left out.
-- **Spreadsheets as spreadsheets:** Excel files (the 97-2003 .xls too) show the grid with the A B C and 1 2 3 headers, column widths, fonts, fills, borders, merged cells, number and date formats, and frozen header rows. Scroll both ways and pinch to zoom; each sheet has a tab at the bottom, and "Back to A1" returns to the start.
-- **Reading view stays:** a button switches between the page view and the reading view (the text in large print, as in 0.40.0), and the app remembers your choice. A file the page view can't draw opens in the reading view.
+- **Spreadsheets as spreadsheets:** Excel files (the 97-2003 .xls too) show the grid with the A B C and 1 2 3 headers, column widths, fonts, fills, borders, merged cells, number and date formats, and frozen header rows. Scroll both ways and pinch to zoom; each sheet has a tab at the bottom, and "To A1" returns to the start. Text runs on into empty cells as in Excel, and very short rows and narrow columns no longer have overlapping numbers.
+- **Reading view stays:** the Reading / Pages button switches between the page view and the reading view (the text in large print, as in 0.40.0), and the app remembers your choice. A file the page view can't draw opens in the reading view.
 - **Sort Materials:** a "Sort by" row under the search box: Page (Spectrum's order), Name, Type (PDF, Slides, Word, Spreadsheets… each under its heading), Course and Size (largest first). The choice is kept.
 - **Fixes:** the course chip in Materials search shows the course code, as the full title was cut in half. Tables in old Word (.doc) files are read as tables; a truth table came out one cell per line.
+- **Viewer buttons:** each icon sits above a short one-line label (Fit, Reading, Share, Open in…), so the labels no longer break inside a word at a large text size.
 - **Behind the scenes:** tests cover slide, page and sheet layout: styles, numbering, merged cells, number and date formats and page breaks.
 
 ## 0.40.0 (versionCode 107)

@@ -144,6 +144,8 @@ class SheetView(ctx: Context, private val grid: Sheets.Grid) : View(ctx) {
             if (m == null && !cell.wrap && cell.text.isNotEmpty() && (cell.align == 'l' || (cell.align == 'g' && !cell.number))) {
                 var k = col + 1
                 while (k < grid.cols && grid.cell(r, k)?.text.isNullOrEmpty() && merged[Sheets.key(r, k)] == null) { right = x(k + 1); k++; if (right > rgt + 200) break }
+                // past the last column in use the sheet is empty: the text runs on to the edge
+                if (k >= grid.cols) right = maxOf(right, rgt)
             }
             drawText(c, cell, box, right)
             for (i in 0..3) if (cell.borders[i] != 0) {
@@ -168,7 +170,9 @@ class SheetView(ctx: Context, private val grid: Sheets.Grid) : View(ctx) {
             else -> if (cell.number) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL }
         val w = ((if (align == Layout.Alignment.ALIGN_NORMAL) right else box.right) - box.left - 2 * pad).toInt().coerceAtLeast(1)
         val lay = if (cell.wrap) StaticLayout.Builder.obtain(cell.text, 0, cell.text.length, text, w).setAlignment(align).setIncludePad(false).build()
-            else StaticLayout.Builder.obtain(cell.text, 0, cell.text.length, text, w).setAlignment(align).setMaxLines(1).setIncludePad(false).build()
+            // one line, never broken at a space: text that does not fit is cut at the cell's (or run-on) edge, as in Excel
+            else (if (align == Layout.Alignment.ALIGN_NORMAL) maxOf(w, StaticLayout.getDesiredWidth(cell.text, text).toInt() + 2) else w).let { lw ->
+                StaticLayout.Builder.obtain(cell.text, 0, cell.text.length, text, lw).setAlignment(align).setMaxLines(1).setIncludePad(false).build() }
         // numbers too wide show ### as in Excel; text is cut at the cell edge
         val shown = if (!cell.wrap && cell.number && StaticLayout.getDesiredWidth(cell.text, text) > w) "#".repeat(maxOf(1, (w / text.measureText("#")).toInt()))
             .let { StaticLayout.Builder.obtain(it, 0, it.length, text, w).setAlignment(align).setMaxLines(1).build() } else lay
@@ -194,7 +198,9 @@ class SheetView(ctx: Context, private val grid: Sheets.Grid) : View(ctx) {
             if (x1 < headW || x0 > width) continue
             if (col >= fc && x1 < headW + frozenW) continue
             c.drawLine(x1, 0f, x1, headH, gridPaint)
-            if (x1 - x0 > 8) c.drawText(colName(col), (x0 + x1) / 2, base, headText)
+            // a letter or number only where it fits: very narrow columns and short rows stay blank, not overlapping
+            val name = colName(col)
+            if (x1 - x0 > headText.measureText(name) + 2) c.drawText(name, (x0 + x1) / 2, base, headText)
         }
         c.restore()
         // row numbers
@@ -205,7 +211,7 @@ class SheetView(ctx: Context, private val grid: Sheets.Grid) : View(ctx) {
             if (y1 < headH || y0 > height) continue
             if (r >= fr && y1 < headH + frozenH) continue
             c.drawLine(0f, y1, headW, y1, gridPaint)
-            if (y1 - y0 > 8) c.drawText("${r + 1}", headW / 2, (y0 + y1) / 2 - (headText.descent() + headText.ascent()) / 2, headText)
+            if (y1 - y0 >= (headText.descent() - headText.ascent()) * 0.9f) c.drawText("${r + 1}", headW / 2, (y0 + y1) / 2 - (headText.descent() + headText.ascent()) / 2, headText)
         }
         c.restore()
         c.drawRect(0f, 0f, headW, headH, headPaint)
