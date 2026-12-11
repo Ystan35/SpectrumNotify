@@ -185,7 +185,9 @@ fun placeMatches(p: ShuttleModel.Place, words: List<String>): Boolean {
  */
 fun Activity.placeField(
     title: String, hint: String, selected: String, only: (ShuttleModel.Place) -> Boolean = { true },
-    none: String? = null, shown: String? = null, onMore: ((String) -> Unit)? = null, onPick: (String) -> Unit,
+    none: String? = null, shown: String? = null, onMore: ((String) -> Unit)? = null,
+    /** Where the matches open: under the field (default), or a full-width box the caller puts under the field's row. */
+    listHost: LinearLayout? = null, onPick: (String) -> Unit,
 ): LinearLayout {
     val d = Shuttle.data(this)
     val all = Shuttle.placesForPicker(this).filter(only)
@@ -195,7 +197,8 @@ fun Activity.placeField(
         isFocusableInTouchMode = true; descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
     }
     var current = selected
-    fun labelOf(id: String): String = d.places[id]?.label() ?: if (id.isEmpty()) none.orEmpty() else shown ?: id
+    // the box shows the name only (its short names are in the list, and would push the tag off)
+    fun labelOf(id: String): String = d.places[id]?.name ?: if (id.isEmpty()) none.orEmpty() else shown ?: id
 
     val row = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -225,7 +228,7 @@ fun Activity.placeField(
         background = roundBg(Ui.RAISED, Ui.RAISED_BORDER, this@placeField, Radius.MD)
         elevation = dp(3).toFloat()
     }
-    box.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+    (listHost ?: box).addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
 
     fun showTag() {
         tagBox.removeAllViews()

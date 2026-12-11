@@ -314,37 +314,50 @@ class ShuttleActivity : BaseActivity() {
         val box = planBox
         val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) } }
         box.sectionHeading("Plan a trip", 8)
+        // changing one end of a trip from Directions: the way back, at the top where it is seen
+        if (editing.isNotEmpty() && placeOf(d, fromId) != null && placeOf(d, toId) != null)
+            box.addView(iconText(R.drawable.ic_back, "Back to directions", Type.LABEL, Ui.CYAN, true).apply {
+                minHeight = dp(Ui.touch(44)); setPadding(dp(4), 0, dp(12), 0); compoundDrawablePadding = dp(6)
+                background = rippleBg(Ui.BG, 0, this@ShuttleActivity, Radius.PILL); isClickable = true
+                setOnClickListener { editing = ""; render() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        // each field and its round button on one row, centred; the matches open full width under the row
+        val round = { LinearLayout.LayoutParams(dp(Ui.touch(52)), dp(Ui.touch(52))).apply { leftMargin = dp(8) } }
+        fun roundBtn(c: android.widget.TextView) = c.apply { minWidth = 0; minHeight = 0; setPadding(0, 0, 0, 0); gravity = Gravity.CENTER }
         box.label("From", Type.CAPTION, Ui.DIM, 6)
-        val fromRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+        val fromRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val fromList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // type straight into From and To (R4); "Search the map" opens Where to? (R9)
-        val fromField = placeField("From", "Where you start", fromId, shown = placeOf(d, fromId)?.name, onMore = { q -> whereTo(q, true) }) { id ->
+        val fromField = placeField("From", "Where you start", fromId, shown = placeOf(d, fromId)?.name, onMore = { q -> whereTo(q, true) }, listHost = fromList) { id ->
             editing = ""
             if (id != fromId) setTrip(id, toId.takeIf { it != id } ?: "") else render()
         }
         fromRow.addView(fromField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        fromRow.addView(chip("", fromId == ME, size = Type.BODY_L, padH = 12) { editing = ""; useMyLocation() }.apply {
+        fromRow.addView(roundBtn(chip("", fromId == ME, size = Type.BODY_L, padH = 0) { editing = ""; useMyLocation() }).apply {
             setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_place, 0, 0, 0)
             compoundDrawableTintList = android.content.res.ColorStateList.valueOf(if (fromId == ME) onAccent() else Ui.CYAN)
+            // the icon alone, in the middle of the circle
+            setPaddingRelative((dp(Ui.touch(52)) - dp(24)) / 2, 0, 0, 0)
             contentDescription = "Use my location as the start"
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
+        }, round())
         box.addView(fromRow, lp())
+        box.addView(fromList)
         box.label("To", Type.CAPTION, Ui.DIM, 8)
-        val toRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
-        val toField = placeField("To", "Where to?", toId, shown = placeOf(d, toId)?.name, onMore = { q -> whereTo(q, false) }) { id ->
+        val toRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val toList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val toField = placeField("To", "Where to?", toId, shown = placeOf(d, toId)?.name, onMore = { q -> whereTo(q, false) }, listHost = toList) { id ->
             editing = ""
             if (id != toId) setTrip(fromId, id.takeIf { it != fromId } ?: "") else render()
         }
         toRow.addView(toField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        toRow.addView(chip("⇅", false, size = Type.BODY_L, padH = 10) {
+        toRow.addView(roundBtn(chip("⇅", false, size = Type.BODY_L, padH = 0) {
             if (toId.isNotEmpty()) { editing = ""; setTrip(toId, fromId) }
-        }.apply { contentDescription = "Swap from and to" },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
+        }).apply { contentDescription = "Swap from and to" }, round())
         box.addView(toRow, lp())
+        box.addView(toList)
         // opened from Directions to change one end: that field, ready to type
         val open = when (editing) { "from" -> fromField; "to" -> toField; else -> null }
         open?.post { (open.getChildAt(0) as? LinearLayout)?.let { r -> (0 until r.childCount).map { r.getChildAt(it) }.filterIsInstance<android.widget.EditText>().firstOrNull()?.requestFocus() } }
-        if (editing.isNotEmpty() && placeOf(d, fromId) != null && placeOf(d, toId) != null)
-            box.addView(button("Back to directions", Emphasis.TERTIARY) { editing = ""; render() }, lp())
 
         // your last trips, one tap to plan again
         val recent = Shuttle.recentTrips(this).filter { (a, b) -> a in d.places && b in d.places && !(a == fromId && b == toId) }
