@@ -33,7 +33,7 @@ import java.io.File
 class ViewerActivity : BaseActivity() {
     companion object {
         /** Kinds with a page view; the others have the reading view only. */
-        val PAGE_VIEW = setOf("pptx", "ppt")
+        val PAGE_VIEW = setOf("pptx", "ppt", "xlsx", "xls")
 
         const val EXTRA_PATH = "path"
         const val EXTRA_MIME = "mime"
@@ -81,11 +81,12 @@ class ViewerActivity : BaseActivity() {
     private fun show() {
         drawer.execute { }   // nothing pending from the other view
         try { src?.close() } catch (_: Exception) { }
-        src = null
+        src = null; sheetView = null
         zoom = 1f
         val ext = file.extension.lowercase()
         modeBtn?.let { it.visibility = if (hasPageView()) View.VISIBLE else View.GONE; (it as? TextView)?.text = if (reading) "Page view" else "Reading view" }
         fitBtn?.visibility = View.GONE
+        (fitBtn as? TextView)?.text = "Fit width"
         when {
             ext == "pdf" -> showPdf()
             hasPageView() && !reading -> showPageView()
@@ -96,6 +97,18 @@ class ViewerActivity : BaseActivity() {
     /** Slides (and later Word pages) drawn like the original; the reading view is one tap away. */
     private fun showPageView() {
         message("Opening…")
+        val ext = file.extension.lowercase()
+        if (ext == "xlsx" || ext == "xls") {
+            Thread {
+                val grids = try { Sheets.read(file) } catch (t: Throwable) { null }
+                runOnUiThread {
+                    if (isFinishing) return@runOnUiThread
+                    if (grids.isNullOrEmpty()) { reading = true; show(); Toast.makeText(this, "Shown as values: the sheet view couldn't read this file.", Toast.LENGTH_LONG).show() }
+                    else showGrids(grids)
+                }
+            }.start()
+            return
+        }
         Thread {
             val pages: PageSource? = try {
                 when (file.extension.lowercase()) {
@@ -151,7 +164,7 @@ class ViewerActivity : BaseActivity() {
             background = rippleBg(Ui.BAR, 0, this@ViewerActivity, Radius.PILL); isClickable = true
             setOnClickListener { onTap() }
         }.also { row.addView(FrameLayout(this).apply { addView(it, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER)) }, LinearLayout.LayoutParams(0, WRAP, 1f)) }
-        fitBtn = item(R.drawable.ic_fit_width, "Fit width") { zoom = 1f; layoutPages() }.apply { visibility = View.INVISIBLE }
+        fitBtn = item(R.drawable.ic_fit_width, "Fit width") { val sv = sheetView; if (sv != null && sv.isAttachedToWindow) sv.reset() else { zoom = 1f; layoutPages() } }.apply { visibility = View.INVISIBLE }
         // page view (as designed) or reading view (text, follows the app's text size)
         modeBtn = item(R.drawable.ic_file_doc, "Reading view") { reading = !reading; show() }.apply { visibility = View.GONE }
         item(R.drawable.ic_share, "Share") {
@@ -321,6 +334,38 @@ class ViewerActivity : BaseActivity() {
     }
 
     // ------------------------------------------------------------ sheets
+
+    private var sheetView: SheetView? = null
+
+    /** Sheets drawn as a spreadsheet (formatting, merges, frozen panes), one tab per sheet. */
+    private fun showGrids(grids: List<Sheets.Grid>) {
+        content.removeAllViews()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val holder = FrameLayout(this)
+        box.addView(holder, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        fun show(i: Int) {
+            holder.removeAllViews()
+            val g = grids[i]
+            if (g.rows == 0 || g.cols == 0) { sheetView = null; holder.addView(tv("This sheet is empty.", Type.BODY, Ui.DIM).apply { setPadding(dp(20), dp(16), 0, 0) }); return }
+            sheetView = SheetView(this, g).also { holder.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
+            fitBtn?.visibility = View.VISIBLE
+            (fitBtn as? TextView)?.text = "Back to A1"
+        }
+        if (grids.size > 1) {
+            val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(6), dp(8), dp(6)) }
+            fun draw(sel: Int) {
+                tabs.removeAllViews()
+                grids.forEachIndexed { i, g -> tabs.addView(chip(g.name, i == sel, size = Type.LABEL, padH = 14) { draw(i); show(i) }.apply {
+                    isSelected = i == sel; contentDescription = "Sheet ${g.name}"
+                }, LinearLayout.LayoutParams(WRAP, WRAP).apply { if (i > 0) leftMargin = dp(6) }) }
+            }
+            draw(0)
+            box.addView(View(this).apply { setBackgroundColor(Ui.BORDER) }, LinearLayout.LayoutParams(MATCH, 1))
+            box.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        content.addView(box, FrameLayout.LayoutParams(MATCH, MATCH))
+        show(0)
+    }
 
     private fun showSheets(sheets: List<OfficeReader.Sheet>) {
         content.removeAllViews()
