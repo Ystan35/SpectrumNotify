@@ -96,6 +96,27 @@ object MaterialSearch {
     private val TYPE_ORDER = listOf("PDF", "Slides", "Word", "Spreadsheets", "Pictures", "Videos", "Archives", "Other files",
         "Links", "Assignments", "Quizzes", "Forums", "Pages", "Other")
 
+    /** Each type in [entries] with how many there are, in the usual order (files first); folders are not counted. */
+    fun typeCounts(entries: List<Entry>): List<Pair<String, Int>> =
+        entries.filter { it.file != null || it.module.optString("mod") !in setOf("folder", "resource") }
+            .groupingBy { typeOf(it) }.eachCount().toList()
+            .sortedBy { TYPE_ORDER.indexOf(it.first).let { i -> if (i < 0) 99 else i } }
+
+    /** The icon for a type heading or filter row. */
+    fun typeIcon(type: String): Int = when (type) {
+        "PDF" -> R.drawable.ic_file_pdf
+        "Slides" -> R.drawable.ic_file_slides
+        "Word" -> R.drawable.ic_file_doc
+        "Spreadsheets" -> R.drawable.ic_file_sheet
+        "Videos" -> R.drawable.lk_video
+        "Archives" -> R.drawable.ic_file_folder
+        "Links" -> R.drawable.lk_link
+        "Assignments", "Quizzes" -> R.drawable.ic_cat_deadline
+        "Forums" -> R.drawable.ic_cat_news
+        "Pages" -> R.drawable.lk_book
+        else -> R.drawable.lk_document
+    }
+
     /** The kind of an entry, as a heading: from the file's extension, or the kind of Spectrum item. */
     fun typeOf(e: Entry): String {
         if (e.file != null) return when (e.name.substringAfterLast('.', "").lowercase()) {

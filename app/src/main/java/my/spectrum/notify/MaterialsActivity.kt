@@ -7,7 +7,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -42,8 +44,33 @@ class MaterialsActivity : Activity() {
         get() = MaterialSearch.Sort.entries.getOrNull(getSharedPreferences("ui", MODE_PRIVATE).getInt("materialsSort", 0)) ?: MaterialSearch.Sort.PAGE
         set(v) { getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("materialsSort", v.ordinal).apply() }
 
+    /**
+     * The types shown (empty: all), as Windows Explorer's Type column filter: ticked in a panel, kept while this
+     * screen is open (a new visit shows everything, so a file is never hidden by a filter set days ago).
+     */
+    private val types = LinkedHashSet<String>()
+
+    /** What the filter counts in: the search's matches, or every entry in scope. */
+    private fun base(): List<MaterialSearch.Entry> {
+        val all = MaterialSearch.entries(this, scope)
+        val q = search.text.toString().trim()
+        return if (q.isEmpty()) all else MaterialSearch.search(all, q).map { it.entry }
+    }
+
+    private fun keep(e: MaterialSearch.Entry) = types.isEmpty() || MaterialSearch.typeOf(e) in types
+
     private fun drawSort() {
         sortRow.removeAllViews()
+        // the Type filter first: a pill with a funnel, "All types" or what is ticked, filled while it filters
+        val on = types.isNotEmpty()
+        val label = when { !on -> "All types"; types.size <= 2 -> types.joinToString(", "); else -> "${types.size} types" }
+        sortRow.addView(iconText(R.drawable.ic_filter, label, Type.LABEL, if (on) onFill(Ui.SIGNAL) else Ui.TEXT, on, R.drawable.ic_expand_more).apply {
+            minHeight = dp(Ui.touch(48)); setPadding(dp(12), 0, dp(8), 0); compoundDrawablePadding = dp(4)
+            background = if (on) rippleBg(Ui.SIGNAL, Ui.SIGNAL, this@MaterialsActivity, Radius.PILL) else rippleBg(Ui.BAR, Ui.BORDER_STRONG, this@MaterialsActivity, Radius.PILL)
+            isClickable = true; setOnClickListener { typeSheet() }
+            contentDescription = "Filter by type: " + (if (on) types.joinToString(", ") else "all types") + ". Double tap to choose."
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(10) })
+        sortRow.addView(View(this).apply { setBackgroundColor(Ui.BORDER) }, LinearLayout.LayoutParams(dp(1), dp(28)).apply { rightMargin = dp(10) })
         sortRow.addView(tv("Sort by", Type.LABEL, Ui.DIM).apply { setPadding(0, 0, dp(8), 0) })
         val options = MaterialSearch.Sort.entries.filter { it != MaterialSearch.Sort.COURSE || scope == 0L }
         if (sort !in options) sort = MaterialSearch.Sort.PAGE
@@ -107,9 +134,9 @@ class MaterialsActivity : Activity() {
         col.removeAllViews()
         val q = search.text.toString().trim()
         if (q.isNotEmpty()) { renderResults(q); return }
-        if (sort != MaterialSearch.Sort.PAGE && (cid != 0L || scope == 0L)) {
+        if ((sort != MaterialSearch.Sort.PAGE || types.isNotEmpty()) && (cid != 0L || scope == 0L)) {
             val all = MaterialSearch.entries(this, scope)
-            if (all.isNotEmpty() && (cid != 0L || scope == 0L)) { renderSorted(all); return }
+            if (all.isNotEmpty()) { renderSorted(all.filter(::keep)); return }
         }
         if (cid == 0L) {
             col.label("Type a few words: \"lab 5\", \"week 3 slides\", \"tutorial\". Every course's files, pages and folders are searched, on this phone.", Type.BODY, Ui.DIM, 16)
@@ -136,7 +163,7 @@ class MaterialsActivity : Activity() {
     /** Search results, grouped by course, then by page, with the matched words marked (R7). */
     private fun renderResults(q: String) {
         val col = body
-        val hits = MaterialSearch.search(MaterialSearch.entries(this, scope), q)
+        val hits = MaterialSearch.search(MaterialSearch.entries(this, scope), q).filter { keep(it.entry) }
         // sorted another way: the matches in that order, with their marks
         if (sort != MaterialSearch.Sort.PAGE && hits.isNotEmpty()) {
             col.label(MaterialSearch.summary(hits), Type.CAPTION, Ui.DIM, 12)
@@ -144,9 +171,10 @@ class MaterialsActivity : Activity() {
             renderSorted(hits.map { it.entry }, marks, withSummary = false)
             return
         }
-        col.label(if (hits.isEmpty()) "No matches for \"$q\"" + (if (scope != 0L) " in this course." else ".") else MaterialSearch.summary(hits),
+        col.label(if (hits.isEmpty()) "No ${if (types.isEmpty()) "matches" else types.joinToString(" or ") + " matches"} for \"$q\"" + (if (scope != 0L) " in this course." else ".") else MaterialSearch.summary(hits),
             Type.CAPTION, Ui.DIM, 12).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         if (hits.isEmpty()) {
+            if (types.isNotEmpty()) col.btn("Show all types", Emphasis.TERTIARY) { types.clear(); drawSort(); render() }
             if (scope != 0L) col.btn("Search all courses", Emphasis.TERTIARY) { scope = 0L; render() }
             return
         }
@@ -182,7 +210,10 @@ class MaterialsActivity : Activity() {
     private fun renderSorted(entries: List<MaterialSearch.Entry>, marks: Map<MaterialSearch.Entry, List<IntRange>> = emptyMap(), withSummary: Boolean = true) {
         val col = body
         val groups = MaterialSearch.sorted(entries, sort)
-        if (withSummary) col.label("${groups.sumOf { it.second.size }} items, by ${sort.label.lowercase()}", Type.CAPTION, Ui.DIM, 12)
+        val n = groups.sumOf { it.second.size }
+        if (withSummary) col.label("$n item${if (n == 1) "" else "s"}" + (if (types.isNotEmpty()) " · " + types.joinToString(", ") else "") +
+            ", by ${sort.label.lowercase()}", Type.CAPTION, Ui.DIM, 12).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        if (n == 0 && types.isNotEmpty()) { col.btn("Show all types", Emphasis.TERTIARY) { types.clear(); drawSort(); render() }; return }
         val many = entries.map { it.courseId }.distinct().size > 1
         for ((head, list) in groups) {
             if (head.isNotEmpty()) col.label(if (sort == MaterialSearch.Sort.COURSE) Shorts.display(this, head) else head, Type.BODY, Ui.CYAN, 18)
@@ -199,6 +230,93 @@ class MaterialsActivity : Activity() {
                 } else item(e.module, title)
                 col.addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
             }
+        }
+    }
+
+    /**
+     * The Type filter panel, from the bottom: a row per type in the list (icon, name, how many, a tick box), All and
+     * None at the top, and "Show N items" to close. Ticks apply as they change, like Explorer's checklist.
+     */
+    private fun typeSheet() {
+        val counts = MaterialSearch.typeCounts(base()).toMutableList()
+        for (t in types) if (counts.none { it.first == t }) counts.add(t to 0)   // a ticked type with no matches stays listed
+        if (counts.isEmpty()) { Toast.makeText(this, "Nothing to filter yet.", Toast.LENGTH_SHORT).show(); return }
+        val picked = LinkedHashSet(types.ifEmpty { counts.map { it.first }.toSet() })
+        var dialog: android.app.AlertDialog? = null
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), dp(16))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                val r = dp(Radius.LG).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setColor(Ui.RAISED); setStroke(dp(1), Ui.RAISED_BORDER)
+            }
+        }
+        // grab handle, title, All / None
+        sheet.addView(View(this).apply { background = roundBg(Ui.BORDER_STRONG, 0, this@MaterialsActivity, Radius.PILL) },
+            LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(12) })
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(tv("Show these types", Type.TITLE, Ui.TEXT, true).apply { if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true },
+            LinearLayout.LayoutParams(0, WRAP, 1f))
+        sheet.addView(head)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var show: Button
+        fun total() = counts.filter { it.first in picked }.sumOf { it.second }
+        fun redraw() {
+            list.removeAllViews()
+            for ((t, n) in counts) {
+                val on = t in picked
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(Ui.touch(52)); setPadding(dp(12), dp(6), dp(12), dp(6))
+                    background = rippleBg(if (on) Ui.tint(Ui.SIGNAL, 28) else Ui.RAISED, if (on) Ui.SIGNAL else Ui.BORDER, this@MaterialsActivity, Radius.MD)
+                    isClickable = true
+                    setOnClickListener { if (on) picked.remove(t) else picked.add(t); redraw() }
+                    // read as a tick box: "PDF, 12 items, ticked"
+                    contentDescription = "$t, $n item${if (n == 1) "" else "s"}"
+                    accessibilityDelegate = object : View.AccessibilityDelegate() {
+                        override fun onInitializeAccessibilityNodeInfo(v: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                            super.onInitializeAccessibilityNodeInfo(v, info)
+                            info.className = android.widget.CheckBox::class.java.name; info.isCheckable = true; info.isChecked = on
+                        }
+                    }
+                }
+                row.addView(ImageView(this).apply {
+                    setImageResource(MaterialSearch.typeIcon(t)); setColorFilter(Ui.CYAN); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(14) })
+                row.addView(tv(t, Type.BODY_L, Ui.TEXT, on), LinearLayout.LayoutParams(0, WRAP, 1f))
+                row.addView(tv("$n", Type.LABEL, Ui.DIM, true).apply {
+                    setPadding(dp(10), dp(2), dp(10), dp(2)); background = roundBg(Ui.BAR, 0, this@MaterialsActivity, Radius.PILL)
+                }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(12) })
+                // the tick box: a rounded square, filled with a tick when on
+                row.addView(ImageView(this).apply {
+                    background = if (on) roundBg(Ui.SIGNAL, Ui.SIGNAL, this@MaterialsActivity, 6) else roundBg(Ui.RAISED, Ui.BORDER_STRONG, this@MaterialsActivity, 6)
+                    if (on) { setImageResource(R.drawable.ic_check); setColorFilter(onFill(Ui.SIGNAL)) }
+                    setPadding(dp(2), dp(2), dp(2), dp(2)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(24), dp(24)))
+                list.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            }
+            val n = total()
+            show.text = if (picked.isEmpty()) "Tick at least one type" else "Show $n item${if (n == 1) "" else "s"}"
+            show.isEnabled = picked.isNotEmpty(); show.alpha = if (picked.isEmpty()) 0.5f else 1f
+            // applies as you tick: the list behind the panel follows
+            types.clear(); if (picked.size < counts.size && picked.isNotEmpty()) types.addAll(counts.map { it.first }.filter { it in picked })
+            drawSort(); render()
+        }
+        head.addView(chip("All", false, size = Type.LABEL, padH = 12) { picked.clear(); picked.addAll(counts.map { it.first }); redraw() },
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
+        head.addView(chip("None", false, size = Type.LABEL, padH = 12) { picked.clear(); redraw() })
+        sheet.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(list) },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        show = sheet.btn("Show", Emphasis.PRIMARY) { dialog?.dismiss() }
+        redraw()
+        dialog = android.app.AlertDialog.Builder(this, Ui.dialogTheme).setView(sheet).create().apply {
+            show()
+            window?.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+            window?.setGravity(Gravity.BOTTOM)
+            window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+            window?.decorView?.setPadding(0, 0, 0, 0)
+            window?.setDimAmount(0.45f)
+            // with no type ticked, closing it shows everything again
+            setOnDismissListener { if (picked.isEmpty()) { types.clear(); drawSort(); render() } }
         }
     }
 

@@ -175,7 +175,7 @@ class ViewerActivity : BaseActivity() {
             background = rippleBg(Ui.BAR, 0, this@ViewerActivity, Radius.MD); isClickable = true
             setOnClickListener { onTap() }
         }.also { row.addView(it, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(2); marginEnd = dp(2) }) }
-        fitBtn = item(R.drawable.ic_fit_width, "Fit") { val sv = sheetView; if (sv != null && sv.isAttachedToWindow) sv.reset() else { zoom = 1f; layoutPages() } }.apply { visibility = View.INVISIBLE }
+        fitBtn = item(R.drawable.ic_fit_width, "Fit") { val sv = sheetView; if (sv != null && sv.isAttachedToWindow) sv.reset() else { zoom = 1f; layoutPages() } }.apply { visibility = View.GONE }
         // page view (as designed) or reading view (text, follows the app's text size)
         modeBtn = item(R.drawable.ic_file_doc, "Reading") { if (fallback) { fallback = false; reading = false } else reading = !reading; show() }.apply { visibility = View.GONE }
         item(R.drawable.ic_share, "Share") {
@@ -254,7 +254,8 @@ class ViewerActivity : BaseActivity() {
             pages[i].layoutParams = LinearLayout.LayoutParams(w, (w * ph / pw).toInt().coerceAtLeast(1)).apply { topMargin = if (i > 0) dp(8) else 0; leftMargin = dp(8); rightMargin = dp(8) }
             pages[i].setImageBitmap(null); pages[i].tag = null
         }
-        fitBtn?.visibility = if (zoom > 1.01f) View.VISIBLE else View.INVISIBLE
+        // only when zoomed in: otherwise it is gone and the other buttons share the bar evenly
+        fitBtn?.visibility = if (zoom > 1.01f) View.VISIBLE else View.GONE
         pageCol.requestLayout()
         vScroll.post { renderVisible() }
     }

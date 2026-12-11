@@ -67,4 +67,11 @@ class MaterialSearchTest {
             item("W", "b", "resource", file("big.pdf").put("s", 5000)), item("W", "c", "url"))))
         assertEquals(listOf("big.pdf", "small.pdf", "c"), MaterialSearch.sorted(e, MaterialSearch.Sort.SIZE).single().second.map { it.name })
     }
+
+    // the Type filter: each type with its count, in the same order as the Type headings (folders not counted)
+    @Test fun typeCountsForTheFilter() {
+        val c = MaterialSearch.typeCounts(fop + hci)
+        assertEquals(listOf("PDF", "Slides", "Word", "Links", "Assignments"), c.map { it.first })
+        assertEquals(c.sumOf { it.second }, MaterialSearch.sorted(fop + hci, MaterialSearch.Sort.NAME).single().second.size)
+    }
 }
