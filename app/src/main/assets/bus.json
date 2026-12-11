@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-10-30 (5)",
+ "generatedAt": "2026-12-11",
  "source": "JPPHB Shuttle Bus Operation Schedule (Oct 2024), times as in the PDF, confirmed 30 Oct 2026, stops from the UM shuttle app; Rapid KL routes from Prasarana GTFS (api.data.gov.my)",
  "officialUrl": "https://jpphb.um.edu.my/transport",
  "phone": "03-7967 3311",
@@ -278,7 +278,8 @@
    "aka": [
     "LRT",
     "LRT Universiti"
-   ]
+   ],
+   "kind": "rapid"
   },
   {
    "id": "R1102",
@@ -290,7 +291,8 @@
     "Masjid",
     "Mosque",
     "Ar-Rahman"
-   ]
+   ],
+   "kind": "rapid"
   },
   {
    "id": "R2137",
@@ -300,7 +302,8 @@
    "lng": 101.661071,
    "aka": [
     "Law"
-   ]
+   ],
+   "kind": "rapid"
   },
   {
    "id": "R1103",
@@ -310,7 +313,8 @@
    "lng": 101.659323,
    "aka": [
     "KK1"
-   ]
+   ],
+   "kind": "rapid"
   },
   {
    "id": "R1104",
@@ -321,7 +325,8 @@
    "aka": [
     "Biomedical",
     "Bioperubatan"
-   ]
+   ],
+   "kind": "rapid"
   },
   {
    "id": "R1109",
@@ -337,7 +342,8 @@
     "Perpustakaan Utama",
     "KPS",
     "Perdanasiswa"
-   ]
+   ],
+   "kind": "rapid"
   },
   {
    "id": "R1107",
@@ -351,98 +357,112 @@
     "Canselor",
     "Canselori",
     "Chancellery"
-   ]
+   ],
+   "kind": "rapid"
   },
   {
    "id": "R1397",
    "name": "Flat PKNS Kerinchi/KL Gateway (KL1397)",
    "stop": true,
    "lat": 3.113292,
-   "lng": 101.662546
+   "lng": 101.662546,
+   "kind": "rapid"
   },
   {
    "id": "R1399",
    "name": "The Vertical (KL1399)",
    "stop": true,
    "lat": 3.110191,
-   "lng": 101.666002
+   "lng": 101.666002,
+   "kind": "rapid"
   },
   {
    "id": "R1400",
    "name": "Flat Sri Angkasa (KL1400)",
    "stop": true,
    "lat": 3.109576,
-   "lng": 101.668172
+   "lng": 101.668172,
+   "kind": "rapid"
   },
   {
    "id": "R1008483",
    "name": "Centrio Pantai Hillpark",
    "stop": true,
    "lat": 3.108325,
-   "lng": 101.665709
+   "lng": 101.665709,
+   "kind": "rapid"
   },
   {
    "id": "R1008484",
    "name": "Condominium Andalusia",
    "stop": true,
    "lat": 3.107632,
-   "lng": 101.662365
+   "lng": 101.662365,
+   "kind": "rapid"
   },
   {
    "id": "R1008485",
    "name": "Pantai Hillpark Phase 5",
    "stop": true,
    "lat": 3.106502,
-   "lng": 101.661532
+   "lng": 101.661532,
+   "kind": "rapid"
   },
   {
    "id": "R1008486",
    "name": "Pusat Komuniti Lembah Pantai",
    "stop": true,
    "lat": 3.103629,
-   "lng": 101.661219
+   "lng": 101.661219,
+   "kind": "rapid"
   },
   {
    "id": "R1008487",
    "name": "Inwood Residences",
    "stop": true,
    "lat": 3.102553,
-   "lng": 101.663576
+   "lng": 101.663576,
+   "kind": "rapid"
   },
   {
    "id": "R1402",
    "name": "Pantai Murni (KL1402)",
    "stop": true,
    "lat": 3.104087,
-   "lng": 101.666116
+   "lng": 101.666116,
+   "kind": "rapid"
   },
   {
    "id": "R1414",
    "name": "Centrio Pantai Hillpark (KL1414)",
    "stop": true,
    "lat": 3.106853,
-   "lng": 101.666039
+   "lng": 101.666039,
+   "kind": "rapid"
   },
   {
    "id": "R1438",
    "name": "Bangsar South (KL1438)",
    "stop": true,
    "lat": 3.108924,
-   "lng": 101.667999
+   "lng": 101.667999,
+   "kind": "rapid"
   },
   {
    "id": "R1439",
    "name": "Nexus Bangsar South (KL1439)",
    "stop": true,
    "lat": 3.109894,
-   "lng": 101.666089
+   "lng": 101.666089,
+   "kind": "rapid"
   },
   {
    "id": "R2134",
    "name": "Flat PKNS Kerinchi (KL2134)",
    "stop": true,
    "lat": 3.112272,
-   "lng": 101.662094
+   "lng": 101.662094,
+   "kind": "rapid"
   },
   {
    "id": "FBE",
@@ -653,6 +673,1326 @@
     "Botanical Garden",
     "Rimba"
    ]
+  },
+  {
+   "id": "R14",
+   "name": "Hub Seksyen 2 (SA14)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.071829,
+   "lng": 101.507558
+  },
+  {
+   "id": "R599",
+   "name": "Highway Center (PJ599)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.091946,
+   "lng": 101.632081
+  },
+  {
+   "id": "R437",
+   "name": "LRT Asia Jaya (PJ437)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.103883,
+   "lng": 101.639146
+  },
+  {
+   "id": "R442",
+   "name": "Finas (PJ442)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.109654,
+   "lng": 101.643371
+  },
+  {
+   "id": "R443",
+   "name": "Yayasan Cancerlink (PJ443)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.108473,
+   "lng": 101.645841
+  },
+  {
+   "id": "R597",
+   "name": "PPUM Federal (PJ597)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.110181,
+   "lng": 101.652903
+  },
+  {
+   "id": "R1110",
+   "name": "Stadium Hoki KL (KL1110)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118467,
+   "lng": 101.665014
+  },
+  {
+   "id": "R1111",
+   "name": "Ipd Pantai (KL1111)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117598,
+   "lng": 101.667121
+  },
+  {
+   "id": "R1112",
+   "name": "SK Bangsar (Opp) (KL1112)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117028,
+   "lng": 101.670633
+  },
+  {
+   "id": "R1113",
+   "name": "Balai Islam Tnb (KL1113)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118338,
+   "lng": 101.672253
+  },
+  {
+   "id": "R1114",
+   "name": "Hq Tnb (KL1114)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.120784,
+   "lng": 101.673917
+  },
+  {
+   "id": "R1115",
+   "name": "Apartment Putra Ria (Opp) (KL1115)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.123338,
+   "lng": 101.676337
+  },
+  {
+   "id": "R1117",
+   "name": "LRT Bangsar (KL1117)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.12748,
+   "lng": 101.678803
+  },
+  {
+   "id": "R1075",
+   "name": "Suasana Sentral Loft (KL1075)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.130377,
+   "lng": 101.684025
+  },
+  {
+   "id": "R1079",
+   "name": "KL Sentral (KL1079)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.132961,
+   "lng": 101.687618
+  },
+  {
+   "id": "R1090",
+   "name": "Sentral Exhibition Mall (KL1090)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.134408,
+   "lng": 101.688902
+  },
+  {
+   "id": "R1925",
+   "name": "Jabatan Warisan Negara (KL1925)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.138258,
+   "lng": 101.694216
+  },
+  {
+   "id": "R2214",
+   "name": "Pasar Seni (Platform B1 - B2) (KL2214)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.142615,
+   "lng": 101.695304
+  },
+  {
+   "id": "R2144",
+   "name": "Tm Brickfields (KL2144)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.137468,
+   "lng": 101.693245
+  },
+  {
+   "id": "R2145",
+   "name": "Hotel Scott KL Sentral (KL2145)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.136322,
+   "lng": 101.690915
+  },
+  {
+   "id": "R1080",
+   "name": "Brickfields (KL1080)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.133485,
+   "lng": 101.689151
+  },
+  {
+   "id": "R1082",
+   "name": "SK Methodist (KL1082)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.131473,
+   "lng": 101.689089
+  },
+  {
+   "id": "R1083",
+   "name": "Palm Court (KL1083)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.129818,
+   "lng": 101.687114
+  },
+  {
+   "id": "R1760",
+   "name": "Suasana Sentral Loft (KL1760)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.130321,
+   "lng": 101.683642
+  },
+  {
+   "id": "R1095",
+   "name": "Bangsar Utama (KL1095)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.129203,
+   "lng": 101.68066
+  },
+  {
+   "id": "R1096",
+   "name": "LRT Bangsar (Opp) (KL1096)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.127369,
+   "lng": 101.67915
+  },
+  {
+   "id": "R1097",
+   "name": "Ppr Abdullah Hukum (KL1097)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.12317,
+   "lng": 101.676547
+  },
+  {
+   "id": "R1098",
+   "name": "LRT Abdullah Hukum (KL1098)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118032,
+   "lng": 101.672601
+  },
+  {
+   "id": "R1099",
+   "name": "SK Bangsar (KL1099)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.116761,
+   "lng": 101.670344
+  },
+  {
+   "id": "R1191",
+   "name": "Ipd Pantai (KL1191)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117224,
+   "lng": 101.667171
+  },
+  {
+   "id": "R1441",
+   "name": "KL Gateway - LRT Universiti (KL1441)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.114748,
+   "lng": 101.66181
+  },
+  {
+   "id": "R596",
+   "name": "KWSP Federal (PJ596)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.110006,
+   "lng": 101.653181
+  },
+  {
+   "id": "R441",
+   "name": "Tasik Taman Jaya (PJ441)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.103962,
+   "lng": 101.648321
+  },
+  {
+   "id": "R84",
+   "name": "PJ Walk (PJ84)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.100202,
+   "lng": 101.645297
+  },
+  {
+   "id": "R435",
+   "name": "Wisma Mcis (PJ435)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.101044,
+   "lng": 101.641252
+  },
+  {
+   "id": "R750",
+   "name": "PJ8 Tower (PJ750)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.102239,
+   "lng": 101.639261
+  },
+  {
+   "id": "R598",
+   "name": "Ford (PJ598)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.091851,
+   "lng": 101.632326
+  },
+  {
+   "id": "R411",
+   "name": "Apt Inai Court (Opp) (PJ411)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.085194,
+   "lng": 101.654585
+  },
+  {
+   "id": "R1004348",
+   "name": "Pasar Seni (Platform B3 - B4)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.1424,
+   "lng": 101.695304
+  },
+  {
+   "id": "R1003335",
+   "name": "SK Brickfields 2",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.130755,
+   "lng": 101.688237
+  },
+  {
+   "id": "R629",
+   "name": "Taman Perindustrian USJ1 (SJ629)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.048568,
+   "lng": 101.605762
+  },
+  {
+   "id": "R1535",
+   "name": "Midvalley (KL1535)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.119766,
+   "lng": 101.679256
+  },
+  {
+   "id": "R1086",
+   "name": "Ipd Brickfields (KL1086)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.126168,
+   "lng": 101.682412
+  },
+  {
+   "id": "R2213",
+   "name": "Pasar Seni (Platform B5 - B6) (KL2213)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.142408,
+   "lng": 101.695313
+  },
+  {
+   "id": "R1084",
+   "name": "SMK La Salle (KL1084)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.127033,
+   "lng": 101.683201
+  },
+  {
+   "id": "R1085",
+   "name": "Balai Polis Brickfields (KL1085)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.125382,
+   "lng": 101.682305
+  },
+  {
+   "id": "R278",
+   "name": "Digital Mall Seksyen 14 (PJ278)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.110474,
+   "lng": 101.636336
+  },
+  {
+   "id": "R699",
+   "name": "Hab Bas U5 (SA699)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.177228,
+   "lng": 101.536335
+  },
+  {
+   "id": "R2212",
+   "name": "Pasar Seni (Platform D4 - D6) (KL2212)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.141857,
+   "lng": 101.695339
+  },
+  {
+   "id": "R1005095",
+   "name": "Petron Brickfields",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.134465,
+   "lng": 101.689217
+  },
+  {
+   "id": "R63",
+   "name": "Ppr Kota Damansara (PJ63)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.176733,
+   "lng": 101.577334
+  },
+  {
+   "id": "R722",
+   "name": "SMK Damansara Utama (PJ722)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.137431,
+   "lng": 101.624474
+  },
+  {
+   "id": "R630",
+   "name": "Jejantas Damansara Utama (PJ630)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.135094,
+   "lng": 101.624479
+  },
+  {
+   "id": "R208",
+   "name": "Bhp Damansara Utama (PJ208)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.138153,
+   "lng": 101.62288
+  },
+  {
+   "id": "R142",
+   "name": "Komersial Ss 21/1A (PJ142)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.135276,
+   "lng": 101.621019
+  },
+  {
+   "id": "R726",
+   "name": "Jejantas Damansara Utama (PJ726)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.132385,
+   "lng": 101.621609
+  },
+  {
+   "id": "R710",
+   "name": "Bomba Ss2 (PJ710)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.12595,
+   "lng": 101.623107
+  },
+  {
+   "id": "R347",
+   "name": "Komersial Ss2 (Poh Kong) (PJ347)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117254,
+   "lng": 101.620886
+  },
+  {
+   "id": "R581",
+   "name": "Petron Seapark (PJ581)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.114403,
+   "lng": 101.621236
+  },
+  {
+   "id": "R310",
+   "name": "Herbaline Seapark (Opp) (PJ310)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.111492,
+   "lng": 101.622006
+  },
+  {
+   "id": "R307",
+   "name": "Shell Seapark (Opp) (PJ307)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.109781,
+   "lng": 101.623403
+  },
+  {
+   "id": "R298",
+   "name": "Komersial Seksyen 20 (Barat) (PJ298)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.109585,
+   "lng": 101.626109
+  },
+  {
+   "id": "R299",
+   "name": "Komersial Seksyen 20 (Timur) (PJ299)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.110812,
+   "lng": 101.628767
+  },
+  {
+   "id": "R300",
+   "name": "The Crest (PJ300)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.110499,
+   "lng": 101.631737
+  },
+  {
+   "id": "R301",
+   "name": "Dataran 32 (PJ301)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.111774,
+   "lng": 101.632859
+  },
+  {
+   "id": "R277",
+   "name": "Symphony (PJ277)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.110713,
+   "lng": 101.636488
+  },
+  {
+   "id": "R440",
+   "name": "SK Sri Petaling (PJ440)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.108963,
+   "lng": 101.639094
+  },
+  {
+   "id": "R249",
+   "name": "PPUM (Utara) (PJ249)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.113295,
+   "lng": 101.651398
+  },
+  {
+   "id": "R1004340",
+   "name": "Pasar Seni (Platform D1 - D3)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.141907,
+   "lng": 101.695251
+  },
+  {
+   "id": "R251",
+   "name": "University Tower (PJ251)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.113503,
+   "lng": 101.650419
+  },
+  {
+   "id": "R252",
+   "name": "SK Sultan Alam Shah 2 (PJ252)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.112273,
+   "lng": 101.647177
+  },
+  {
+   "id": "R253",
+   "name": "Gerak Budaya (PJ253)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.111712,
+   "lng": 101.646397
+  },
+  {
+   "id": "R439",
+   "name": "SK Sri Petaling (Opp) (PJ439)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.108625,
+   "lng": 101.639152
+  },
+  {
+   "id": "R283",
+   "name": "Masjid Tun Abdul Aziz (PJ283)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.111807,
+   "lng": 101.633184
+  },
+  {
+   "id": "R286",
+   "name": "The Crest (Opp) (PJ286)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.110708,
+   "lng": 101.630782
+  },
+  {
+   "id": "R287",
+   "name": "Perumahan Seksyen 20 (Timur) (PJ287)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.110484,
+   "lng": 101.628414
+  },
+  {
+   "id": "R288",
+   "name": "Perumahan Seksyen 20 (Barat) (PJ288)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.109329,
+   "lng": 101.625887
+  },
+  {
+   "id": "R308",
+   "name": "Shell Seapark (PJ308)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.109686,
+   "lng": 101.623135
+  },
+  {
+   "id": "R309",
+   "name": "Herbaline Seapark (PJ309)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.111494,
+   "lng": 101.621716
+  },
+  {
+   "id": "R711",
+   "name": "Petron Seapark (Opp) (PJ711)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.114003,
+   "lng": 101.620575
+  },
+  {
+   "id": "R346",
+   "name": "Perumahan Ss2 (PJ346)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117175,
+   "lng": 101.620643
+  },
+  {
+   "id": "R627",
+   "name": "Kdu Damansara Jaya (PJ627)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.127656,
+   "lng": 101.623325
+  },
+  {
+   "id": "R723",
+   "name": "Jejantas Ss 22 (PJ723)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.132152,
+   "lng": 101.620722
+  },
+  {
+   "id": "R67",
+   "name": "Ocbc (PJ67)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.133002,
+   "lng": 101.620497
+  },
+  {
+   "id": "R134",
+   "name": "Lavell Gallery (PJ134)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.135062,
+   "lng": 101.620776
+  },
+  {
+   "id": "R724",
+   "name": "Damansara Uptown (Utara) (PJ724)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.137274,
+   "lng": 101.620646
+  },
+  {
+   "id": "R137",
+   "name": "Terminal Taman Medan (PJ137)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.075537,
+   "lng": 101.633102
+  },
+  {
+   "id": "R730",
+   "name": "Flat Desa Mentari (PJ730)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.084916,
+   "lng": 101.627607
+  },
+  {
+   "id": "R731",
+   "name": "KTM Kg Dato Harun (Utara) (PJ731)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.084208,
+   "lng": 101.633581
+  },
+  {
+   "id": "R733",
+   "name": "Taman Maju Jaya (PJ733)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.083155,
+   "lng": 101.640629
+  },
+  {
+   "id": "R734",
+   "name": "Taman Petaling Utama (PJ734)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.081794,
+   "lng": 101.649809
+  },
+  {
+   "id": "R412",
+   "name": "Apt Inai Court (PJ412)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.085098,
+   "lng": 101.654377
+  },
+  {
+   "id": "R413",
+   "name": "Uitm PJ (Opp) (PJ413)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.086949,
+   "lng": 101.652272
+  },
+  {
+   "id": "R415",
+   "name": "Terminal Bas (Opp) (PJ415)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.086895,
+   "lng": 101.646789
+  },
+  {
+   "id": "R456",
+   "name": "Perpustakaan Komuniti PJ (Opp) (PJ456)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.090344,
+   "lng": 101.64598
+  },
+  {
+   "id": "R460",
+   "name": "Kompleks Arena PJ (Opp) (PJ460)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.09203,
+   "lng": 101.645533
+  },
+  {
+   "id": "R432",
+   "name": "Wisma Perkeso (Opp) (PJ432)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.095074,
+   "lng": 101.646502
+  },
+  {
+   "id": "R434",
+   "name": "Dewan Sivik Mbpj (PJ434)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.098113,
+   "lng": 101.645854
+  },
+  {
+   "id": "R302",
+   "name": "Quill 9 (PJ302)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.114216,
+   "lng": 101.632624
+  },
+  {
+   "id": "R210",
+   "name": "Hotel Lisa De Inn (PJ210)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118249,
+   "lng": 101.630639
+  },
+  {
+   "id": "R211",
+   "name": "Flat Seksyen 17 (Selatan) (PJ211)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118937,
+   "lng": 101.633375
+  },
+  {
+   "id": "R212",
+   "name": "Jaya One Mall (Opp) (PJ212)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118939,
+   "lng": 101.635496
+  },
+  {
+   "id": "R237",
+   "name": "Pusat Asasi UIA (Selatan) (PJ237)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118802,
+   "lng": 101.639562
+  },
+  {
+   "id": "R238",
+   "name": "Masjid Kolej Islam (PJ238)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118732,
+   "lng": 101.640579
+  },
+  {
+   "id": "R245",
+   "name": "SMK Sultan Abd Samad (Timur) (PJ245)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118566,
+   "lng": 101.645001
+  },
+  {
+   "id": "R247",
+   "name": "Mahsa University (Timur) (PJ247)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117022,
+   "lng": 101.649783
+  },
+  {
+   "id": "R248",
+   "name": "PPUM Main Gate (PJ248)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.114452,
+   "lng": 101.651002
+  },
+  {
+   "id": "R472",
+   "name": "PJ Church (PJ472)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.107377,
+   "lng": 101.653807
+  },
+  {
+   "id": "R474",
+   "name": "SK La Salle (Selatan) (PJ474)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.100103,
+   "lng": 101.652639
+  },
+  {
+   "id": "R448",
+   "name": "SMK (P) Assunta (Opp) (PJ448)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.098801,
+   "lng": 101.650389
+  },
+  {
+   "id": "R133",
+   "name": "Sheraton PJ (PJ133)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.103207,
+   "lng": 101.640056
+  },
+  {
+   "id": "R445",
+   "name": "LRT Taman Jaya (PJ445)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.103876,
+   "lng": 101.644993
+  },
+  {
+   "id": "R757",
+   "name": "Wisma Iem (PJ757)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.098985,
+   "lng": 101.646956
+  },
+  {
+   "id": "R451",
+   "name": "Wisma Perkeso (PJ451)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.094789,
+   "lng": 101.646736
+  },
+  {
+   "id": "R452",
+   "name": "Kompleks Arena PJ (PJ452)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.092533,
+   "lng": 101.645975
+  },
+  {
+   "id": "R453",
+   "name": "Perpustakaan Komuniti PJ (PJ453)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.090806,
+   "lng": 101.646049
+  },
+  {
+   "id": "R469",
+   "name": "Terminal Bas (PJ469)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.087051,
+   "lng": 101.647131
+  },
+  {
+   "id": "R455",
+   "name": "Mahkamah Syariah (PJ455)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.086795,
+   "lng": 101.650753
+  },
+  {
+   "id": "R737",
+   "name": "Flat Taman Peransang (PJ737)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.081438,
+   "lng": 101.648319
+  },
+  {
+   "id": "R739",
+   "name": "Taman Dato Harun (PJ739)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.08359,
+   "lng": 101.635279
+  },
+  {
+   "id": "R741",
+   "name": "Desa Mentari Fasa 4 (Utara) (PJ741)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.084378,
+   "lng": 101.628116
+  },
+  {
+   "id": "R749",
+   "name": "Wisma Mcis (PJ749)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.101027,
+   "lng": 101.642235
+  },
+  {
+   "id": "R716",
+   "name": "Menara Amfirst (PJ716)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118122,
+   "lng": 101.629172
+  },
+  {
+   "id": "R312",
+   "name": "Medan Selera Seksyen 19 (PJ312)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118849,
+   "lng": 101.628699
+  },
+  {
+   "id": "R313",
+   "name": "Komersial Seksyen 19 (PJ313)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118281,
+   "lng": 101.626272
+  },
+  {
+   "id": "R771",
+   "name": "Komersial Ss2 (Public Bank) (PJ771)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.120713,
+   "lng": 101.621792
+  },
+  {
+   "id": "R1900004",
+   "name": "Ss2",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.116222,
+   "lng": 101.622244
+  },
+  {
+   "id": "R712",
+   "name": "Balai Polis Seapark (PJ712)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117036,
+   "lng": 101.623111
+  },
+  {
+   "id": "R349",
+   "name": "Medan Selera Seksyen 19 (PJ349)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.119018,
+   "lng": 101.628689
+  },
+  {
+   "id": "R436",
+   "name": "LRT Asia Jaya (PJ436)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.104548,
+   "lng": 101.63843
+  },
+  {
+   "id": "R267",
+   "name": "Plaza 33 (PJ267)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.110434,
+   "lng": 101.638836
+  },
+  {
+   "id": "R268",
+   "name": "PJ Midtown (PJ268)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.113255,
+   "lng": 101.641136
+  },
+  {
+   "id": "R269",
+   "name": "Nissan Service PJ (PJ269)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.116491,
+   "lng": 101.643032
+  },
+  {
+   "id": "R239",
+   "name": "Pusat Asasi UIA (PJ239)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.119615,
+   "lng": 101.643201
+  },
+  {
+   "id": "R619",
+   "name": "Eastin Hotel (PJ619)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.127502,
+   "lng": 101.645319
+  },
+  {
+   "id": "R823",
+   "name": "MRT Phileo Damansara Pintu A (PJ823)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.128421,
+   "lng": 101.642747
+  },
+  {
+   "id": "R620",
+   "name": "Kg Seri Damansara (PJ620)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.131587,
+   "lng": 101.631946
+  },
+  {
+   "id": "R1005765",
+   "name": "Perumahan Seksyen 17/26",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.128111,
+   "lng": 101.630067
+  },
+  {
+   "id": "R1005766",
+   "name": "Perumahan Seksyen 17/21I",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.126167,
+   "lng": 101.629825
+  },
+  {
+   "id": "R1005768",
+   "name": "The Hub Ss2",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.123977,
+   "lng": 101.629384
+  },
+  {
+   "id": "R1005767",
+   "name": "Pangsapuri Damansara Bistari",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.122104,
+   "lng": 101.629143
+  },
+  {
+   "id": "R1005769",
+   "name": "Komersial Seksyen 17/45",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.119964,
+   "lng": 101.629679
+  },
+  {
+   "id": "R713",
+   "name": "Menara Am First (PJ713)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118036,
+   "lng": 101.629488
+  },
+  {
+   "id": "R246",
+   "name": "Mahsa Avenue (PJ246)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118239,
+   "lng": 101.648064
+  },
+  {
+   "id": "R254",
+   "name": "Condominium Ehsan Ria (PJ254)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.109897,
+   "lng": 101.644861
+  },
+  {
+   "id": "R297",
+   "name": "LRT Taman Paramount (PJ297)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.104797,
+   "lng": 101.623247
+  },
+  {
+   "id": "R348",
+   "name": "Seksyen 19 (PJ348)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118055,
+   "lng": 101.625243
+  },
+  {
+   "id": "R2147",
+   "name": "Midvalley North Court (KL2147)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.119758,
+   "lng": 101.677393
+  },
+  {
+   "id": "R258",
+   "name": "PPUM (PJ258)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.114309,
+   "lng": 101.650787
+  },
+  {
+   "id": "R260",
+   "name": "Mahsa Avenue (Opp) (PJ260)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117962,
+   "lng": 101.648049
+  },
+  {
+   "id": "R263",
+   "name": "SMK Sultan Abd Samad (PJ263)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118222,
+   "lng": 101.645127
+  },
+  {
+   "id": "R270",
+   "name": "Masjid Kolej Islam (Opp) (PJ270)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118476,
+   "lng": 101.641036
+  },
+  {
+   "id": "R271",
+   "name": "Lembaga Farmasi Malaysia (PJ271)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118512,
+   "lng": 101.639473
+  },
+  {
+   "id": "R272",
+   "name": "Jaya One Mall (PJ272)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118685,
+   "lng": 101.635364
+  },
+  {
+   "id": "R715",
+   "name": "Atwater (PJ715)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.118495,
+   "lng": 101.632277
+  },
+  {
+   "id": "R274",
+   "name": "Sin Chew Daily (PJ274)",
+   "stop": true,
+   "kind": "rapid",
+   "lat": 3.117831,
+   "lng": 101.630547
+  },
+  {
+   "id": "SKJ21",
+   "name": "LRT Asia Jaya",
+   "stop": false,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.104343,
+   "lng": 101.637695
+  },
+  {
+   "id": "SKJ20",
+   "name": "LRT Taman Jaya",
+   "stop": false,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.104086,
+   "lng": 101.645248
+  },
+  {
+   "id": "SKJ19",
+   "name": "LRT Universiti",
+   "stop": false,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.114616,
+   "lng": 101.661639
+  },
+  {
+   "id": "SKJ18",
+   "name": "LRT Kerinchi",
+   "stop": false,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.115506,
+   "lng": 101.668572
+  },
+  {
+   "id": "SKJ17",
+   "name": "LRT Abdullah Hukum",
+   "stop": false,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.118735,
+   "lng": 101.672897
+  },
+  {
+   "id": "SKJ16",
+   "name": "LRT Bangsar - Bank Rakyat",
+   "stop": false,
+   "kind": "rail",
+   "line": "Kelana Jaya line",
+   "lat": 3.127588,
+   "lng": 101.679062
+  },
+  {
+   "id": "SKG12",
+   "name": "MRT Phileo Damansara",
+   "stop": false,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.129864,
+   "lng": 101.642471
+  },
+  {
+   "id": "SKG13",
+   "name": "MRT Pusat Bandar Damansara",
+   "stop": false,
+   "kind": "rail",
+   "line": "Kajang line",
+   "lat": 3.143444,
+   "lng": 101.662857
   }
  ],
  "faculties": {
@@ -8327,2555 +9667,3610 @@
      "to": "23:30",
      "every": 30
     }
-   ],
-   "shape": [
-    [
-     [
-      3.11402,
-      101.66221
-     ],
-     [
-      3.11402,
-      101.66221
-     ],
-     [
-      3.11409,
-      101.66218
-     ],
-     [
-      3.11416,
-      101.66217
-     ],
-     [
-      3.1143,
-      101.66216
-     ],
-     [
-      3.11434,
-      101.66216
-     ],
-     [
-      3.11438,
-      101.66217
-     ],
-     [
-      3.11448,
-      101.66219
-     ],
-     [
-      3.11453,
-      101.66219
-     ],
-     [
-      3.11454,
-      101.66219
-     ],
-     [
-      3.11454,
-      101.66226
-     ],
-     [
-      3.11456,
-      101.66226
-     ],
-     [
-      3.11456,
-      101.6623
-     ],
-     [
-      3.11459,
-      101.66232
-     ],
-     [
-      3.11465,
-      101.6623
-     ],
-     [
-      3.11468,
-      101.66233
-     ],
-     [
-      3.11469,
-      101.66236
-     ],
-     [
-      3.11473,
-      101.66246
-     ],
-     [
-      3.11483,
-      101.66239
-     ],
-     [
-      3.11489,
-      101.66239
-     ],
-     [
-      3.11526,
-      101.66239
-     ],
-     [
-      3.1154,
-      101.66237
-     ],
-     [
-      3.11558,
-      101.66229
-     ],
-     [
-      3.1156,
-      101.66226
-     ],
-     [
-      3.11565,
-      101.6622
-     ],
-     [
-      3.11566,
-      101.66219
-     ],
-     [
-      3.11569,
-      101.66216
-     ],
-     [
-      3.11582,
-      101.66225
-     ],
-     [
-      3.11588,
-      101.66227
-     ],
-     [
-      3.11616,
-      101.6623
-     ],
-     [
-      3.11625,
-      101.66232
-     ],
-     [
-      3.11655,
-      101.66244
-     ],
-     [
-      3.11676,
-      101.66247
-     ],
-     [
-      3.11685,
-      101.6625
-     ],
-     [
-      3.11713,
-      101.66262
-     ]
-    ],
-    [
-     [
-      3.11713,
-      101.66262
-     ],
-     [
-      3.11721,
-      101.66265
-     ],
-     [
-      3.11778,
-      101.66308
-     ],
-     [
-      3.11806,
-      101.6633
-     ],
-     [
-      3.11819,
-      101.66339
-     ],
-     [
-      3.11823,
-      101.66341
-     ],
-     [
-      3.11827,
-      101.66342
-     ],
-     [
-      3.11833,
-      101.66344
-     ],
-     [
-      3.11837,
-      101.66344
-     ],
-     [
-      3.11841,
-      101.66343
-     ],
-     [
-      3.11844,
-      101.66342
-     ],
-     [
-      3.11853,
-      101.66336
-     ],
-     [
-      3.11859,
-      101.66332
-     ],
-     [
-      3.11863,
-      101.66328
-     ],
-     [
-      3.11866,
-      101.66323
-     ],
-     [
-      3.11868,
-      101.66311
-     ],
-     [
-      3.11869,
-      101.66306
-     ],
-     [
-      3.11869,
-      101.66301
-     ],
-     [
-      3.11871,
-      101.66296
-     ],
-     [
-      3.11872,
-      101.66291
-     ],
-     [
-      3.11874,
-      101.66289
-     ],
-     [
-      3.11875,
-      101.66285
-     ],
-     [
-      3.11875,
-      101.66281
-     ],
-     [
-      3.11877,
-      101.66281
-     ],
-     [
-      3.11877,
-      101.66276
-     ],
-     [
-      3.11875,
-      101.66276
-     ],
-     [
-      3.11875,
-      101.66273
-     ],
-     [
-      3.11875,
-      101.66271
-     ],
-     [
-      3.11876,
-      101.6626
-     ],
-     [
-      3.11877,
-      101.66256
-     ],
-     [
-      3.11878,
-      101.66253
-     ],
-     [
-      3.11878,
-      101.6622
-     ],
-     [
-      3.11861,
-      101.66206
-     ],
-     [
-      3.11861,
-      101.66198
-     ],
-     [
-      3.11861,
-      101.66196
-     ],
-     [
-      3.1186,
-      101.6618
-     ],
-     [
-      3.1186,
-      101.66177
-     ],
-     [
-      3.1186,
-      101.66171
-     ],
-     [
-      3.11878,
-      101.66164
-     ],
-     [
-      3.11875,
-      101.66121
-     ],
-     [
-      3.11875,
-      101.66116
-     ],
-     [
-      3.11874,
-      101.66106
-     ]
-    ],
-    [
-     [
-      3.11877,
-      101.66106
-     ],
-     [
-      3.11877,
-      101.66103
-     ],
-     [
-      3.11875,
-      101.66091
-     ],
-     [
-      3.11873,
-      101.66079
-     ],
-     [
-      3.1187,
-      101.66069
-     ],
-     [
-      3.11866,
-      101.66056
-     ],
-     [
-      3.11856,
-      101.66031
-     ],
-     [
-      3.11831,
-      101.65977
-     ],
-     [
-      3.11828,
-      101.65967
-     ],
-     [
-      3.11823,
-      101.6595
-     ],
-     [
-      3.1182,
-      101.65932
-     ]
-    ],
-    [
-     [
-      3.1182,
-      101.65932
-     ],
-     [
-      3.1182,
-      101.65932
-     ],
-     [
-      3.1182,
-      101.65925
-     ],
-     [
-      3.1182,
-      101.65918
-     ],
-     [
-      3.11823,
-      101.65904
-     ],
-     [
-      3.11825,
-      101.65896
-     ],
-     [
-      3.11829,
-      101.65878
-     ],
-     [
-      3.11834,
-      101.65865
-     ],
-     [
-      3.11835,
-      101.65861
-     ],
-     [
-      3.11839,
-      101.65853
-     ],
-     [
-      3.11901,
-      101.65709
-     ],
-     [
-      3.11906,
-      101.65691
-     ],
-     [
-      3.11906,
-      101.65683
-     ],
-     [
-      3.11909,
-      101.65645
-     ],
-     [
-      3.11914,
-      101.65567
-     ],
-     [
-      3.11914,
-      101.65565
-     ],
-     [
-      3.11915,
-      101.65559
-     ]
-    ],
-    [
-     [
-      3.11915,
-      101.65559
-     ],
-     [
-      3.11921,
-      101.65492
-     ],
-     [
-      3.11921,
-      101.65487
-     ],
-     [
-      3.11923,
-      101.65476
-     ],
-     [
-      3.11925,
-      101.6547
-     ],
-     [
-      3.11929,
-      101.65465
-     ],
-     [
-      3.11936,
-      101.6546
-     ],
-     [
-      3.11943,
-      101.6546
-     ],
-     [
-      3.11956,
-      101.65459
-     ],
-     [
-      3.11971,
-      101.65461
-     ],
-     [
-      3.11987,
-      101.65462
-     ],
-     [
-      3.12062,
-      101.65463
-     ],
-     [
-      3.12082,
-      101.65463
-     ],
-     [
-      3.12107,
-      101.65463
-     ],
-     [
-      3.12119,
-      101.65463
-     ],
-     [
-      3.1212,
-      101.65463
-     ],
-     [
-      3.12128,
-      101.6546
-     ],
-     [
-      3.12135,
-      101.65457
-     ],
-     [
-      3.1214,
-      101.65453
-     ],
-     [
-      3.12144,
-      101.65444
-     ],
-     [
-      3.12148,
-      101.6543
-     ],
-     [
-      3.12151,
-      101.65421
-     ],
-     [
-      3.12154,
-      101.65415
-     ],
-     [
-      3.12156,
-      101.6541
-     ],
-     [
-      3.12161,
-      101.65399
-     ],
-     [
-      3.12166,
-      101.65392
-     ],
-     [
-      3.12169,
-      101.65386
-     ],
-     [
-      3.1217,
-      101.65379
-     ],
-     [
-      3.12169,
-      101.65372
-     ],
-     [
-      3.12167,
-      101.65367
-     ],
-     [
-      3.1216,
-      101.65356
-     ],
-     [
-      3.12152,
-      101.65355
-     ],
-     [
-      3.1214,
-      101.65353
-     ],
-     [
-      3.12133,
-      101.65353
-     ],
-     [
-      3.12123,
-      101.65353
-     ],
-     [
-      3.12112,
-      101.65353
-     ]
-    ],
-    [
-     [
-      3.12112,
-      101.65353
-     ],
-     [
-      3.12123,
-      101.65353
-     ],
-     [
-      3.12133,
-      101.65353
-     ],
-     [
-      3.1214,
-      101.65353
-     ],
-     [
-      3.12152,
-      101.65355
-     ],
-     [
-      3.1216,
-      101.65356
-     ],
-     [
-      3.1217,
-      101.65361
-     ],
-     [
-      3.12175,
-      101.65364
-     ],
-     [
-      3.12181,
-      101.65367
-     ],
-     [
-      3.12175,
-      101.65376
-     ],
-     [
-      3.12169,
-      101.65386
-     ],
-     [
-      3.12166,
-      101.65392
-     ],
-     [
-      3.12161,
-      101.65399
-     ],
-     [
-      3.12156,
-      101.6541
-     ],
-     [
-      3.12154,
-      101.65415
-     ],
-     [
-      3.12151,
-      101.65421
-     ],
-     [
-      3.12148,
-      101.6543
-     ],
-     [
-      3.12147,
-      101.65446
-     ],
-     [
-      3.12148,
-      101.65455
-     ],
-     [
-      3.12148,
-      101.65459
-     ],
-     [
-      3.12149,
-      101.65464
-     ],
-     [
-      3.12153,
-      101.65484
-     ],
-     [
-      3.1216,
-      101.65498
-     ],
-     [
-      3.12164,
-      101.65506
-     ],
-     [
-      3.12168,
-      101.65513
-     ],
-     [
-      3.12173,
-      101.65523
-     ],
-     [
-      3.12175,
-      101.65528
-     ],
-     [
-      3.12178,
-      101.65533
-     ],
-     [
-      3.1218,
-      101.65536
-     ],
-     [
-      3.12181,
-      101.65541
-     ],
-     [
-      3.12182,
-      101.65546
-     ],
-     [
-      3.12183,
-      101.6555
-     ],
-     [
-      3.12184,
-      101.65566
-     ],
-     [
-      3.12184,
-      101.65573
-     ],
-     [
-      3.12183,
-      101.65654
-     ],
-     [
-      3.12182,
-      101.65712
-     ],
-     [
-      3.12182,
-      101.65717
-     ],
-     [
-      3.12182,
-      101.65718
-     ]
-    ],
-    [
-     [
-      3.12182,
-      101.65718
-     ],
-     [
-      3.12181,
-      101.65736
-     ],
-     [
-      3.12181,
-      101.65741
-     ],
-     [
-      3.1218,
-      101.65764
-     ],
-     [
-      3.12179,
-      101.65775
-     ],
-     [
-      3.12177,
-      101.6579
-     ],
-     [
-      3.12175,
-      101.65803
-     ],
-     [
-      3.12174,
-      101.65809
-     ],
-     [
-      3.12172,
-      101.65816
-     ],
-     [
-      3.12168,
-      101.65834
-     ]
-    ],
-    [
-     [
-      3.12168,
-      101.65834
-     ],
-     [
-      3.12168,
-      101.65834
-     ],
-     [
-      3.12167,
-      101.65842
-     ],
-     [
-      3.12165,
-      101.6585
-     ],
-     [
-      3.12163,
-      101.65872
-     ],
-     [
-      3.12164,
-      101.65896
-     ],
-     [
-      3.12168,
-      101.6592
-     ],
-     [
-      3.12178,
-      101.6597
-     ],
-     [
-      3.1218,
-      101.65984
-     ],
-     [
-      3.1218,
-      101.65994
-     ],
-     [
-      3.12178,
-      101.66003
-     ],
-     [
-      3.12174,
-      101.66015
-     ],
-     [
-      3.12169,
-      101.66026
-     ],
-     [
-      3.12161,
-      101.66035
-     ],
-     [
-      3.12155,
-      101.6604
-     ],
-     [
-      3.1215,
-      101.66044
-     ],
-     [
-      3.1214,
-      101.66052
-     ],
-     [
-      3.1213,
-      101.66055
-     ],
-     [
-      3.12127,
-      101.66056
-     ],
-     [
-      3.12117,
-      101.66059
-     ],
-     [
-      3.12103,
-      101.66064
-     ],
-     [
-      3.12097,
-      101.66066
-     ],
-     [
-      3.12082,
-      101.6607
-     ],
-     [
-      3.12075,
-      101.6607
-     ],
-     [
-      3.12064,
-      101.66076
-     ],
-     [
-      3.12044,
-      101.66082
-     ],
-     [
-      3.12037,
-      101.66085
-     ],
-     [
-      3.1203,
-      101.66089
-     ],
-     [
-      3.12024,
-      101.66093
-     ],
-     [
-      3.1202,
-      101.66098
-     ],
-     [
-      3.12016,
-      101.66103
-     ],
-     [
-      3.12012,
-      101.6611
-     ],
-     [
-      3.11987,
-      101.66154
-     ],
-     [
-      3.11978,
-      101.66168
-     ],
-     [
-      3.1197,
-      101.66177
-     ],
-     [
-      3.11962,
-      101.66185
-     ],
-     [
-      3.11948,
-      101.66195
-     ],
-     [
-      3.11934,
-      101.66205
-     ],
-     [
-      3.11919,
-      101.66214
-     ],
-     [
-      3.11901,
-      101.66223
-     ],
-     [
-      3.11898,
-      101.66224
-     ],
-     [
-      3.11892,
-      101.66227
-     ],
-     [
-      3.11886,
-      101.66232
-     ],
-     [
-      3.11883,
-      101.66237
-     ],
-     [
-      3.11882,
-      101.6626
-     ],
-     [
-      3.11882,
-      101.66266
-     ],
-     [
-      3.11881,
-      101.66272
-     ],
-     [
-      3.1188,
-      101.6628
-     ],
-     [
-      3.1188,
-      101.66283
-     ],
-     [
-      3.11878,
-      101.66296
-     ],
-     [
-      3.11876,
-      101.66303
-     ],
-     [
-      3.11872,
-      101.66325
-     ],
-     [
-      3.1187,
-      101.66335
-     ],
-     [
-      3.11869,
-      101.66344
-     ],
-     [
-      3.1187,
-      101.66354
-     ],
-     [
-      3.11872,
-      101.66364
-     ],
-     [
-      3.11877,
-      101.66375
-     ],
-     [
-      3.11879,
-      101.66381
-     ],
-     [
-      3.1188,
-      101.66386
-     ],
-     [
-      3.1188,
-      101.6639
-     ],
-     [
-      3.11879,
-      101.66396
-     ],
-     [
-      3.11876,
-      101.66402
-     ],
-     [
-      3.11871,
-      101.66406
-     ],
-     [
-      3.11864,
-      101.66412
-     ],
-     [
-      3.11853,
-      101.66414
-     ],
-     [
-      3.11852,
-      101.66425
-     ],
-     [
-      3.11851,
-      101.6644
-     ],
-     [
-      3.11844,
-      101.6648
-     ],
-     [
-      3.1184,
-      101.66503
-     ],
-     [
-      3.11837,
-      101.66518
-     ],
-     [
-      3.11835,
-      101.66524
-     ],
-     [
-      3.11834,
-      101.66529
-     ],
-     [
-      3.11826,
-      101.66529
-     ],
-     [
-      3.11822,
-      101.66528
-     ],
-     [
-      3.11818,
-      101.66527
-     ],
-     [
-      3.11811,
-      101.66524
-     ],
-     [
-      3.11809,
-      101.66522
-     ],
-     [
-      3.11806,
-      101.6652
-     ],
-     [
-      3.11803,
-      101.66515
-     ],
-     [
-      3.11801,
-      101.66508
-     ],
-     [
-      3.11798,
-      101.665
-     ],
-     [
-      3.11796,
-      101.66482
-     ],
-     [
-      3.11794,
-      101.66469
-     ],
-     [
-      3.11777,
-      101.66406
-     ],
-     [
-      3.11772,
-      101.66395
-     ],
-     [
-      3.11764,
-      101.66377
-     ],
-     [
-      3.11762,
-      101.66374
-     ],
-     [
-      3.11759,
-      101.66369
-     ],
-     [
-      3.11746,
-      101.66357
-     ],
-     [
-      3.11739,
-      101.66348
-     ],
-     [
-      3.11733,
-      101.66341
-     ],
-     [
-      3.1172,
-      101.66328
-     ],
-     [
-      3.11707,
-      101.66317
-     ],
-     [
-      3.11672,
-      101.66291
-     ],
-     [
-      3.1166,
-      101.66284
-     ],
-     [
-      3.1165,
-      101.66279
-     ],
-     [
-      3.11639,
-      101.66275
-     ],
-     [
-      3.11631,
-      101.66273
-     ],
-     [
-      3.11607,
-      101.66268
-     ],
-     [
-      3.11591,
-      101.66265
-     ],
-     [
-      3.11555,
-      101.66266
-     ],
-     [
-      3.11531,
-      101.66268
-     ],
-     [
-      3.1149,
-      101.66268
-     ],
-     [
-      3.11483,
-      101.66268
-     ],
-     [
-      3.11473,
-      101.66269
-     ],
-     [
-      3.11462,
-      101.66268
-     ],
-     [
-      3.11445,
-      101.66265
-     ],
-     [
-      3.11426,
-      101.66262
-     ],
-     [
-      3.11401,
-      101.66257
-     ],
-     [
-      3.11395,
-      101.66257
-     ],
-     [
-      3.11353,
-      101.66249
-     ],
-     [
-      3.11337,
-      101.66247
-     ],
-     [
-      3.11312,
-      101.66242
-     ],
-     [
-      3.11301,
-      101.6624
-     ],
-     [
-      3.11298,
-      101.6624
-     ],
-     [
-      3.11295,
-      101.6624
-     ],
-     [
-      3.11292,
-      101.66242
-     ],
-     [
-      3.1129,
-      101.66245
-     ],
-     [
-      3.11288,
-      101.66248
-     ],
-     [
-      3.11285,
-      101.66254
-     ],
-     [
-      3.11288,
-      101.66254
-     ],
-     [
-      3.11329,
-      101.66259
-     ]
-    ],
-    [
-     [
-      3.11329,
-      101.66259
-     ],
-     [
-      3.11377,
-      101.66266
-     ],
-     [
-      3.11394,
-      101.66267
-     ],
-     [
-      3.11394,
-      101.66264
-     ],
-     [
-      3.11395,
-      101.66257
-     ],
-     [
-      3.11353,
-      101.66249
-     ],
-     [
-      3.11337,
-      101.66247
-     ],
-     [
-      3.11312,
-      101.66242
-     ],
-     [
-      3.11301,
-      101.6624
-     ],
-     [
-      3.11298,
-      101.6624
-     ],
-     [
-      3.11295,
-      101.6624
-     ],
-     [
-      3.11292,
-      101.66242
-     ],
-     [
-      3.1129,
-      101.66245
-     ],
-     [
-      3.11288,
-      101.66248
-     ],
-     [
-      3.11285,
-      101.66254
-     ],
-     [
-      3.11282,
-      101.66261
-     ],
-     [
-      3.1128,
-      101.66263
-     ],
-     [
-      3.11274,
-      101.66273
-     ],
-     [
-      3.11266,
-      101.66285
-     ],
-     [
-      3.11262,
-      101.6629
-     ],
-     [
-      3.11249,
-      101.66312
-     ],
-     [
-      3.11238,
-      101.66329
-     ],
-     [
-      3.11225,
-      101.66353
-     ],
-     [
-      3.11203,
-      101.66344
-     ],
-     [
-      3.11182,
-      101.66328
-     ],
-     [
-      3.11164,
-      101.6631
-     ],
-     [
-      3.11153,
-      101.663
-     ],
-     [
-      3.11135,
-      101.66295
-     ],
-     [
-      3.11127,
-      101.66295
-     ],
-     [
-      3.11125,
-      101.66295
-     ],
-     [
-      3.11117,
-      101.66298
-     ],
-     [
-      3.11105,
-      101.66305
-     ],
-     [
-      3.11098,
-      101.66314
-     ],
-     [
-      3.11089,
-      101.66325
-     ],
-     [
-      3.11082,
-      101.66335
-     ],
-     [
-      3.11075,
-      101.66344
-     ],
-     [
-      3.11073,
-      101.66347
-     ],
-     [
-      3.11068,
-      101.66353
-     ],
-     [
-      3.11052,
-      101.66374
-     ],
-     [
-      3.11043,
-      101.66387
-     ],
-     [
-      3.11036,
-      101.66401
-     ],
-     [
-      3.11029,
-      101.66418
-     ],
-     [
-      3.11025,
-      101.66429
-     ],
-     [
-      3.1102,
-      101.66445
-     ],
-     [
-      3.11018,
-      101.66457
-     ],
-     [
-      3.11016,
-      101.66471
-     ],
-     [
-      3.11015,
-      101.66485
-     ],
-     [
-      3.11014,
-      101.66506
-     ],
-     [
-      3.11017,
-      101.66517
-     ],
-     [
-      3.11018,
-      101.66518
-     ],
-     [
-      3.11019,
-      101.66519
-     ],
-     [
-      3.11023,
-      101.66519
-     ],
-     [
-      3.11023,
-      101.66523
-     ],
-     [
-      3.11022,
-      101.66528
-     ],
-     [
-      3.11022,
-      101.66535
-     ],
-     [
-      3.11025,
-      101.66559
-     ],
-     [
-      3.11024,
-      101.666
-     ]
-    ],
-    [
-     [
-      3.11024,
-      101.666
-     ],
-     [
-      3.11023,
-      101.66627
-     ],
-     [
-      3.11024,
-      101.66635
-     ],
-     [
-      3.11026,
-      101.6664
-     ],
-     [
-      3.11028,
-      101.66645
-     ],
-     [
-      3.11032,
-      101.6665
-     ],
-     [
-      3.11037,
-      101.66655
-     ],
-     [
-      3.1104,
-      101.66656
-     ],
-     [
-      3.11045,
-      101.66656
-     ],
-     [
-      3.11057,
-      101.66654
-     ],
-     [
-      3.1107,
-      101.6665
-     ],
-     [
-      3.11083,
-      101.66647
-     ],
-     [
-      3.1109,
-      101.66648
-     ],
-     [
-      3.11095,
-      101.6665
-     ],
-     [
-      3.11097,
-      101.66648
-     ],
-     [
-      3.11099,
-      101.66647
-     ],
-     [
-      3.11101,
-      101.66647
-     ],
-     [
-      3.11103,
-      101.66647
-     ],
-     [
-      3.11106,
-      101.66648
-     ],
-     [
-      3.11108,
-      101.66649
-     ],
-     [
-      3.1111,
-      101.66651
-     ],
-     [
-      3.1111,
-      101.66654
-     ],
-     [
-      3.1111,
-      101.66657
-     ],
-     [
-      3.1111,
-      101.6666
-     ],
-     [
-      3.11108,
-      101.66662
-     ],
-     [
-      3.11105,
-      101.66663
-     ],
-     [
-      3.11103,
-      101.66664
-     ],
-     [
-      3.111,
-      101.66664
-     ],
-     [
-      3.11097,
-      101.66663
-     ],
-     [
-      3.11095,
-      101.66662
-     ],
-     [
-      3.11094,
-      101.66659
-     ],
-     [
-      3.11091,
-      101.66658
-     ],
-     [
-      3.11085,
-      101.66657
-     ],
-     [
-      3.1108,
-      101.66658
-     ],
-     [
-      3.11074,
-      101.66659
-     ],
-     [
-      3.11068,
-      101.66662
-     ],
-     [
-      3.11061,
-      101.66665
-     ],
-     [
-      3.11045,
-      101.66667
-     ],
-     [
-      3.1104,
-      101.66667
-     ],
-     [
-      3.11038,
-      101.66667
-     ],
-     [
-      3.11036,
-      101.66667
-     ],
-     [
-      3.11029,
-      101.66668
-     ],
-     [
-      3.11021,
-      101.66675
-     ],
-     [
-      3.11017,
-      101.6668
-     ],
-     [
-      3.11017,
-      101.6668
-     ],
-     [
-      3.11014,
-      101.66685
-     ],
-     [
-      3.1101,
-      101.66692
-     ],
-     [
-      3.11009,
-      101.66713
-     ],
-     [
-      3.11009,
-      101.66726
-     ],
-     [
-      3.11009,
-      101.66738
-     ],
-     [
-      3.11008,
-      101.66751
-     ],
-     [
-      3.11006,
-      101.66759
-     ],
-     [
-      3.11002,
-      101.66767
-     ],
-     [
-      3.10994,
-      101.6678
-     ],
-     [
-      3.10986,
-      101.66791
-     ],
-     [
-      3.10981,
-      101.66797
-     ],
-     [
-      3.10971,
-      101.66804
-     ],
-     [
-      3.10958,
-      101.6681
-     ],
-     [
-      3.10956,
-      101.66811
-     ]
-    ],
-    [
-     [
-      3.10956,
-      101.66811
-     ],
-     [
-      3.10938,
-      101.66817
-     ],
-     [
-      3.10916,
-      101.66821
-     ],
-     [
-      3.1091,
-      101.66822
-     ],
-     [
-      3.10898,
-      101.66823
-     ],
-     [
-      3.10885,
-      101.66823
-     ],
-     [
-      3.10876,
-      101.66823
-     ],
-     [
-      3.1086,
-      101.66823
-     ],
-     [
-      3.10851,
-      101.66823
-     ],
-     [
-      3.1084,
-      101.66822
-     ],
-     [
-      3.10841,
-      101.66811
-     ],
-     [
-      3.10841,
-      101.6677
-     ],
-     [
-      3.10841,
-      101.66688
-     ],
-     [
-      3.10841,
-      101.66684
-     ],
-     [
-      3.10841,
-      101.6668
-     ],
-     [
-      3.1084,
-      101.66654
-     ],
-     [
-      3.1084,
-      101.66617
-     ],
-     [
-      3.1084,
-      101.66608
-     ],
-     [
-      3.1084,
-      101.66602
-     ],
-     [
-      3.1084,
-      101.66591
-     ],
-     [
-      3.1084,
-      101.66571
-     ]
-    ],
-    [
-     [
-      3.1084,
-      101.66571
-     ],
-     [
-      3.1084,
-      101.66534
-     ],
-     [
-      3.1084,
-      101.66532
-     ],
-     [
-      3.10838,
-      101.66466
-     ],
-     [
-      3.10837,
-      101.66459
-     ],
-     [
-      3.10824,
-      101.66376
-     ],
-     [
-      3.10812,
-      101.66338
-     ],
-     [
-      3.10798,
-      101.66301
-     ],
-     [
-      3.1077,
-      101.66234
-     ]
-    ],
-    [
-     [
-      3.1077,
-      101.66234
-     ],
-     [
-      3.10769,
-      101.6623
-     ],
-     [
-      3.10766,
-      101.66224
-     ],
-     [
-      3.10761,
-      101.66217
-     ],
-     [
-      3.10756,
-      101.66209
-     ],
-     [
-      3.10743,
-      101.66192
-     ],
-     [
-      3.10738,
-      101.66187
-     ],
-     [
-      3.10734,
-      101.66183
-     ],
-     [
-      3.10721,
-      101.66175
-     ],
-     [
-      3.10715,
-      101.66171
-     ],
-     [
-      3.10697,
-      101.6616
-     ],
-     [
-      3.1069,
-      101.66157
-     ],
-     [
-      3.10677,
-      101.66152
-     ],
-     [
-      3.10674,
-      101.66152
-     ],
-     [
-      3.10666,
-      101.66151
-     ],
-     [
-      3.1065,
-      101.6615
-     ]
-    ],
-    [
-     [
-      3.1065,
-      101.6615
-     ],
-     [
-      3.10605,
-      101.66147
-     ],
-     [
-      3.10595,
-      101.66141
-     ],
-     [
-      3.10594,
-      101.66141
-     ],
-     [
-      3.10561,
-      101.6614
-     ],
-     [
-      3.10521,
-      101.6614
-     ],
-     [
-      3.10502,
-      101.6614
-     ],
-     [
-      3.10491,
-      101.6614
-     ],
-     [
-      3.10469,
-      101.66141
-     ],
-     [
-      3.10461,
-      101.66144
-     ],
-     [
-      3.10454,
-      101.66145
-     ],
-     [
-      3.10443,
-      101.66145
-     ],
-     [
-      3.10429,
-      101.66145
-     ],
-     [
-      3.10418,
-      101.66144
-     ],
-     [
-      3.10407,
-      101.66141
-     ],
-     [
-      3.10396,
-      101.66137
-     ],
-     [
-      3.10383,
-      101.66133
-     ],
-     [
-      3.10363,
-      101.66121
-     ]
-    ],
-    [
-     [
-      3.10363,
-      101.66121
-     ],
-     [
-      3.10361,
-      101.6612
-     ],
-     [
-      3.10342,
-      101.66109
-     ],
-     [
-      3.10336,
-      101.66105
-     ],
-     [
-      3.10326,
-      101.66097
-     ],
-     [
-      3.10317,
-      101.66086
-     ],
-     [
-      3.10307,
-      101.66078
-     ],
-     [
-      3.10293,
-      101.66069
-     ],
-     [
-      3.10281,
-      101.66062
-     ],
-     [
-      3.10269,
-      101.66058
-     ],
-     [
-      3.1026,
-      101.66056
-     ],
-     [
-      3.10251,
-      101.66054
-     ],
-     [
-      3.10245,
-      101.66056
-     ],
-     [
-      3.1024,
-      101.66057
-     ],
-     [
-      3.10236,
-      101.6606
-     ],
-     [
-      3.10237,
-      101.66088
-     ],
-     [
-      3.10254,
-      101.66319
-     ],
-     [
-      3.10254,
-      101.66331
-     ],
-     [
-      3.10256,
-      101.66349
-     ],
-     [
-      3.10256,
-      101.66357
-     ]
-    ],
-    [
-     [
-      3.10256,
-      101.66357
-     ],
-     [
-      3.10256,
-      101.66359
-     ],
-     [
-      3.10257,
-      101.66374
-     ],
-     [
-      3.10262,
-      101.66458
-     ],
-     [
-      3.10264,
-      101.66568
-     ],
-     [
-      3.10266,
-      101.66608
-     ],
-     [
-      3.10278,
-      101.66611
-     ],
-     [
-      3.10288,
-      101.66611
-     ],
-     [
-      3.10364,
-      101.6661
-     ],
-     [
-      3.10403,
-      101.66608
-     ],
-     [
-      3.10409,
-      101.66608
-     ]
-    ],
-    [
-     [
-      3.10409,
-      101.66608
-     ],
-     [
-      3.10435,
-      101.66608
-     ],
-     [
-      3.10482,
-      101.66608
-     ],
-     [
-      3.10524,
-      101.66608
-     ],
-     [
-      3.10582,
-      101.66608
-     ],
-     [
-      3.10591,
-      101.66608
-     ],
-     [
-      3.10633,
-      101.66608
-     ],
-     [
-      3.10649,
-      101.66608
-     ],
-     [
-      3.10652,
-      101.66608
-     ],
-     [
-      3.10685,
-      101.66609
-     ]
-    ],
-    [
-     [
-      3.10685,
-      101.66609
-     ],
-     [
-      3.10695,
-      101.66609
-     ],
-     [
-      3.10699,
-      101.66609
-     ],
-     [
-      3.10717,
-      101.66608
-     ],
-     [
-      3.10734,
-      101.66608
-     ],
-     [
-      3.10754,
-      101.66608
-     ],
-     [
-      3.10767,
-      101.66608
-     ],
-     [
-      3.1084,
-      101.66608
-     ],
-     [
-      3.10851,
-      101.66608
-     ],
-     [
-      3.10851,
-      101.66741
-     ],
-     [
-      3.10851,
-      101.66757
-     ],
-     [
-      3.10851,
-      101.66811
-     ],
-     [
-      3.10879,
-      101.66812
-     ],
-     [
-      3.10892,
-      101.66812
-     ]
-    ],
-    [
-     [
-      3.10892,
-      101.66812
-     ],
-     [
-      3.10895,
-      101.66812
-     ],
-     [
-      3.10915,
-      101.6681
-     ],
-     [
-      3.10928,
-      101.66807
-     ],
-     [
-      3.10942,
-      101.66803
-     ],
-     [
-      3.1096,
-      101.66796
-     ],
-     [
-      3.10972,
-      101.66789
-     ],
-     [
-      3.10983,
-      101.66778
-     ],
-     [
-      3.1099,
-      101.66767
-     ],
-     [
-      3.10996,
-      101.66753
-     ],
-     [
-      3.10999,
-      101.66742
-     ],
-     [
-      3.11,
-      101.66737
-     ],
-     [
-      3.11,
-      101.66689
-     ],
-     [
-      3.11,
-      101.6668
-     ],
-     [
-      3.11,
-      101.6667
-     ],
-     [
-      3.11,
-      101.66663
-     ],
-     [
-      3.11,
-      101.66654
-     ],
-     [
-      3.11,
-      101.66647
-     ],
-     [
-      3.10999,
-      101.66609
-     ]
-    ],
-    [
-     [
-      3.10999,
-      101.66609
-     ],
-     [
-      3.10999,
-      101.6658
-     ],
-     [
-      3.10999,
-      101.66543
-     ],
-     [
-      3.11,
-      101.66508
-     ],
-     [
-      3.11,
-      101.66485
-     ],
-     [
-      3.11002,
-      101.66462
-     ],
-     [
-      3.11005,
-      101.66444
-     ],
-     [
-      3.1101,
-      101.66427
-     ],
-     [
-      3.11013,
-      101.66418
-     ],
-     [
-      3.11019,
-      101.66405
-     ],
-     [
-      3.11027,
-      101.66391
-     ],
-     [
-      3.11031,
-      101.66385
-     ],
-     [
-      3.11044,
-      101.66364
-     ],
-     [
-      3.11054,
-      101.66351
-     ],
-     [
-      3.11072,
-      101.66328
-     ],
-     [
-      3.11081,
-      101.66317
-     ],
-     [
-      3.11092,
-      101.66303
-     ],
-     [
-      3.111,
-      101.66293
-     ],
-     [
-      3.11114,
-      101.66275
-     ],
-     [
-      3.11125,
-      101.66267
-     ],
-     [
-      3.11137,
-      101.66259
-     ],
-     [
-      3.11148,
-      101.66251
-     ],
-     [
-      3.11153,
-      101.66246
-     ],
-     [
-      3.1117,
-      101.66237
-     ],
-     [
-      3.1118,
-      101.66234
-     ],
-     [
-      3.11191,
-      101.6623
-     ],
-     [
-      3.11198,
-      101.66228
-     ],
-     [
-      3.11209,
-      101.66227
-     ],
-     [
-      3.11226,
-      101.66226
-     ],
-     [
-      3.11238,
-      101.66227
-     ],
-     [
-      3.11251,
-      101.66229
-     ],
-     [
-      3.11252,
-      101.66216
-     ],
-     [
-      3.11253,
-      101.66208
-     ],
-     [
-      3.11238,
-      101.66206
-     ],
-     [
-      3.11228,
-      101.66205
-     ],
-     [
-      3.11228,
-      101.66205
-     ]
-    ],
-    [
-     [
-      3.11228,
-      101.66205
-     ],
-     [
-      3.11203,
-      101.66202
-     ],
-     [
-      3.11201,
-      101.66201
-     ],
-     [
-      3.11199,
-      101.662
-     ],
-     [
-      3.11198,
-      101.66197
-     ],
-     [
-      3.11198,
-      101.66195
-     ],
-     [
-      3.11199,
-      101.66187
-     ],
-     [
-      3.112,
-      101.66176
-     ],
-     [
-      3.11201,
-      101.66165
-     ],
-     [
-      3.11252,
-      101.66172
-     ],
-     [
-      3.11254,
-      101.66172
-     ],
-     [
-      3.11256,
-      101.66174
-     ],
-     [
-      3.11257,
-      101.66176
-     ],
-     [
-      3.11257,
-      101.66179
-     ],
-     [
-      3.11256,
-      101.66183
-     ],
-     [
-      3.11254,
-      101.66202
-     ],
-     [
-      3.11253,
-      101.66208
-     ],
-     [
-      3.11252,
-      101.66216
-     ],
-     [
-      3.11251,
-      101.66229
-     ],
-     [
-      3.11262,
-      101.66226
-     ],
-     [
-      3.11286,
-      101.66228
-     ],
-     [
-      3.11328,
-      101.66233
-     ],
-     [
-      3.11382,
-      101.6624
-     ],
-     [
-      3.11393,
-      101.66242
-     ],
-     [
-      3.11407,
-      101.66228
-     ]
-    ]
    ]
+  },
+  {
+   "id": "750",
+   "operator": "rapid",
+   "name": "Hab Sekysen 2 ~ Hab Pasar Seni",
+   "color": "#006CFF",
+   "loop": false,
+   "stops": [
+    "R14",
+    "R599",
+    "R437",
+    "R442",
+    "R443",
+    "R597",
+    "R1102",
+    "R1110",
+    "R1111",
+    "R1112",
+    "R1113",
+    "R1114",
+    "R1115",
+    "R1117",
+    "R1075",
+    "R1079",
+    "R1090",
+    "R1925",
+    "R2214"
+   ],
+   "offsets": [
+    0,
+    37,
+    41,
+    43,
+    43,
+    45,
+    48,
+    49,
+    49,
+    50,
+    51,
+    51,
+    52,
+    53,
+    55,
+    56,
+    57,
+    58,
+    60
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "06:20",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:40",
+     "to": "08:40",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "18:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "18:20",
+     "to": "18:40",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "19:30",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:00",
+     "to": "22:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "22:30",
+     "to": "22:33",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:00",
+     "to": "06:20",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:40",
+     "to": "07:00",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "07:30",
+     "to": "09:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "09:30",
+     "to": "16:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "16:30",
+     "to": "21:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "21:30",
+     "to": "22:30",
+     "every": 30
+    }
+   ],
+   "towards": "Hab Pasar Seni"
+  },
+  {
+   "id": "750",
+   "operator": "rapid",
+   "name": "Hab Sekysen 2 ~ Hab Pasar Seni",
+   "color": "#006CFF",
+   "loop": false,
+   "stops": [
+    "R2214",
+    "R2144",
+    "R2145",
+    "R1080",
+    "R1082",
+    "R1083",
+    "R1760",
+    "R1095",
+    "R1096",
+    "R1097",
+    "R1098",
+    "R1099",
+    "R1191",
+    "R1441",
+    "R596",
+    "R441",
+    "R84",
+    "R435",
+    "R750",
+    "R598",
+    "R14"
+   ],
+   "offsets": [
+    0,
+    2,
+    2,
+    3,
+    3,
+    4,
+    5,
+    6,
+    6,
+    7,
+    8,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    16,
+    18,
+    60
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "07:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:31",
+     "to": "08:06",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "08:26",
+     "to": "10:26",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "10:31",
+     "to": "19:31",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:36",
+     "to": "20:11",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:31",
+     "to": "20:46",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "21:16",
+     "to": "23:16",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "23:45",
+     "to": "23:49",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:00",
+     "to": "07:00",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "07:26",
+     "to": "07:46",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "08:26",
+     "to": "08:46",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "09:16",
+     "to": "10:46",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "11:01",
+     "to": "17:31",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "17:51",
+     "to": "22:21",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "22:31",
+     "to": "23:31",
+     "every": 30
+    }
+   ],
+   "towards": "Hab Seksyen 2"
+  },
+  {
+   "id": "751",
+   "operator": "rapid",
+   "name": "Taman Sri Muda ~ Hab Pasar Seni",
+   "color": "#006CFF",
+   "loop": false,
+   "stops": [
+    "R411",
+    "R437",
+    "R443",
+    "R597",
+    "R1102",
+    "R1110",
+    "R1111",
+    "R1112",
+    "R1113",
+    "R1114",
+    "R1115",
+    "R1117",
+    "R1075",
+    "R1079",
+    "R1090",
+    "R1925",
+    "R1004348"
+   ],
+   "offsets": [
+    0,
+    43,
+    50,
+    50,
+    51,
+    52,
+    52,
+    53,
+    54,
+    55,
+    57,
+    58,
+    59,
+    62,
+    62,
+    63,
+    70
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "05:45",
+     "to": "06:30",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:45",
+     "to": "08:45",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "09:45",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "10:00",
+     "to": "14:45",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "15:00",
+     "to": "18:30",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "18:50",
+     "to": "19:50",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:10",
+     "to": "20:30",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:45",
+     "to": "22:30",
+     "every": 15
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:00",
+     "to": "06:20",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:40",
+     "to": "08:00",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "08:25",
+     "to": "10:30",
+     "every": 25
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "11:00",
+     "to": "16:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "16:25",
+     "to": "18:30",
+     "every": 25
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "19:00",
+     "to": "19:30",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "20:00",
+     "to": "20:30",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "21:00",
+     "to": "22:30",
+     "every": 30
+    }
+   ],
+   "towards": "Hab Pasar Seni"
+  },
+  {
+   "id": "751",
+   "operator": "rapid",
+   "name": "Taman Sri Muda ~ Hab Pasar Seni",
+   "color": "#006CFF",
+   "loop": false,
+   "stops": [
+    "R1004348",
+    "R2144",
+    "R2145",
+    "R1080",
+    "R1082",
+    "R1003335",
+    "R1083",
+    "R1760",
+    "R1095",
+    "R1096",
+    "R1097",
+    "R1098",
+    "R1099",
+    "R1191",
+    "R1441",
+    "R596",
+    "R441",
+    "R84",
+    "R435",
+    "R750",
+    "R411"
+   ],
+   "offsets": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    10,
+    11,
+    12,
+    15,
+    17,
+    20,
+    21,
+    25,
+    28,
+    30,
+    31,
+    38,
+    80
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "06:45",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "07:45",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "08:25",
+     "to": "10:25",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "10:30",
+     "to": "11:15",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "11:20",
+     "to": "16:05",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "16:30",
+     "to": "20:00",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:10",
+     "to": "21:10",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "21:15",
+     "to": "21:30",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "21:45",
+     "to": "23:30",
+     "every": 15
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:10",
+     "to": "06:40",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "07:01",
+     "to": "07:20",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "08:01",
+     "to": "09:21",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "09:46",
+     "to": "11:51",
+     "every": 25
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "12:21",
+     "to": "17:21",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "17:46",
+     "to": "19:51",
+     "every": 25
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "20:21",
+     "to": "20:51",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "21:10",
+     "to": "21:31",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "22:01",
+     "to": "23:31",
+     "every": 30
+    }
+   ],
+   "towards": "Taman Sri Muda"
+  },
+  {
+   "id": "770",
+   "operator": "rapid",
+   "name": "Subang Mewah USJ 1 ~ Hab Pasar Seni",
+   "color": "#006CFF",
+   "loop": false,
+   "stops": [
+    "R629",
+    "R437",
+    "R443",
+    "R597",
+    "R1535",
+    "R1086",
+    "R1079",
+    "R1090",
+    "R1925",
+    "R2213"
+   ],
+   "offsets": [
+    0,
+    53,
+    56,
+    58,
+    60,
+    61,
+    62,
+    65,
+    67,
+    75
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "06:25",
+     "every": 25
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:50",
+     "to": "07:50",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "08:25",
+     "to": "10:10",
+     "every": 35
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "10:45",
+     "to": "16:00",
+     "every": 35
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "16:35",
+     "to": "19:30",
+     "every": 35
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:10",
+     "to": "20:50",
+     "every": 40
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "21:30",
+     "to": "22:30",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:00",
+     "to": "06:40",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "07:20",
+     "to": "08:00",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "08:45",
+     "to": "09:30",
+     "every": 45
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "10:15",
+     "to": "12:30",
+     "every": 45
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "13:20",
+     "to": "20:50",
+     "every": 50
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "21:40",
+     "to": "22:30",
+     "every": 50
+    }
+   ],
+   "towards": "Hab Pasar Seni"
+  },
+  {
+   "id": "770",
+   "operator": "rapid",
+   "name": "Subang Mewah USJ 1 ~ Hab Pasar Seni",
+   "color": "#006CFF",
+   "loop": false,
+   "stops": [
+    "R2213",
+    "R2144",
+    "R2145",
+    "R1080",
+    "R1082",
+    "R1003335",
+    "R1083",
+    "R1084",
+    "R1085",
+    "R278",
+    "R596",
+    "R441",
+    "R84",
+    "R435",
+    "R750",
+    "R629"
+   ],
+   "offsets": [
+    0,
+    1,
+    4,
+    5,
+    6,
+    6,
+    8,
+    8,
+    12,
+    21,
+    25,
+    29,
+    33,
+    35,
+    36,
+    70
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:20",
+     "to": "07:00",
+     "every": 60
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:20",
+     "to": "07:45",
+     "every": 25
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "08:30",
+     "to": "09:30",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "10:05",
+     "to": "11:50",
+     "every": 35
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "12:10",
+     "to": "17:25",
+     "every": 35
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "18:15",
+     "to": "21:10",
+     "every": 35
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "21:40",
+     "to": "22:00",
+     "every": 40
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "22:30",
+     "to": "23:30",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:20",
+     "to": "06:23",
+     "every": 45
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "07:01",
+     "to": "07:50",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "08:30",
+     "to": "09:10",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "09:55",
+     "to": "10:40",
+     "every": 45
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "11:35",
+     "to": "13:50",
+     "every": 45
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "14:40",
+     "to": "22:10",
+     "every": 50
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "22:50",
+     "to": "23:30",
+     "every": 50
+    }
+   ],
+   "towards": "Subang Mewah USJ 1"
+  },
+  {
+   "id": "772",
+   "operator": "rapid",
+   "name": "Subang Suria Mah Sing ~ Hab Pasar Seni",
+   "color": "#006CFF",
+   "loop": false,
+   "stops": [
+    "R699",
+    "R437",
+    "R443",
+    "R597",
+    "R1102",
+    "R1110",
+    "R1111",
+    "R1112",
+    "R1113",
+    "R1115",
+    "R1117",
+    "R1075",
+    "R1079",
+    "R1090",
+    "R1925",
+    "R2212"
+   ],
+   "offsets": [
+    0,
+    43,
+    44,
+    47,
+    51,
+    53,
+    58,
+    59,
+    60,
+    61,
+    62,
+    64,
+    65,
+    65,
+    67,
+    70
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "05:30",
+     "to": "06:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:15",
+     "to": "06:30",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:45",
+     "to": "07:00",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:20",
+     "to": "08:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "08:30",
+     "to": "09:30",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "10:00",
+     "to": "11:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "11:30",
+     "to": "11:33",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "12:00",
+     "to": "12:20",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "12:40",
+     "to": "13:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "13:30",
+     "to": "14:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "14:30",
+     "to": "15:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "15:20",
+     "to": "16:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "16:20",
+     "to": "17:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:30",
+     "to": "18:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "18:40",
+     "to": "20:00",
+     "every": 40
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:30",
+     "to": "22:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "05:30",
+     "to": "05:50",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:10",
+     "to": "06:35",
+     "every": 25
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "07:00",
+     "to": "09:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "09:30",
+     "to": "12:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "12:35",
+     "to": "13:10",
+     "every": 35
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "13:45",
+     "to": "15:30",
+     "every": 35
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "16:00",
+     "to": "16:30",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "17:00",
+     "to": "17:40",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "18:20",
+     "to": "21:00",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "22:00",
+     "to": "22:04",
+     "every": 60
+    }
+   ],
+   "towards": "Hab Pasar Seni"
+  },
+  {
+   "id": "772",
+   "operator": "rapid",
+   "name": "Subang Suria Mah Sing ~ Hab Pasar Seni",
+   "color": "#006CFF",
+   "loop": false,
+   "stops": [
+    "R2212",
+    "R2144",
+    "R2145",
+    "R1005095",
+    "R1080",
+    "R1082",
+    "R1083",
+    "R1760",
+    "R1095",
+    "R1096",
+    "R1097",
+    "R1098",
+    "R1099",
+    "R1441",
+    "R596",
+    "R441",
+    "R435",
+    "R750",
+    "R699"
+   ],
+   "offsets": [
+    0,
+    2,
+    3,
+    3,
+    4,
+    4,
+    5,
+    7,
+    8,
+    9,
+    10,
+    12,
+    13,
+    14,
+    15,
+    18,
+    19,
+    20,
+    80
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "06:30",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "07:30",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "08:00",
+     "to": "08:30",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "08:45",
+     "to": "09:00",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:30",
+     "to": "10:10",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "10:30",
+     "to": "11:10",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "11:40",
+     "to": "12:40",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "13:00",
+     "to": "13:03",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "13:30",
+     "to": "14:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "14:10",
+     "to": "14:30",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "15:00",
+     "to": "15:40",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "16:10",
+     "to": "16:30",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "16:50",
+     "to": "17:30",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "18:00",
+     "to": "19:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:30",
+     "to": "20:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:30",
+     "to": "21:30",
+     "every": 40
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "22:00",
+     "to": "23:30",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:00",
+     "to": "06:03",
+     "every": 45
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:45",
+     "to": "07:05",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "07:35",
+     "to": "08:00",
+     "every": 25
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "08:30",
+     "to": "10:30",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "11:10",
+     "to": "13:40",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "14:20",
+     "to": "14:55",
+     "every": 35
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "15:35",
+     "to": "17:20",
+     "every": 35
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "17:50",
+     "to": "18:20",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "18:40",
+     "to": "19:10",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "19:50",
+     "to": "22:30",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "23:30",
+     "to": "23:33",
+     "every": 60
+    }
+   ],
+   "towards": "Subang Suria Mah Sing"
+  },
+  {
+   "id": "780",
+   "operator": "rapid",
+   "name": "Kota Damansara ~ Hab Pasar Seni",
+   "color": "#006CFF",
+   "loop": false,
+   "stops": [
+    "R63",
+    "R722",
+    "R630",
+    "R208",
+    "R142",
+    "R726",
+    "R710",
+    "R347",
+    "R581",
+    "R310",
+    "R307",
+    "R298",
+    "R299",
+    "R300",
+    "R301",
+    "R277",
+    "R440",
+    "R249",
+    "R1102",
+    "R1110",
+    "R1111",
+    "R1112",
+    "R1113",
+    "R1115",
+    "R1117",
+    "R1075",
+    "R1079",
+    "R1090",
+    "R1925",
+    "R1004340"
+   ],
+   "offsets": [
+    0,
+    27,
+    28,
+    29,
+    30,
+    31,
+    33,
+    34,
+    35,
+    35,
+    36,
+    36,
+    37,
+    37,
+    38,
+    38,
+    42,
+    44,
+    45,
+    45,
+    46,
+    46,
+    47,
+    47,
+    47,
+    48,
+    48,
+    48,
+    49,
+    50
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "05:30",
+     "to": "06:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:40",
+     "to": "12:00",
+     "every": 40
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "12:45",
+     "to": "15:45",
+     "every": 45
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "16:30",
+     "to": "17:30",
+     "every": 60
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "18:30",
+     "to": "19:30",
+     "every": 60
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:45",
+     "to": "22:00",
+     "every": 75
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "05:30",
+     "to": "06:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:30",
+     "to": "07:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "07:30",
+     "to": "08:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "08:35",
+     "to": "10:20",
+     "every": 35
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "11:00",
+     "to": "13:00",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "13:35",
+     "to": "16:30",
+     "every": 35
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "17:10",
+     "to": "18:30",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "19:05",
+     "to": "20:00",
+     "every": 55
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "21:00",
+     "to": "22:00",
+     "every": 60
+    }
+   ],
+   "towards": "Hab Pasar Seni"
+  },
+  {
+   "id": "780",
+   "operator": "rapid",
+   "name": "Kota Damansara ~ Hab Pasar Seni",
+   "color": "#006CFF",
+   "loop": false,
+   "stops": [
+    "R1004340",
+    "R2144",
+    "R2145",
+    "R1005095",
+    "R1080",
+    "R1082",
+    "R1083",
+    "R1760",
+    "R1095",
+    "R1096",
+    "R1097",
+    "R1098",
+    "R1099",
+    "R1441",
+    "R251",
+    "R252",
+    "R253",
+    "R443",
+    "R441",
+    "R84",
+    "R435",
+    "R437",
+    "R439",
+    "R278",
+    "R283",
+    "R286",
+    "R287",
+    "R288",
+    "R308",
+    "R309",
+    "R711",
+    "R346",
+    "R627",
+    "R723",
+    "R67",
+    "R134",
+    "R724",
+    "R208",
+    "R63"
+   ],
+   "offsets": [
+    0,
+    1,
+    2,
+    3,
+    3,
+    3,
+    3,
+    4,
+    5,
+    6,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    12,
+    13,
+    13,
+    13,
+    14,
+    14,
+    15,
+    16,
+    17,
+    18,
+    18,
+    19,
+    19,
+    20,
+    21,
+    23,
+    25,
+    25,
+    25,
+    25,
+    26,
+    50
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "06:30",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "07:50",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "08:40",
+     "to": "14:00",
+     "every": 40
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "14:45",
+     "to": "17:45",
+     "every": 45
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:11",
+     "to": "20:11",
+     "every": 60
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:51",
+     "to": "21:31",
+     "every": 60
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "22:16",
+     "to": "23:31",
+     "every": 75
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:00",
+     "to": "06:03",
+     "every": 60
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "07:00",
+     "to": "07:30",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "08:20",
+     "to": "09:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "09:30",
+     "to": "10:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "10:35",
+     "to": "12:20",
+     "every": 35
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "13:00",
+     "to": "15:00",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "15:35",
+     "to": "18:30",
+     "every": 35
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "19:10",
+     "to": "20:30",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "21:05",
+     "to": "21:50",
+     "every": 55
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "22:40",
+     "to": "23:30",
+     "every": 60
+    }
+   ],
+   "towards": "Kota Damansara"
+  },
+  {
+   "id": "PJ01",
+   "operator": "rapid",
+   "name": "Terminal Taman Medan ~ Stesen LRT Taman Jaya",
+   "color": "#008716",
+   "loop": false,
+   "stops": [
+    "R137",
+    "R730",
+    "R731",
+    "R733",
+    "R734",
+    "R412",
+    "R413",
+    "R415",
+    "R456",
+    "R460",
+    "R432",
+    "R84",
+    "R434",
+    "R84",
+    "R435",
+    "R437",
+    "R439",
+    "R278",
+    "R302",
+    "R210",
+    "R211",
+    "R212",
+    "R237",
+    "R238",
+    "R245",
+    "R247",
+    "R248",
+    "R249",
+    "R472",
+    "R474",
+    "R448",
+    "R84",
+    "R434",
+    "R84",
+    "R435",
+    "R133",
+    "R445"
+   ],
+   "offsets": [
+    0,
+    3,
+    4,
+    5,
+    6,
+    8,
+    8,
+    9,
+    10,
+    10,
+    11,
+    12,
+    12,
+    13,
+    14,
+    14,
+    15,
+    16,
+    17,
+    17,
+    18,
+    18,
+    19,
+    19,
+    20,
+    21,
+    21,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    26,
+    27,
+    28,
+    30
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "06:15",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:30",
+     "to": "06:45",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "08:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "08:15",
+     "to": "08:30",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "08:45",
+     "to": "09:00",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:20",
+     "to": "12:40",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "13:00",
+     "to": "13:20",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "13:40",
+     "to": "14:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "14:20",
+     "to": "15:40",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "16:00",
+     "to": "18:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "18:30",
+     "to": "19:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:30",
+     "to": "20:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:30",
+     "to": "21:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "09:30",
+     "to": "12:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "12:25",
+     "to": "17:00",
+     "every": 25
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "17:30",
+     "to": "21:00",
+     "every": 30
+    }
+   ],
+   "towards": "Stesen LRT Taman Jaya"
+  },
+  {
+   "id": "PJ01",
+   "operator": "rapid",
+   "name": "Terminal Taman Medan ~ Stesen LRT Taman Jaya",
+   "color": "#008716",
+   "loop": false,
+   "stops": [
+    "R445",
+    "R84",
+    "R434",
+    "R757",
+    "R451",
+    "R452",
+    "R453",
+    "R469",
+    "R455",
+    "R411",
+    "R737",
+    "R739",
+    "R741",
+    "R137"
+   ],
+   "offsets": [
+    0,
+    3,
+    4,
+    6,
+    7,
+    7,
+    8,
+    9,
+    10,
+    11,
+    14,
+    17,
+    19,
+    25
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:36",
+     "to": "06:51",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:16",
+     "to": "07:31",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:56",
+     "to": "08:56",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:11",
+     "to": "09:16",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:31",
+     "to": "09:46",
+     "every": 15
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "10:06",
+     "to": "13:26",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "13:36",
+     "to": "13:56",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "14:26",
+     "to": "14:36",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "14:56",
+     "to": "16:16",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "16:46",
+     "to": "18:46",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:16",
+     "to": "19:46",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "20:11",
+     "to": "20:36",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "21:06",
+     "to": "21:36",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:36",
+     "to": "09:36",
+     "every": 20
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "10:06",
+     "to": "12:36",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "13:01",
+     "to": "17:36",
+     "every": 25
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "18:06",
+     "to": "21:36",
+     "every": 30
+    }
+   ],
+   "towards": "Terminal Taman Medan"
+  },
+  {
+   "id": "PJ02",
+   "operator": "rapid",
+   "name": "Stesen LRT Taman Jaya ~ PPUM via SS2 PJ",
+   "color": "#008716",
+   "loop": true,
+   "stops": [
+    "R445",
+    "R749",
+    "R437",
+    "R439",
+    "R278",
+    "R302",
+    "R716",
+    "R312",
+    "R313",
+    "R771",
+    "R347",
+    "R1900004",
+    "R712",
+    "R349",
+    "R210",
+    "R211",
+    "R212",
+    "R237",
+    "R238",
+    "R245",
+    "R247",
+    "R251",
+    "R252",
+    "R253",
+    "R443",
+    "R445"
+   ],
+   "offsets": [
+    0,
+    2,
+    5,
+    7,
+    8,
+    10,
+    12,
+    13,
+    14,
+    16,
+    18,
+    19,
+    20,
+    21,
+    23,
+    25,
+    25,
+    27,
+    28,
+    29,
+    31,
+    33,
+    34,
+    35,
+    36,
+    40
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "08:00",
+     "every": 20
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "08:25",
+     "to": "15:30",
+     "every": 25
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "16:00",
+     "to": "21:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "09:35",
+     "to": "18:55",
+     "every": 35
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "19:30",
+     "to": "21:00",
+     "every": 30
+    }
+   ]
+  },
+  {
+   "id": "T786",
+   "operator": "rapid",
+   "name": "Stesen LRT Asia Jaya ~ Stesen MRT Phileo Damansara",
+   "color": "#008716",
+   "loop": true,
+   "stops": [
+    "R436",
+    "R439",
+    "R267",
+    "R268",
+    "R269",
+    "R239",
+    "R619",
+    "R823",
+    "R620",
+    "R1005765",
+    "R1005766",
+    "R1005768",
+    "R1005767",
+    "R1005769",
+    "R713",
+    "R210",
+    "R211",
+    "R212",
+    "R237",
+    "R238",
+    "R245",
+    "R246",
+    "R247",
+    "R248",
+    "R251",
+    "R252",
+    "R253",
+    "R254",
+    "R443",
+    "R441",
+    "R84",
+    "R435",
+    "R436"
+   ],
+   "offsets": [
+    0,
+    1,
+    1,
+    1,
+    2,
+    2,
+    3,
+    3,
+    5,
+    5,
+    5,
+    6,
+    6,
+    6,
+    6,
+    6,
+    7,
+    7,
+    7,
+    7,
+    8,
+    8,
+    8,
+    9,
+    9,
+    9,
+    9,
+    10,
+    10,
+    10,
+    11,
+    12,
+    12
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:40",
+     "to": "17:30",
+     "every": 40
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:30",
+     "to": "19:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:40",
+     "to": "20:30",
+     "every": 50
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "21:30",
+     "to": "23:30",
+     "every": 60
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "09:40",
+     "to": "17:30",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "17:30",
+     "to": "19:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "19:40",
+     "to": "20:30",
+     "every": 50
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "21:30",
+     "to": "23:30",
+     "every": 60
+    }
+   ]
+  },
+  {
+   "id": "T790",
+   "operator": "rapid",
+   "name": "Stesen LRT Paramount ~ Mid Valley",
+   "color": "#008716",
+   "loop": false,
+   "stops": [
+    "R297",
+    "R308",
+    "R309",
+    "R711",
+    "R712",
+    "R771",
+    "R347",
+    "R712",
+    "R348",
+    "R349",
+    "R713",
+    "R210",
+    "R211",
+    "R212",
+    "R237",
+    "R238",
+    "R245",
+    "R246",
+    "R247",
+    "R248",
+    "R249",
+    "R2147"
+   ],
+   "offsets": [
+    0,
+    2,
+    3,
+    3,
+    5,
+    6,
+    8,
+    9,
+    10,
+    11,
+    11,
+    12,
+    13,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    19,
+    30
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "06:30",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "08:30",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "10:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "10:40",
+     "to": "20:40",
+     "every": 40
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "21:20",
+     "to": "22:00",
+     "every": 40
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "22:40",
+     "to": "23:30",
+     "every": 50
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:00",
+     "to": "06:30",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "07:00",
+     "to": "08:30",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "09:00",
+     "to": "10:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "10:40",
+     "to": "20:40",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "21:20",
+     "to": "22:00",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "22:40",
+     "to": "23:30",
+     "every": 50
+    }
+   ],
+   "towards": "Mid Valley"
+  },
+  {
+   "id": "T790",
+   "operator": "rapid",
+   "name": "Stesen LRT Paramount ~ Mid Valley",
+   "color": "#008716",
+   "loop": false,
+   "stops": [
+    "R2147",
+    "R1441",
+    "R258",
+    "R260",
+    "R263",
+    "R270",
+    "R271",
+    "R272",
+    "R715",
+    "R274",
+    "R716",
+    "R312",
+    "R313",
+    "R581",
+    "R310",
+    "R307",
+    "R297"
+   ],
+   "offsets": [
+    0,
+    9,
+    15,
+    18,
+    19,
+    20,
+    21,
+    23,
+    24,
+    25,
+    26,
+    26,
+    27,
+    34,
+    36,
+    37,
+    40
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:30",
+     "to": "07:00",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:32",
+     "to": "09:02",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:37",
+     "to": "10:37",
+     "every": 30
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "11:17",
+     "to": "21:17",
+     "every": 40
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "21:50",
+     "to": "22:27",
+     "every": 40
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "23:07",
+     "to": "23:10",
+     "every": 50
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "06:30",
+     "to": "07:00",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "07:32",
+     "to": "09:02",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "09:37",
+     "to": "10:37",
+     "every": 30
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "11:17",
+     "to": "21:17",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "21:50",
+     "to": "22:27",
+     "every": 40
+    },
+    {
+     "days": [
+      6,
+      7
+     ],
+     "from": "23:07",
+     "to": "23:10",
+     "every": 50
+    }
+   ],
+   "towards": "Stesen LRT Paramount"
   }
  ],
  "schedule": {

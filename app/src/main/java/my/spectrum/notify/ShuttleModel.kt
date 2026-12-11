@@ -29,7 +29,20 @@ object ShuttleModel {
         val lat: Double?, val lng: Double?,
         /** Short names to search by: college numbers (KK12), faculty abbreviations (FSKTM, FCSIT). */
         val aka: List<String> = emptyList(),
-    )
+        /** What it is (R6): [KIND_UM] shuttle stop, [KIND_RAPID] stop, [KIND_RAIL] station, or "" for a building or place. */
+        val kind: String = "",
+        /** A station's line ("Kelana Jaya line"). */
+        val line: String = "",
+    ) {
+        val isRail: Boolean get() = kind == KIND_RAIL
+        val isRapid: Boolean get() = kind == KIND_RAPID
+        /** A UM shuttle stop (a Rapid KL stop can be one too, as PASUM is). */
+        val isUmStop: Boolean get() = isStop && kind != KIND_RAPID
+    }
+
+    const val KIND_UM = "um"
+    const val KIND_RAPID = "rapid"
+    const val KIND_RAIL = "rail"
 
     class Schedule(val days: Set<Int>, val starts: List<Int>, val fridayBreak: IntRange?)
 
@@ -48,6 +61,8 @@ object ShuttleModel {
         val bands: List<Band> = emptyList(),
         /** The road between stops[i] and stops[i+1] as (lat, lng) points; empty = not known (tools/route_shapes.py). */
         val shape: List<List<Pair<Double, Double>>> = emptyList(),
+        /** Where this direction goes ("Hab Pasar Seni"); "" for a loop. A two-way Rapid KL route is two Routes. */
+        val towards: String = "",
     ) {
         val frequent: Boolean get() = bands.isNotEmpty()
         val label: String get() = if (operator == "rapid") "Rapid $id" else "Route $id"
@@ -151,12 +166,15 @@ object ShuttleModel {
             val id = o.optString("id")
             if (id.isEmpty()) continue
             val name = o.optString("name", id)
+            val stop = o.optBoolean("stop", false)
             places[id] = Place(
-                id, name, o.optBoolean("stop", false), o.optString("near", ""),
+                id, name, stop, o.optString("near", ""),
                 o.optString("q", "").ifEmpty { "$name, Universiti Malaya, Kuala Lumpur" },
                 if (o.has("lat")) o.optDouble("lat") else null,
                 if (o.has("lng")) o.optDouble("lng") else null,
                 strs(o.optJSONArray("aka")),
+                o.optString("kind", "").ifEmpty { if (stop) KIND_UM else "" },
+                o.optString("line", ""),
             )
         }
         val base = parseSchedule(root.optJSONObject("schedule"), null)
@@ -183,6 +201,7 @@ object ShuttleModel {
                 parseSchedule(o.optJSONObject("schedule"), base),
                 o.optString("operator", "um"), bands,
                 parseShape(o.optJSONArray("shape")),
+                o.optString("towards", ""),
             ))
         }
         val fac = LinkedHashMap<String, String>()
@@ -358,8 +377,24 @@ object ShuttleModel {
     /** Walking all the way is offered up to this long. */
     private const val WALK_MAX_MIN = 45
 
+    /** The last day's rides, kept: the Shuttle screen plans again at every change and each minute (R5 made the day's
+     *  rides about ten times as many, with Rapid KL's routes near UM). */
+    private class DayRides(val d: Data, val date: LocalDate, val all: List<Ride>) {
+        /** By the stop you get on at, and by the stop you get off at. */
+        val byFrom: Map<String, List<Ride>> = all.groupBy { it.route.stops[it.fromIdx] }
+        val byTo: Map<String, List<Ride>> = all.groupBy { it.route.stops[it.toIdx] }
+    }
+    @Volatile private var ridesCache: DayRides? = null
+
+    private fun day(d: Data, date: LocalDate): DayRides {
+        ridesCache?.let { if (it.d === d && it.date == date) return it }
+        return DayRides(d, date, computeRides(d, date)).also { ridesCache = it }
+    }
+
     /** Every ride on [date]: each trip, from each stop to each later stop (and the loop cases [ride] allows). */
-    fun allRides(d: Data, date: LocalDate): List<Ride> {
+    fun allRides(d: Data, date: LocalDate): List<Ride> = day(d, date).all
+
+    private fun computeRides(d: Data, date: LocalDate): List<Ride> {
         val out = ArrayList<Ride>()
         for (r in d.routes) {
             val rs = runs(r, date)
@@ -421,11 +456,13 @@ object ShuttleModel {
      */
     fun journeys(d: Data, from: Place, to: Place, date: LocalDate, time: Int, arriveBy: Boolean, max: Int = 4): List<Journey> {
         if (from.id == to.id) return emptyList()
-        val rides = allRides(d, date)
+        val day = day(d, date)
         val onAt = access(d, from)
         val offAt = access(d, to)
+        // only rides that start near the origin (first buses), and that end near the destination (second buses)
+        val rides = onAt.keys.flatMap { day.byFrom[it].orEmpty() }
         // second buses: only rides that end near the destination, by the stop you get on
-        val byBoard = rides.filter { it.route.stops[it.toIdx] in offAt }.groupBy { it.route.stops[it.fromIdx] }
+        val byBoard = offAt.keys.flatMap { day.byTo[it].orEmpty() }.groupBy { it.route.stops[it.fromIdx] }
         // first buses worth trying: around the asked time (keeps the search small)
         fun near(r: Ride) = if (arriveBy) r.depart in time - 240..time else r.depart in time - 30..time + 240
         val cand = ArrayList<Journey>()
@@ -454,11 +491,12 @@ object ShuttleModel {
         val directs = rides.filter { it.route.stops[it.fromIdx] in onAt && it.route.stops[it.toIdx] in offAt }
         for (r in directs) cand.add(build(r, null, null))
         // one change: first bus to x, walk to x' (or stay at x), second bus on to the destination
+        val changeMemo = HashMap<String, List<Pair<String, Int>>>()
         for (r1 in rides) {
             if (r1.route.stops[r1.fromIdx] !in onAt || !near(r1)) continue
             val x = r1.route.stops[r1.toIdx]
             if (x in offAt) continue   // that is a direct journey
-            for ((x2, w) in changes(d, x)) {
+            for ((x2, w) in changeMemo.getOrPut(x) { changes(d, x) }) {
                 val ready = r1.arrive + w + CHANGE_MIN
                 // the first second bus you can make (any route but the same one, which would just be staying on)
                 val r2 = byBoard[x2].orEmpty()

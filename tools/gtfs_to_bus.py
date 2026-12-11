@@ -3,17 +3,22 @@
 Adds Rapid KL bus routes from Prasarana's official GTFS feed to app/src/main/assets/bus.json.
 
     curl -L -o rapid.zip "https://api.data.gov.my/gtfs-static/prasarana?category=rapid-bus-kl"
-    python3 tools/gtfs_to_bus.py rapid.zip T789 [more route numbers ...]
+    curl -L -o rail.zip "https://api.data.gov.my/gtfs-static/prasarana?category=rapid-rail-kl"
+    python3 tools/gtfs_to_bus.py rapid.zip T789 750 751 770 772 780 PJ01 PJ02 T786 T790 --rail rail.zip
 
-For each route: the stop order and minutes between stops (from the weekday trip with the most stops), the
-service bands (start, end, minutes between buses, from frequencies.txt) for weekdays and weekends, and every stop
-as a place with its coordinates. Place ids are "R" + the stop code ("KL1109 PERPUSTAKAAN UM" -> R1109) unless a
+For each route and each direction: the stop order and minutes between stops (from the weekday trip with the most
+stops in that direction), "towards" (where that direction goes), the service bands (start, end, minutes between
+buses, from frequencies.txt) for weekdays and weekends, and every stop as a place with its coordinates. A loop
+(T789) is one direction. Long routes keep only their stops within KEEP_KM of UM Central plus both ends, so the
+planner (which tries every ride of the day on the phone) stays quick and a ride "towards Hab Pasar Seni" still
+works. --rail adds the LRT / MRT stations within RAIL_KM of UM Central as places of kind "rail" (R6). Place ids are "R" + the stop code ("KL1109 PERPUSTAKAAN UM" -> R1109) unless a
 stop is mapped onto an existing UM shuttle place in SAME_PLACE. Existing routes and places with the same ids are
 replaced; everything else in bus.json is kept. Bump generatedAt so phones download the new file.
 """
 import csv
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -27,6 +32,10 @@ BUS_JSON = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "
 SAME_PLACE = {
     "1006747": "CFS",  # KL1108 PUSAT ASASI SAINS UM = Centre for Foundation in Science (PASUM)
 }
+
+UM_CENTRAL = (3.121085, 101.653628)
+KEEP_KM = 5.0
+RAIL_KM = 3.0
 
 DAYS = {"monday": 1, "tuesday": 2, "wednesday": 3, "thursday": 4, "friday": 5, "saturday": 6, "sunday": 7}
 
@@ -51,13 +60,43 @@ def nice(name):
     name = re.sub(r"^\(M\)\s*", "", name.strip())
     m = re.match(r"^([A-Z]{2}\d{2,4})\s+(.*)$", name)
     code, rest = (m.group(1), m.group(2)) if m else ("", name)
-    keep = {"UM", "LRT", "MRT", "PKNS", "KL", "SK", "SMK", "UIA", "PPUM", "KWSP"}
+    keep = {"UM", "LRT", "MRT", "PKNS", "KL", "SK", "SMK", "UIA", "PPUM", "KWSP", "USJ", "KTM", "PJ"}
 
     def word(w):
         # capitalise each part of "AR-RAHMAN", "KERINCHI/KL", "(TIMUR)"
         return re.sub(r"[A-Za-z]+", lambda m: m.group(0) if m.group(0) in keep else m.group(0).capitalize(), w)
     text = " ".join(word(w) for w in rest.split())
     return f"{text} ({code})" if code else text
+
+
+def km(lat, lng):
+    a, b = UM_CENTRAL
+    return 6371 * math.hypot(math.radians(lat - a), math.radians(lng - b) * math.cos(math.radians(a)))
+
+
+def towards(name):
+    """'Hab Pasar Seni' from a headsign or a last stop name ('KL1234 HAB PASAR SENI' -> 'Hab Pasar Seni')."""
+    n = nice(name)
+    return re.sub(r"\s*\([A-Z]{2}\d{2,4}\)$", "", n)
+
+
+def rail(zip_path, places):
+    """LRT / MRT stations near UM as places: 'LRT Universiti', kind 'rail', the line's name."""
+    z = zipfile.ZipFile(zip_path)
+    lines = {r["route_id"]: r for r in read(z, "routes.txt")}
+    added = []
+    for s in read(z, "stops.txt"):
+        lat, lng = float(s["stop_lat"]), float(s["stop_lon"])
+        if km(lat, lng) > RAIL_KM or s.get("category") not in ("LRT", "MRT"):
+            continue
+        line = lines.get(s["route_id"]) or lines.get("KGL" if s["route_id"] == "MRT" else "")
+        pid = "S" + s["stop_id"]
+        name = s["category"] + " " + " ".join(w.capitalize() for w in s["stop_name"].split())
+        places[pid] = {"id": pid, "name": name, "stop": False, "kind": "rail",
+                       "line": (line["route_long_name"] if line else s["category"]).replace(" Line", " line"),
+                       "lat": round(lat, 6), "lng": round(lng, 6)}
+        added.append(name)
+    print("stations: " + ", ".join(sorted(added)), file=sys.stderr)
 
 
 def place_id(stop_id, stop_name):
@@ -67,7 +106,7 @@ def place_id(stop_id, stop_name):
     return "R" + (m.group(2) if m else stop_id)
 
 
-def main(zip_path, wanted):
+def main(zip_path, wanted, rail_zip=None):
     z = zipfile.ZipFile(zip_path)
     routes = {r["route_short_name"]: r for r in read(z, "routes.txt")}
     stops = {s["stop_id"]: s for s in read(z, "stops.txt")}
@@ -96,40 +135,62 @@ def main(zip_path, wanted):
             continue
         r = routes[short]
         rtrips = [t for t in trips if t["route_id"] == r["route_id"]]
-        # stop pattern: the weekday trip with the most stops (fallback: any trip)
+
         def nstops(t):
             return len(times[t["trip_id"]])
         weekday = [t for t in rtrips if 1 in service_days.get(t["service_id"], [])]
-        pattern = max(weekday or rtrips, key=nstops)
-        rows = sorted(times[pattern["trip_id"]], key=lambda x: int(x["stop_sequence"]))
-        t0 = minutes(rows[0]["departure_time"])
-        ids, offs = [], []
-        for row in rows:
-            s = stops[row["stop_id"]]
-            pid = place_id(row["stop_id"], s["stop_name"])
-            ids.append(pid)
-            offs.append(round(minutes(row["arrival_time"]) - t0))
-            if pid not in places or pid.startswith("R"):
-                old = places.get(pid, {})
-                places[pid] = {**old, "id": pid, "name": old.get("name") if pid in SAME_PLACE.values() else nice(s["stop_name"]),
-                               "stop": True, "lat": round(float(s["stop_lat"]), 6), "lng": round(float(s["stop_lon"]), 6)}
-            else:
-                # an existing UM shuttle place: keep its name, add the coordinates
-                places[pid].setdefault("lat", round(float(s["stop_lat"]), 6))
-                places[pid].setdefault("lng", round(float(s["stop_lon"]), 6))
-        bands = []
-        for t in rtrips:
-            for f in freqs[t["trip_id"]]:
-                bands.append({"days": service_days.get(t["service_id"], []), "from": hm(minutes(f["start_time"])),
-                              "to": hm(minutes(f["end_time"])), "every": int(f["headway_secs"]) // 60})
-        bands.sort(key=lambda b: (b["days"][0] if b["days"] else 9, b["from"]))
-        route = {
-            "id": short, "operator": "rapid", "name": r["route_long_name"], "color": "#" + (r.get("route_color") or "008716"),
-            "loop": ids[0] == ids[-1], "stops": ids, "offsets": offs, "bands": bands,
-        }
-        out_routes.append(route)
-        print(f"{short}: {len(ids)} stops, {offs[-1]} min end to end, {len(bands)} service bands", file=sys.stderr)
+        dirs = sorted({t.get("direction_id", "0") or "0" for t in (weekday or rtrips)})
+        for d in dirs:
+            pool = [t for t in (weekday or rtrips) if (t.get("direction_id", "0") or "0") == d]
+            pattern = max(pool, key=nstops)
+            rows = sorted(times[pattern["trip_id"]], key=lambda x: int(x["stop_sequence"]))
+            loop = rows[0]["stop_id"] == rows[-1]["stop_id"]
+            # stops near campus, and both ends (a loop keeps everything)
+            keep = [k for k, row in enumerate(rows) if loop or k in (0, len(rows) - 1) or
+                    km(float(stops[row["stop_id"]]["stop_lat"]), float(stops[row["stop_id"]]["stop_lon"])) <= KEEP_KM]
+            if not loop and len(keep) <= 2:
+                continue
+            t0 = minutes(rows[0]["departure_time"])
+            ids, offs = [], []
+            for k in keep:
+                row = rows[k]
+                s = stops[row["stop_id"]]
+                pid = place_id(row["stop_id"], s["stop_name"])
+                ids.append(pid)
+                offs.append(round(minutes(row["arrival_time"]) - t0))
+                if pid not in places or pid.startswith("R"):
+                    old = places.get(pid, {})
+                    places[pid] = {**old, "id": pid, "name": old.get("name") if pid in SAME_PLACE.values() else nice(s["stop_name"]),
+                                   "stop": True, "kind": "rapid", "lat": round(float(s["stop_lat"]), 6), "lng": round(float(s["stop_lon"]), 6)}
+                else:
+                    # an existing UM shuttle place: keep its name, add the coordinates
+                    places[pid].setdefault("lat", round(float(s["stop_lat"]), 6))
+                    places[pid].setdefault("lng", round(float(s["stop_lon"]), 6))
+            bands = []
+            for t in rtrips:
+                if (t.get("direction_id", "0") or "0") != d:
+                    continue
+                for f in freqs[t["trip_id"]]:
+                    bands.append({"days": service_days.get(t["service_id"], []), "from": hm(minutes(f["start_time"])),
+                                  "to": hm(minutes(f["end_time"])), "every": int(f["headway_secs"]) // 60})
+            # one band per (days, from): both directions' trips can repeat the same band
+            seen, uniq = set(), []
+            for b in sorted(bands, key=lambda b: (b["days"][0] if b["days"] else 9, b["from"])):
+                k = (tuple(b["days"]), b["from"])
+                if k not in seen:
+                    seen.add(k); uniq.append(b)
+            head = pattern.get("trip_headsign") or stops[rows[-1]["stop_id"]]["stop_name"]
+            route = {
+                "id": short, "operator": "rapid", "name": r["route_long_name"], "color": "#" + (r.get("route_color") or "008716"),
+                "loop": loop, "stops": ids, "offsets": offs, "bands": uniq,
+            }
+            if not loop:
+                route["towards"] = towards(head)
+            out_routes.append(route)
+            print(f"{short} {route.get('towards', 'loop')}: {len(ids)} of {len(rows)} stops, {offs[-1]} min end to end, {len(uniq)} bands", file=sys.stderr)
 
+    if rail_zip:
+        rail(rail_zip, places)
     data["routes"] = out_routes
     data["places"] = list(places.values())
     data["generatedAt"] = date.today().isoformat()
@@ -141,4 +202,8 @@ def main(zip_path, wanted):
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2:])
+    args = sys.argv[2:]
+    rail_zip = None
+    if "--rail" in args:
+        k = args.index("--rail"); rail_zip = args[k + 1]; args = args[:k] + args[k + 2:]
+    main(sys.argv[1], args, rail_zip)
