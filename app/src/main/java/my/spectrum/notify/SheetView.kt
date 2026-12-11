@@ -160,7 +160,8 @@ class SheetView(ctx: Context, private val grid: Sheets.Grid) : View(ctx) {
         val p = ppt
         text.textSize = cell.sizePt * p
         text.color = cell.color
-        text.typeface = Typeface.create(Typeface.SANS_SERIF, (if (cell.bold) Typeface.BOLD else 0) or (if (cell.italic) Typeface.ITALIC else 0))
+        text.typeface = Typeface.create(Draw.typeface(cell.font), (if (cell.bold) Typeface.BOLD else 0) or (if (cell.italic) Typeface.ITALIC else 0))
+        text.textScaleX = Draw.width(cell.font)
         text.isUnderlineText = cell.underline
         val pad = 3f * p
         val align = when (cell.align) { 'c' -> Layout.Alignment.ALIGN_CENTER; 'r' -> Layout.Alignment.ALIGN_OPPOSITE; 'l' -> Layout.Alignment.ALIGN_NORMAL

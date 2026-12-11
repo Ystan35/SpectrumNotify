@@ -27,13 +27,14 @@ import java.io.File
 
 /**
  * Course files inside the app (R10). PDF: pages drawn by Android's own renderer, exactly as printed, pinch to zoom,
- * with the page number. Word, Excel and PowerPoint (2007 and later, and 97-2003): a reading view from [OfficeReader].
+ * with the page number. Word, Excel and PowerPoint (2007 and later, and 97-2003): drawn as pages, sheets and slides
+ * ([WordPages], [SheetView], [PptxPages] / [HslfPages]), with a reading view from [OfficeReader] one tap away.
  * Share and "Open in…" are always there; the file stays in the app's cache, so it opens again offline.
  */
 class ViewerActivity : BaseActivity() {
     companion object {
         /** Kinds with a page view; the others have the reading view only. */
-        val PAGE_VIEW = setOf("pptx", "ppt", "xlsx", "xls")
+        val PAGE_VIEW = setOf("pptx", "ppt", "xlsx", "xls", "docx", "doc")
 
         const val EXTRA_PATH = "path"
         const val EXTRA_MIME = "mime"
@@ -78,23 +79,26 @@ class ViewerActivity : BaseActivity() {
         get() = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("viewerReading", false)
         set(v) { getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("viewerReading", v).apply() }
 
+    /** This file could not be drawn: the reading view for it, without changing the saved choice. */
+    private var fallback = false
+
     private fun show() {
         drawer.execute { }   // nothing pending from the other view
         try { src?.close() } catch (_: Exception) { }
         src = null; sheetView = null
         zoom = 1f
         val ext = file.extension.lowercase()
-        modeBtn?.let { it.visibility = if (hasPageView()) View.VISIBLE else View.GONE; (it as? TextView)?.text = if (reading) "Page view" else "Reading view" }
+        modeBtn?.let { it.visibility = if (hasPageView()) View.VISIBLE else View.GONE; (it as? TextView)?.text = if (reading || fallback) "Page view" else "Reading view" }
         fitBtn?.visibility = View.GONE
         (fitBtn as? TextView)?.text = "Fit width"
         when {
             ext == "pdf" -> showPdf()
-            hasPageView() && !reading -> showPageView()
+            hasPageView() && !reading && !fallback -> showPageView()
             else -> showOffice()
         }
     }
 
-    /** Slides (and later Word pages) drawn like the original; the reading view is one tap away. */
+    /** Slides, Word pages and sheets drawn like the original; the reading view is one tap away. */
     private fun showPageView() {
         message("Opening…")
         val ext = file.extension.lowercase()
@@ -103,7 +107,7 @@ class ViewerActivity : BaseActivity() {
                 val grids = try { Sheets.read(file) } catch (t: Throwable) { null }
                 runOnUiThread {
                     if (isFinishing) return@runOnUiThread
-                    if (grids.isNullOrEmpty()) { reading = true; show(); Toast.makeText(this, "Shown as values: the sheet view couldn't read this file.", Toast.LENGTH_LONG).show() }
+                    if (grids.isNullOrEmpty()) { fallback = true; show(); Toast.makeText(this, "Shown as values: the sheet view couldn't read this file.", Toast.LENGTH_LONG).show() }
                     else showGrids(grids)
                 }
             }.start()
@@ -114,12 +118,13 @@ class ViewerActivity : BaseActivity() {
                 when (file.extension.lowercase()) {
                     "pptx" -> java.util.zip.ZipFile(file).use { DrawnPages(PptxPages.read(it), "Slide") }
                     "ppt" -> DrawnPages(HslfPages.read(file), "Slide")
+                    "docx", "doc" -> DrawnPages(WordPages.read(file), "Page")
                     else -> null
                 }
             } catch (t: Throwable) { null }
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
-                if (pages == null || pages.count == 0) { reading = true; show(); Toast.makeText(this, "Shown as text: the page view couldn't read this file.", Toast.LENGTH_LONG).show() }
+                if (pages == null || pages.count == 0) { fallback = true; show(); Toast.makeText(this, "Shown as text: the page view couldn't read this file.", Toast.LENGTH_LONG).show() }
                 else showPages(pages)
             }
         }.start()
@@ -166,7 +171,7 @@ class ViewerActivity : BaseActivity() {
         }.also { row.addView(FrameLayout(this).apply { addView(it, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER)) }, LinearLayout.LayoutParams(0, WRAP, 1f)) }
         fitBtn = item(R.drawable.ic_fit_width, "Fit width") { val sv = sheetView; if (sv != null && sv.isAttachedToWindow) sv.reset() else { zoom = 1f; layoutPages() } }.apply { visibility = View.INVISIBLE }
         // page view (as designed) or reading view (text, follows the app's text size)
-        modeBtn = item(R.drawable.ic_file_doc, "Reading view") { reading = !reading; show() }.apply { visibility = View.GONE }
+        modeBtn = item(R.drawable.ic_file_doc, "Reading view") { if (fallback) { fallback = false; reading = false } else reading = !reading; show() }.apply { visibility = View.GONE }
         item(R.drawable.ic_share, "Share") {
             val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
             try {
@@ -289,7 +294,8 @@ class ViewerActivity : BaseActivity() {
     private fun showBlocks(doc: OfficeReader.Doc) {
         content.removeAllViews()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(24)) }
-        note(col, "Reading view: the text and pictures, not the exact layout. \"Open in…\" shows it as designed.")
+        note(col, "Reading view: the text and pictures in large print, not the layout. " +
+            if (hasPageView()) "\"Page view\" below shows it as designed." else "\"Open in…\" shows it as designed.")
         if (doc.blocks.isEmpty()) col.addView(tv(doc.note.ifEmpty { "This file has no text to show." }, Type.BODY, Ui.DIM))
         for (b in doc.blocks) col.addView(when (b) {
             is OfficeReader.Block.Slide -> tv("Slide ${b.number}" + (if (b.title.isNotEmpty()) "\n${b.title}" else ""), Type.TITLE, Ui.TEXT, true).apply {
@@ -373,7 +379,7 @@ class ViewerActivity : BaseActivity() {
         val holder = FrameLayout(this)
         box.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(4), dp(12), 0)
-            note(this, "Reading view: values as last saved; charts, formatting and macros aren't shown. \"Open in…\" gives the exact look.")
+            note(this, "Reading view: values as last saved. \"Page view\" below shows the formatting; charts and macros need \"Open in…\".")
         })
         box.addView(holder, LinearLayout.LayoutParams(MATCH, 0, 1f))
         fun show(i: Int) {

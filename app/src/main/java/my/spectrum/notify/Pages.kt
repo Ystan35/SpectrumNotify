@@ -96,6 +96,16 @@ object Draw {
         }
     }
 
+    /** How wide [font] is next to the Android font that stands in for it. */
+    fun width(font: String): Float = font.lowercase().let {
+        when {
+            "calibri" in it || "cambria" in it || "candara" in it -> 0.9f
+            "times" in it -> 0.88f
+            "arial narrow" in it -> 0.82f
+            else -> 1f
+        }
+    }
+
     /** Text of [paras] as one styled text at [scale] pixels per point. */
     fun styled(paras: List<Para>, scale: Float, fontScale: Float = 1f): CharSequence {
         val sb = SpannableStringBuilder()
@@ -120,6 +130,8 @@ object Draw {
                 if (style != 0) sb.setSpan(StyleSpan(style), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 if (r.underline) sb.setSpan(UnderlineSpan(), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 if (r.strike) sb.setSpan(StrikethroughSpan(), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                // Android's stand-ins are wider than these common fonts: narrowed so lines break about where the file's do
+                width(r.font).takeIf { it != 1f }?.let { sb.setSpan(android.text.style.ScaleXSpan(it), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
                 val tf = typeface(r.font)
                 if (tf != Typeface.SANS_SERIF) sb.setSpan(TypefaceSpan(if (tf == Typeface.SERIF) "serif" else "monospace"), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }

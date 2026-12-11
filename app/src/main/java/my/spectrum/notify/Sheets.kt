@@ -16,6 +16,8 @@ object Sheets {
         val align: Char = 'g', val vAlign: Char = 'b', val wrap: Boolean = false, val number: Boolean = false,
         /** border colours (0 = none): top, right, bottom, left */
         val borders: IntArray = IntArray(4),
+        /** the font's name, for its width ([Draw.width]) and serif or not */
+        val font: String = "Calibri",
     )
 
     class Grid(
@@ -190,7 +192,7 @@ object Sheets {
                     cells[key(r - 1, c)] = Cell(shown, f?.kid("b")?.let { it.a("val") != "0" } == true, f?.kid("i")?.let { it.a("val") != "0" } == true,
                         f?.kid("u") != null, color(f?.kid("color"), Color.BLACK) ?: Color.BLACK, s?.fill,
                         f?.kid("sz")?.a("val")?.toFloatOrNull() ?: 11f, s?.align ?: 'g', s?.vAlign ?: 'b', s?.wrap == true, isNum && v.isNotEmpty(),
-                        s?.border ?: IntArray(4))
+                        s?.border ?: IntArray(4), f?.kid("name")?.a("val") ?: "Calibri")
                     maxR = maxOf(maxR, r); maxC = maxOf(maxC, c + 1)
                 }
             }
@@ -249,7 +251,7 @@ object Sheets {
                             when (st.alignment) { org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER, org.apache.poi.ss.usermodel.HorizontalAlignment.CENTER_SELECTION -> 'c'
                                 org.apache.poi.ss.usermodel.HorizontalAlignment.RIGHT -> 'r'; org.apache.poi.ss.usermodel.HorizontalAlignment.LEFT -> 'l'; else -> 'g' },
                             when (st.verticalAlignment) { org.apache.poi.ss.usermodel.VerticalAlignment.CENTER -> 'c'; org.apache.poi.ss.usermodel.VerticalAlignment.TOP -> 't'; else -> 'b' },
-                            st.wrapText, numeric, b)
+                            st.wrapText, numeric, b, font.fontName ?: "Arial")
                         maxC = maxOf(maxC, c + 1)
                     }
                 }
