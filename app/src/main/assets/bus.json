@@ -11985,6 +11985,10 @@
    ]
   },
   {
+   "gtfsId": "T7890",
+   "shapes": [
+    "T789002"
+   ],
    "id": "T789",
    "operator": "rapid",
    "name": "Stesen LRT Universiti ~ Universiti Malaya via Pantai Hillpark",
@@ -12099,6 +12103,10 @@
    ]
   },
   {
+   "gtfsId": "U7508",
+   "shapes": [
+    "U750802"
+   ],
    "id": "750",
    "operator": "rapid",
    "name": "Hab Sekysen 2 ~ Hab Pasar Seni",
@@ -12327,6 +12335,10 @@
    "towards": "Hab Pasar Seni"
   },
   {
+   "gtfsId": "U7508",
+   "shapes": [
+    "U750801"
+   ],
    "id": "750",
    "operator": "rapid",
    "name": "Hab Sekysen 2 ~ Hab Pasar Seni",
@@ -12622,6 +12634,10 @@
    "towards": "Hab Seksyen 2"
   },
   {
+   "gtfsId": "U7510",
+   "shapes": [
+    "U751002"
+   ],
    "id": "751",
    "operator": "rapid",
    "name": "Taman Sri Muda ~ Hab Pasar Seni",
@@ -12874,6 +12890,10 @@
    "towards": "Hab Pasar Seni"
   },
   {
+   "gtfsId": "U7510",
+   "shapes": [
+    "U751001"
+   ],
    "id": "751",
    "operator": "rapid",
    "name": "Taman Sri Muda ~ Hab Pasar Seni",
@@ -13169,6 +13189,10 @@
    "towards": "Taman Sri Muda"
   },
   {
+   "gtfsId": "U7700",
+   "shapes": [
+    "U770002"
+   ],
    "id": "770",
    "operator": "rapid",
    "name": "Subang Mewah USJ 1 ~ Hab Pasar Seni",
@@ -13389,6 +13413,10 @@
    "towards": "Hab Pasar Seni"
   },
   {
+   "gtfsId": "U7700",
+   "shapes": [
+    "U770001"
+   ],
    "id": "770",
    "operator": "rapid",
    "name": "Subang Mewah USJ 1 ~ Hab Pasar Seni",
@@ -13644,6 +13672,10 @@
    "towards": "Subang Mewah USJ 1"
   },
   {
+   "gtfsId": "U7720",
+   "shapes": [
+    "U772002"
+   ],
    "id": "772",
    "operator": "rapid",
    "name": "Subang Suria Mah Sing ~ Hab Pasar Seni",
@@ -14030,6 +14062,10 @@
    "towards": "Hab Pasar Seni"
   },
   {
+   "gtfsId": "U7720",
+   "shapes": [
+    "U772001"
+   ],
    "id": "772",
    "operator": "rapid",
    "name": "Subang Suria Mah Sing ~ Hab Pasar Seni",
@@ -14443,6 +14479,10 @@
    "towards": "Subang Suria Mah Sing"
   },
   {
+   "gtfsId": "U7800",
+   "shapes": [
+    "U780002"
+   ],
    "id": "780",
    "operator": "rapid",
    "name": "Kota Damansara ~ Hab Pasar Seni",
@@ -14728,6 +14768,10 @@
    "towards": "Hab Pasar Seni"
   },
   {
+   "gtfsId": "U7800",
+   "shapes": [
+    "U780001"
+   ],
    "id": "780",
    "operator": "rapid",
    "name": "Kota Damansara ~ Hab Pasar Seni",
@@ -15032,6 +15076,10 @@
    "towards": "Kota Damansara"
   },
   {
+   "gtfsId": "P0010",
+   "shapes": [
+    "P001002"
+   ],
    "id": "PJ01",
    "operator": "rapid",
    "name": "Terminal Taman Medan ~ Stesen LRT Taman Jaya",
@@ -15322,6 +15370,10 @@
    "towards": "Stesen LRT Taman Jaya"
   },
   {
+   "gtfsId": "P0010",
+   "shapes": [
+    "P001001"
+   ],
    "id": "PJ01",
    "operator": "rapid",
    "name": "Terminal Taman Medan ~ Stesen LRT Taman Jaya",
@@ -15566,6 +15618,10 @@
    "towards": "Terminal Taman Medan"
   },
   {
+   "gtfsId": "P0020",
+   "shapes": [
+    "P002002"
+   ],
    "id": "PJ02",
    "operator": "rapid",
    "name": "Stesen LRT Taman Jaya ~ PPUM via SS2 PJ",
@@ -15694,6 +15750,10 @@
    ]
   },
   {
+   "gtfsId": "T7860",
+   "shapes": [
+    "T786002"
+   ],
    "id": "T786",
    "operator": "rapid",
    "name": "Stesen LRT Asia Jaya ~ Stesen MRT Phileo Damansara",
@@ -15878,6 +15938,10 @@
    ]
   },
   {
+   "gtfsId": "T7900",
+   "shapes": [
+    "T790002"
+   ],
    "id": "T790",
    "operator": "rapid",
    "name": "Stesen LRT Paramount ~ Mid Valley",
@@ -16062,6 +16126,10 @@
    "towards": "Mid Valley"
   },
   {
+   "gtfsId": "T7900",
+   "shapes": [
+    "T790001"
+   ],
    "id": "T790",
    "operator": "rapid",
    "name": "Stesen LRT Paramount ~ Mid Valley",
@@ -16840,6 +16908,10 @@
    "towards": "Kwasa Damansara"
   },
   {
+   "gtfsId": "30000016",
+   "shapes": [
+    "1000000306"
+   ],
    "id": "T815",
    "operator": "rapid",
    "name": "MRT Phileo Damansara - Universiti Malaya",
@@ -16975,6 +17047,10 @@
    }
   },
   {
+   "gtfsId": "30000016",
+   "shapes": [
+    "1000000306"
+   ],
    "id": "T815",
    "operator": "rapid",
    "name": "MRT Phileo Damansara - Universiti Malaya",
@@ -17094,6 +17170,10 @@
    }
   },
   {
+   "gtfsId": "30000025",
+   "shapes": [
+    "1000000559"
+   ],
    "id": "T816",
    "operator": "rapid",
    "name": "MRT Phileo Damansara - SS2",
@@ -17188,6 +17268,10 @@
    }
   },
   {
+   "gtfsId": "30000025",
+   "shapes": [
+    "1000000559"
+   ],
    "id": "T816",
    "operator": "rapid",
    "name": "MRT Phileo Damansara - SS2",

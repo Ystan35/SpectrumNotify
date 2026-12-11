@@ -67,6 +67,9 @@ object ShuttleModel {
         val towards: String = "",
         /** A train line's name to show ("LRT Kelana Jaya line"). */
         val title: String = "",
+        /** Rapid KL's id for the route in its feeds (live positions), and the shapes of this direction's trips. */
+        val gtfsId: String = "",
+        val shapes: List<String> = emptyList(),
     ) {
         val frequent: Boolean get() = bands.isNotEmpty()
         val isRail: Boolean get() = operator == "rail"
@@ -217,6 +220,8 @@ object ShuttleModel {
                 parseShape(o.optJSONArray("shape")),
                 o.optString("towards", ""),
                 o.optString("title", ""),
+                o.optString("gtfsId", ""),
+                strs(o.optJSONArray("shapes")),
             ))
         }
         val fac = LinkedHashMap<String, String>()

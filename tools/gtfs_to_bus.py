@@ -299,7 +299,10 @@ def main(zip_path, wanted, rail_zip=None):
                 if k not in seen:
                     seen.add(k); uniq.append(b)
             head = pattern.get("trip_headsign") or stops[rows[-1]["stop_id"]]["stop_name"]
+            # for live times: the feed's route id, and the shapes of this direction's trips (a live trip id holds its shape)
+            shapes = sorted({t.get("shape_id", "") for t in rtrips if (t.get("direction_id", "0") or "0") == d and t.get("shape_id")})
             route = {
+                "gtfsId": r["route_id"], "shapes": shapes,
                 "id": short, "operator": "rapid", "name": r["route_long_name"] if r["route_long_name"] != short else re.sub(r"\b(Mrt|Lrt|Um|Ss\d*|Pj\w*)\b", lambda m: m.group(0).upper(), (pattern.get("trip_headsign") or short).title()),
                 "color": "#" + (r.get("route_color") or "008716"), "loop": loop, "stops": ids, "offsets": offs, "bands": uniq,
             }

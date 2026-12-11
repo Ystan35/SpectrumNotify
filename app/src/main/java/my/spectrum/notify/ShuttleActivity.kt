@@ -248,12 +248,26 @@ class ShuttleActivity : BaseActivity() {
         recreateIfLookChanged()
         map.onResume()
         handler.post(tick)
+        handler.post(live)
     }
 
     override fun onPause() {
         super.onPause()
         map.onPause()
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(live)
+    }
+
+    /** Rapid KL's live positions, every 30 seconds while this screen is open (R5 step 2); redraws when they change. */
+    private val live = object : Runnable {
+        override fun run() {
+            Thread {
+                val before = LiveBuses.buses
+                LiveBuses.refresh()
+                if (LiveBuses.buses !== before) runOnUiThread { if (!isFinishing) render() }
+            }.start()
+            handler.postDelayed(this, 30_000)
+        }
     }
 
     override fun onDestroy() {
@@ -264,6 +278,9 @@ class ShuttleActivity : BaseActivity() {
     private fun open(url: String) = try {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (_: Exception) { Toast.makeText(this, "Cannot open this", Toast.LENGTH_SHORT).show() }
+
+    /** Live green, readable on cards in light and dark. */
+    private fun liveInk() = if (Ui.dark) 0xFF7DDC9C.toInt() else 0xFF0B6B2A.toInt()
 
     /** What the map's marks mean (R6): a round dot, a green square and the train sign. */
     private fun mapKey(): View {
@@ -515,6 +532,13 @@ class ShuttleActivity : BaseActivity() {
             // roughly how long until the first bus comes, and until you have to set off (within the next day)
             val waitLine = waitText(j, java.time.temporal.ChronoUnit.DAYS.between(today, day) * 24 * 60 - now)
             if (waitLine.isNotEmpty()) card.addView(iconText(R.drawable.ic_timer, waitLine, Type.LABEL, Ui.CYAN, true).apply { setPadding(0, dp(4), 0, 0) })
+            // the trip's Rapid KL bus, live where it is reporting (today only)
+            if (day == today) j.buses.firstOrNull { it.ride.route.operator == "rapid" }?.ride?.let { r ->
+                LiveBuses.minutesTo(d, r.route, r.fromIdx)?.let { m ->
+                    card.addView(iconText(R.drawable.ic_dot, "Live: ${r.route.label.removePrefix("Rapid ")} at ${place(d, r.route.stops[r.fromIdx])} " +
+                        (if (m <= 0) "now" else "in $m min"), Type.LABEL, liveInk(), true).apply { setPadding(0, dp(4), 0, 0); compoundDrawablePadding = dp(6) })
+                }
+            }
             // the chosen way, step by step
             if (on) card.addView(steps(d, j))
             // a long walk: Google Maps' public transport directions instead of a walking route
@@ -659,6 +683,7 @@ class ShuttleActivity : BaseActivity() {
                 Type.LABEL, Ui.DIM, 8,
             )
         }
+        val liveShown = HashSet<String>()
         for (dep in next) {
             val r = dep.run.route
             val row = LinearLayout(this).apply {
@@ -676,15 +701,27 @@ class ShuttleActivity : BaseActivity() {
             }, LinearLayout.LayoutParams(dp(44), dp(32)))
             val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
             val mins = dep.time - now
-            val head = if (r.frequent) "${if (r.isRail) "Train" else "Rapid"} · every ~${dep.run.wait} min (until ${ShuttleModel.fmt(r.bandsOn(today).maxOf { it.to })})"
-                else "${ShuttleModel.fmt(dep.time)}  ·  " + (if (mins <= 0) "now" else "in $mins min")
-            texts.addView(tv(head, Type.BODY_L, Ui.TEXT, true))
+            // a Rapid KL bus reporting where it is: "● Live · in 6 min" (R5 step 2)
+            // only the first departure of a route's way from this stop: the live bus is that one (later trips keep their times)
+            val liveMin = if (r.operator == "rapid" && liveShown.add("${r.id}|${r.towards}|${dep.idx}")) LiveBuses.minutesTo(d, r, dep.idx) else null
+            val head = when {
+                liveMin != null -> "Live · " + if (liveMin <= 0) "arriving" else "in $liveMin min"
+                r.frequent -> "${if (r.isRail) "Train" else "Rapid"} · every ~${dep.run.wait} min (until ${ShuttleModel.fmt(r.bandsOn(today).maxOf { it.to })})"
+                else -> "${ShuttleModel.fmt(dep.time)}  ·  " + (if (mins <= 0) "now" else "in $mins min")
+            }
+            if (liveMin != null) texts.addView(iconText(R.drawable.ic_dot, head, Type.BODY_L, liveInk(), true).apply { compoundDrawablePadding = dp(6) })
+            else texts.addView(tv(head, Type.BODY_L, Ui.TEXT, true))
+            // a Rapid KL bus with no live position: say the time is the timetable's
+            if (r.operator == "rapid" && r.frequent && liveMin == null && LiveBuses.fresh)
+                texts.addView(tv("Timetable: no bus on this route is reporting now", Type.CAPTION, Ui.DIM))
+            else if (liveMin != null && r.frequent) texts.addView(tv("Then every ~${dep.run.wait} min", Type.CAPTION, Ui.DIM))
             texts.addView(tv("→ " + (r.towards.takeIf { it.isNotEmpty() }?.let { "towards $it: " } ?: "") +
                 r.stops.drop(dep.idx + 1).joinToString(" → ") { Shuttle.stopName(this, it) }, Type.CAPTION, Ui.DIM).apply {
                 maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
             })
             row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.contentDescription = if (r.frequent) "${r.label}, every ${dep.run.wait} minutes. Tap for the route."
+            row.contentDescription = if (liveMin != null) "${r.label}, live: ${if (liveMin <= 0) "arriving now" else "in $liveMin minutes"}. Tap for the route."
+                else if (r.frequent) "${r.label}, every ${dep.run.wait} minutes. Tap for the route."
                 else "${r.label} at ${ShuttleModel.fmt(dep.time)}, ${if (mins <= 0) "now" else "in $mins minutes"}. Tap for the route."
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         }
