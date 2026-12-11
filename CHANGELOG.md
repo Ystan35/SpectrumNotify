@@ -2,6 +2,10 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.40.2 (versionCode 109)
+Oli switches to dark mode when you type it as one word.
+- **Oli: "darkmode" (ticket SN-ULHDN):** "darkmode", "dark-mode" and "lightmode" now switch the colour mode like "dark mode", with Undo. Before, "darkmode" in light mode answered "The app is already in light mode".
+
 ## 0.40.1 (versionCode 108)
 Course files look like the original: slides as slides, Word files as pages, spreadsheets as spreadsheets. And Materials sorts.
 - **Slides as slides:** PowerPoint files (the 97-2003 .ppt too) show each slide as it was designed: layout, colours, backgrounds, pictures, shapes, tables and text in their places. Pinch to zoom; "Slide 3 of 20" shows where you are.

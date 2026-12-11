@@ -1243,7 +1243,10 @@ object Assistant {
      * The colour mode a sentence asks for: 0 = follow the phone, 1 = light, 2 = dark; null when it is not a request.
      * A question ("where is the setting for dark mode") still goes to the Settings answer.
      */
-    internal fun colourModeAsk(q: String): Int? {
+    internal fun colourModeAsk(q0: String): Int? {
+        // "darkmode", "dark-mode", "lightmode" as two words (ticket SN-ULHDN: "darkmode" was read as light, as "dark"
+        // inside one word was not seen)
+        val q = q0.replace(Regex("""\b(dark|night|light|day)[-_]?(mode|theme)\b""", RegexOption.IGNORE_CASE), "$1 $2")
         if (COLOUR_QUESTION.containsMatchIn(q) || REMIND.containsMatchIn(q)) return null
         val modeWords = Regex("""\b(mode|theme|colou?rs?|tema)\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
         if (modeWords && COLOUR_PHONE.containsMatchIn(q)) return 0
