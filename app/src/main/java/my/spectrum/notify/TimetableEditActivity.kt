@@ -366,7 +366,7 @@ class TimetableEditActivity : BaseActivity() {
         var picked = if (course.isNotEmpty()) Timetable.busStop(this, course) else ""
         // the same searchable picker as the Shuttle screen (short names like FSKTM, KK12)
         val auto = "Auto" + (guess?.let { " (${it.name})" } ?: " (not known)")
-        col.addView(pickerField(places.firstOrNull { it.id == picked }?.label() ?: auto, "Nearest bus stop", none = auto) { id -> picked = id },
+        col.addView(pickerField(places.firstOrNull { it.id == picked }?.label() ?: auto, "Nearest bus stop", none = auto, selected = picked) { id -> picked = id },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         return { picked }
     }

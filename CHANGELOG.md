@@ -2,6 +2,16 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.41.0 (versionCode 110)
+Getting there, part 1: type a place to find it, Rapid KL buses and train stations, any place on the map, and a Directions screen.
+- **Type to search:** From and To in the Shuttle planner, Next buses from in Explore, Settings → Home stop and a class's nearest stop are now one search box you type into. Matches appear right under it, grouped (your places, faculties and buildings, colleges, UM shuttle stops, stations, Rapid KL stops), each with a tag and the routes that stop there. Before you type, it shows your home stop and recent picks; ✕ clears it.
+- **Rapid KL buses near UM:** besides T789, the planner and Explore now have 750, 751, 770, 772, 780, PJ01, PJ02, T786 and T790, both ways ("towards Hab Pasar Seni"), from Rapid KL's official timetable. Trips can mix the UM shuttle and Rapid KL. Explore shows each route once, with a choice of direction.
+- **Stations and stop labels:** LRT Universiti, Kerinchi, Taman Jaya, Abdullah Hukum, Asia Jaya, Bangsar and MRT Phileo Damansara and Pusat Bandar Damansara are places you can go to. Each kind has its own mark on the map (UM shuttle: round dot, Rapid KL: green square, station: train sign), with a key under the map. A stop by a station says so ("LRT Universiti, 3 min walk").
+- **One name per stop:** where Rapid KL stops at a UM shuttle stop, it is one place with the UM name: UM Central (Rapid KL's Perpustakaan UM), Tunku Abdul Rahman RC (Kolej Kediaman Pertama UM), Faculty of Engineering (Jabatan Bioperubatan UM) and Bangsar South. Searching either name finds it, and a trip no longer says "walk 1 min from UM Central to Perpustakaan UM".
+- **Where to?:** "Search the map" opens a full screen to find any place (malls, stations, shops) as you type, with its kind, area and distance from UM, plus your home and your places as one-tap chips. A tap opens a card over the map with a line about the place (and a photo when Wikipedia has one) to check it is the right one, then "Set as destination" plans the trip. Saving it is offered, no longer required. Searches go to OpenStreetMap and Wikipedia; nothing about you is sent.
+- **Directions:** once From and To are set, the trip opens as Directions: From and To at the top (tap one to change it, ⇅ to swap), "Leave now ▾" for another time or day, and the ways there sorted by arrival. The chosen way shows its numbered steps and is drawn on the map.
+- **Behind the scenes:** the planner builds a day's trips once and looks only at stops near the two ends, so planning stays quick with ten times as many buses. Tests cover the new routes, the merged stops, the place search and planning speed.
+
 ## 0.40.1 (versionCode 108)
 Course files look like the original: slides as slides, Word files as pages, spreadsheets as spreadsheets. And Materials sorts.
 - **Slides as slides:** PowerPoint files (the 97-2003 .ppt too) show each slide as it was designed: layout, colours, backgrounds, pictures, shapes, tables and text in their places. Pinch to zoom; "Slide 3 of 20" shows where you are.

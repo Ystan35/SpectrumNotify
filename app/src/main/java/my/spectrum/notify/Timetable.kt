@@ -574,7 +574,7 @@ object Timetable {
 
     /** The shuttle place (bus.json id) you chose for a course's classes; "" = use the guess from its code. */
     fun busStop(ctx: Context, course: String): String =
-        sp(ctx).getString("busstop:" + course.uppercase(Locale.ROOT), "") ?: ""
+        (sp(ctx).getString("busstop:" + course.uppercase(Locale.ROOT), "") ?: "").let { if (it.isEmpty()) it else Shuttle.data(ctx).resolve(it) }
 
     fun setBusStop(ctx: Context, course: String, id: String) {
         sp(ctx).edit().putString("busstop:" + course.uppercase(Locale.ROOT), id).apply()

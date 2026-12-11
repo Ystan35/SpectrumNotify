@@ -34,6 +34,8 @@ SAME_PLACE = {
 }
 
 UM_CENTRAL = (3.121085, 101.653628)
+# a Rapid KL stop this close to a UM shuttle stop is the same stop: one place, the UM name, the Rapid name as an alias
+SAME_STOP_M = 40
 KEEP_KM = 5.0
 RAIL_KM = 3.0
 
@@ -99,9 +101,29 @@ def rail(zip_path, places):
     print("stations: " + ", ".join(sorted(added)), file=sys.stderr)
 
 
-def place_id(stop_id, stop_name):
-    if stop_id in SAME_PLACE:
-        return SAME_PLACE[stop_id]
+def metres(a_lat, a_lng, b_lat, b_lng):
+    return 6371000 * math.hypot(math.radians(a_lat - b_lat), math.radians(a_lng - b_lng) * math.cos(math.radians(a_lat)))
+
+
+def same_stops(stops, places):
+    """GTFS stop_id -> UM shuttle place id, for Rapid KL stops within SAME_STOP_M of a UM stop (UM Central is
+    Rapid KL's 'Perpustakaan UM (KL1109)'), plus the ones set by hand in SAME_PLACE."""
+    um = [p for p in places.values() if p.get("stop") and "lat" in p and p.get("kind", "um") == "um" and not p["id"].startswith("R")]
+    out = dict(SAME_PLACE)
+    for sid, s in stops.items():
+        lat, lng = float(s["stop_lat"]), float(s["stop_lon"])
+        if km(lat, lng) > 3:
+            continue
+        best = min(um, key=lambda p: metres(lat, lng, p["lat"], p["lng"]), default=None)
+        if best and metres(lat, lng, best["lat"], best["lng"]) <= SAME_STOP_M:
+            out[sid] = best["id"]
+    return out
+
+
+def place_id(stop_id, stop_name, same=None):
+    same = same if same is not None else SAME_PLACE
+    if stop_id in same:
+        return same[stop_id]
     m = re.search(r"([A-Z]{2})(\d{2,4})", stop_name)
     return "R" + (m.group(2) if m else stop_id)
 
@@ -127,6 +149,14 @@ def main(zip_path, wanted, rail_zip=None):
 
     data = json.load(open(BUS_JSON, encoding="utf-8"))
     places = {p["id"]: p for p in data["places"]}
+    same = same_stops(stops, places)
+    # the Rapid KL ids those stops had before they were merged, so a saved home stop or recent pick still finds them
+    merged = dict(data.get("merged", {}))
+    for sid, pid in same.items():
+        old = place_id(sid, stops[sid]["stop_name"], {})
+        if old != pid:
+            merged[old] = pid
+            places.pop(old, None)
     out_routes = [r for r in data["routes"] if r["id"] not in wanted]
 
     for short in wanted:
@@ -155,7 +185,7 @@ def main(zip_path, wanted, rail_zip=None):
             for k in keep:
                 row = rows[k]
                 s = stops[row["stop_id"]]
-                pid = place_id(row["stop_id"], s["stop_name"])
+                pid = place_id(row["stop_id"], s["stop_name"], same)
                 ids.append(pid)
                 offs.append(round(minutes(row["arrival_time"]) - t0))
                 if pid not in places or pid.startswith("R"):
@@ -163,9 +193,18 @@ def main(zip_path, wanted, rail_zip=None):
                     places[pid] = {**old, "id": pid, "name": old.get("name") if pid in SAME_PLACE.values() else nice(s["stop_name"]),
                                    "stop": True, "kind": "rapid", "lat": round(float(s["stop_lat"]), 6), "lng": round(float(s["stop_lon"]), 6)}
                 else:
-                    # an existing UM shuttle place: keep its name, add the coordinates
+                    # an existing UM shuttle place: keep its name, add the coordinates, and Rapid KL's name for it
                     places[pid].setdefault("lat", round(float(s["stop_lat"]), 6))
                     places[pid].setdefault("lng", round(float(s["stop_lon"]), 6))
+                    rname = nice(s["stop_name"])
+                    places[pid]["rapidName"] = rname
+                    code = re.search(r"\(([A-Z]{2}\d{2,4})\)$", rname)
+                    bare = re.sub(r"\s*\([A-Z]{2}\d{2,4}\)$", "", rname)
+                    aka = places[pid].get("aka", [])
+                    for a in [bare] + ([code.group(1)] if code else []):
+                        if a.lower() != places[pid]["name"].lower() and a not in aka:
+                            aka.append(a)
+                    places[pid]["aka"] = aka
             bands = []
             for t in rtrips:
                 if (t.get("direction_id", "0") or "0") != d:
@@ -191,6 +230,7 @@ def main(zip_path, wanted, rail_zip=None):
 
     if rail_zip:
         rail(rail_zip, places)
+    data["merged"] = merged
     data["routes"] = out_routes
     data["places"] = list(places.values())
     data["generatedAt"] = date.today().isoformat()

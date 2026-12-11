@@ -19,8 +19,11 @@
    "lng": 101.653628,
    "aka": [
     "UM Sentral",
-    "Sentral"
-   ]
+    "Sentral",
+    "Perpustakaan UM",
+    "KL1109"
+   ],
+   "rapidName": "Perpustakaan UM (KL1109)"
   },
   {
    "id": "ZABA",
@@ -81,8 +84,11 @@
    "lat": 3.118124,
    "lng": 101.659323,
    "aka": [
-    "KK1"
-   ]
+    "KK1",
+    "Kolej Kediaman Pertama UM",
+    "KL1103"
+   ],
+   "rapidName": "Kolej Kediaman Pertama UM (KL1103)"
   },
   {
    "id": "FENG",
@@ -94,8 +100,11 @@
     "FK",
     "FOE",
     "Engineering",
-    "Fakulti Kejuruteraan"
-   ]
+    "Fakulti Kejuruteraan",
+    "Jabatan Bioperubatan UM",
+    "KL1104"
+   ],
+   "rapidName": "Jabatan Bioperubatan UM (KL1104)"
   },
   {
    "id": "CFS",
@@ -105,8 +114,11 @@
    "lng": 101.658348,
    "aka": [
     "PASUM",
-    "Asasi"
-   ]
+    "Asasi",
+    "Pusat Asasi Sains UM",
+    "KL1108"
+   ],
+   "rapidName": "Pusat Asasi Sains UM (KL1108)"
   },
   {
    "id": "DAYA",
@@ -178,7 +190,11 @@
    "stop": true,
    "q": "Bangsar South, Kuala Lumpur",
    "lat": 3.108924,
-   "lng": 101.667999
+   "lng": 101.667999,
+   "rapidName": "Bangsar South (KL1438)",
+   "aka": [
+    "KL1438"
+   ]
   },
   {
    "id": "FENGW",
@@ -306,46 +322,6 @@
    "kind": "rapid"
   },
   {
-   "id": "R1103",
-   "name": "Kolej Kediaman Pertama UM (KL1103)",
-   "stop": true,
-   "lat": 3.118124,
-   "lng": 101.659323,
-   "aka": [
-    "KK1"
-   ],
-   "kind": "rapid"
-  },
-  {
-   "id": "R1104",
-   "name": "Jabatan Bioperubatan UM (KL1104)",
-   "stop": true,
-   "lat": 3.119083,
-   "lng": 101.655587,
-   "aka": [
-    "Biomedical",
-    "Bioperubatan"
-   ],
-   "kind": "rapid"
-  },
-  {
-   "id": "R1109",
-   "name": "Perpustakaan UM (KL1109)",
-   "stop": true,
-   "lat": 3.12112,
-   "lng": 101.65358,
-   "aka": [
-    "Library",
-    "Main Library",
-    "UMLib",
-    "Perpustakaan",
-    "Perpustakaan Utama",
-    "KPS",
-    "Perdanasiswa"
-   ],
-   "kind": "rapid"
-  },
-  {
    "id": "R1107",
    "name": "Dewan Tunku Canselor UM (KL1107)",
    "stop": true,
@@ -438,14 +414,6 @@
    "stop": true,
    "lat": 3.106853,
    "lng": 101.666039,
-   "kind": "rapid"
-  },
-  {
-   "id": "R1438",
-   "name": "Bangsar South (KL1438)",
-   "stop": true,
-   "lat": 3.108924,
-   "lng": 101.667999,
    "kind": "rapid"
   },
   {
@@ -9565,9 +9533,9 @@
     "R1440",
     "R1102",
     "R2137",
-    "R1103",
-    "R1104",
-    "R1109",
+    "TAR",
+    "FENG",
+    "UMC",
     "R1107",
     "CFS",
     "R1397",
@@ -9580,7 +9548,7 @@
     "R1008487",
     "R1402",
     "R1414",
-    "R1438",
+    "BSOUTH",
     "R1439",
     "R2134",
     "R1440"
@@ -13297,5 +13265,12 @@
    "12:30",
    "14:30"
   ]
+ },
+ "merged": {
+  "R1108": "CFS",
+  "R1103": "TAR",
+  "R1104": "FENG",
+  "R1109": "UMC",
+  "R1438": "BSOUTH"
  }
 }

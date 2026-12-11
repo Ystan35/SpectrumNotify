@@ -37,7 +37,14 @@ class ShuttleActivity : BaseActivity() {
         /** fromId / toId of your current location (not a place in bus.json). */
         const val ME = "@me"
         private const val REQ_LOCATION = 41
+        private const val REQ_WHERE_FROM = 42
+        private const val REQ_WHERE_TO = 44
+        /** A place found on the map (Where to?), not one of the app's: "@pt:lat,lng". */
+        const val POINT = "@pt:"
     }
+
+    /** Places found on the map for this trip, by id ([POINT] + the point). */
+    private val points = HashMap<String, ShuttleModel.Place>()
 
     private lateinit var planBox: LinearLayout
     private lateinit var restBox: LinearLayout
@@ -94,7 +101,34 @@ class ShuttleActivity : BaseActivity() {
         if (intent.getBooleanExtra(EXTRA_NEAREST, false) || intent.getStringExtra(EXTRA_FROM) == ME) locate()
     }
 
-    private fun placeOf(d: ShuttleModel.Data, id: String): ShuttleModel.Place? = if (id == ME) me else d.places[id]
+    private fun placeOf(d: ShuttleModel.Data, id: String): ShuttleModel.Place? = if (id == ME) me else points[id] ?: d.places[id]
+
+    /** Where to? (R9) with what was typed; it answers in [onActivityResult]. */
+    private fun whereTo(q: String, start: Boolean) {
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(this, WhereToActivity::class.java).putExtra(WhereToActivity.EXTRA_QUERY, q)
+            .putExtra(WhereToActivity.EXTRA_START, start), if (start) REQ_WHERE_FROM else REQ_WHERE_TO)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data == null || (requestCode != REQ_WHERE_FROM && requestCode != REQ_WHERE_TO)) return
+        val d = Shuttle.data(this)
+        val id = data.getStringExtra(WhereToActivity.RES_ID) ?: run {
+            // a place on the map: a place of its own for this trip, with its nearest stop
+            val lat = data.getDoubleExtra(WhereToActivity.RES_LAT, Double.NaN); val lng = data.getDoubleExtra(WhereToActivity.RES_LNG, Double.NaN)
+            if (lat.isNaN() || lng.isNaN()) return
+            val name = data.getStringExtra(WhereToActivity.RES_NAME).orEmpty().ifEmpty { "Picked place" }
+            val bare = ShuttleModel.Place("", name, false, "", "$lat,$lng", lat, lng)
+            val near = d.places.values.filter { it.isStop }.mapNotNull { s -> ShuttleModel.meters(bare, s)?.let { s to it } }.minByOrNull { it.second }
+            val pid = POINT + "%.5f,%.5f".format(Locale.ROOT, lat, lng)
+            points[pid] = ShuttleModel.Place(pid, name, false, near?.first?.id ?: "", "$lat,$lng", lat, lng)
+            pid
+        }
+        if (requestCode == REQ_WHERE_FROM) setTrip(id, toId.takeIf { it != id } ?: "")
+        else setTrip(fromId.takeIf { it != id } ?: "", id)
+    }
 
     /** "📍": asks for location permission the first time, then plans from where you are. */
     private fun useMyLocation() = locate()
@@ -177,6 +211,20 @@ class ShuttleActivity : BaseActivity() {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (_: Exception) { Toast.makeText(this, "Cannot open this", Toast.LENGTH_SHORT).show() }
 
+    /** What the map's marks mean (R6): a round dot, a green square and the train sign. */
+    private fun mapKey(): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, 0) }
+        fun item(mark: View, text: String) {
+            row.addView(mark, LinearLayout.LayoutParams(dp(12), dp(12)).apply { rightMargin = dp(5) })
+            row.addView(tv(text, Type.CAPTION, Ui.DIM), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
+        }
+        item(dot(Ui.CYAN), "UM shuttle")
+        item(View(this).apply { background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(ShuttleMap.RAPID) } }, "Rapid KL")
+        item(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_train); setColorFilter(ShuttleMap.RAIL) }, "LRT / MRT")
+        row.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
+    }
+
     private fun dot(color: Int): View = View(this).apply {
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
     }
@@ -196,82 +244,162 @@ class ShuttleActivity : BaseActivity() {
         }
     }
 
-    /** From / To, how to time it, recent trips and the journeys found. Returns the journey to draw on the map. */
+    /** Changing From or To on the form (from the Directions screen): which field to open, "" = none. */
+    private var editing = ""
+
+    /** Navigate: the form to choose From and To, or once both are set the Directions screen (R13). Returns the journey to draw. */
     private fun renderPlanner(d: ShuttleModel.Data, today: LocalDate, now: Int): ShuttleModel.Journey? {
+        val from = placeOf(d, fromId)
+        val to = placeOf(d, toId)
+        return if (from != null && to != null && from.id != to.id && editing.isEmpty()) renderDirections(d, today, now, from, to)
+        else { renderForm(d); null }
+    }
+
+    /** From and To, typed into on the screen (R4), and your recent trips. */
+    private fun renderForm(d: ShuttleModel.Data) {
         val box = planBox
         val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) } }
         box.sectionHeading("Plan a trip", 8)
         box.label("From", Type.CAPTION, Ui.DIM, 6)
-        val fromRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        fromRow.addView(pickerField(placeOf(d, fromId)?.name ?: "Choose where you start", "From") { id ->
-            if (id != fromId) setTrip(id, toId.takeIf { it != id } ?: "")
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        fromRow.addView(chip("", fromId == ME, size = Type.BODY_L, padH = 12) { useMyLocation() }.apply {
+        val fromRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+        // type straight into From and To (R4); "Search the map" opens Where to? (R9)
+        val fromField = placeField("From", "Where you start", fromId, shown = placeOf(d, fromId)?.name, onMore = { q -> whereTo(q, true) }) { id ->
+            editing = ""
+            if (id != fromId) setTrip(id, toId.takeIf { it != id } ?: "") else render()
+        }
+        fromRow.addView(fromField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        fromRow.addView(chip("", fromId == ME, size = Type.BODY_L, padH = 12) { editing = ""; useMyLocation() }.apply {
             setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_place, 0, 0, 0)
             compoundDrawableTintList = android.content.res.ColorStateList.valueOf(if (fromId == ME) onAccent() else Ui.CYAN)
             contentDescription = "Use my location as the start"
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
         box.addView(fromRow, lp())
-        val toRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        toRow.addView(pickerField(placeOf(d, toId)?.name ?: "Choose where to go", "To") { id ->
-            if (id != toId) setTrip(fromId, id.takeIf { it != fromId } ?: "")
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        box.label("To", Type.CAPTION, Ui.DIM, 8)
+        val toRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+        val toField = placeField("To", "Where to?", toId, shown = placeOf(d, toId)?.name, onMore = { q -> whereTo(q, false) }) { id ->
+            editing = ""
+            if (id != toId) setTrip(fromId, id.takeIf { it != fromId } ?: "") else render()
+        }
+        toRow.addView(toField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         toRow.addView(chip("⇅", false, size = Type.BODY_L, padH = 10) {
-            if (toId.isNotEmpty()) setTrip(toId, fromId)
+            if (toId.isNotEmpty()) { editing = ""; setTrip(toId, fromId) }
         }.apply { contentDescription = "Swap from and to" },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
-        box.label("To", Type.CAPTION, Ui.DIM, 8)
         box.addView(toRow, lp())
+        // opened from Directions to change one end: that field, ready to type
+        val open = when (editing) { "from" -> fromField; "to" -> toField; else -> null }
+        open?.post { (open.getChildAt(0) as? LinearLayout)?.let { r -> (0 until r.childCount).map { r.getChildAt(it) }.filterIsInstance<android.widget.EditText>().firstOrNull()?.requestFocus() } }
+        if (editing.isNotEmpty() && placeOf(d, fromId) != null && placeOf(d, toId) != null)
+            box.addView(button("Back to directions", Emphasis.TERTIARY) { editing = ""; render() }, lp())
 
         // your last trips, one tap to plan again
         val recent = Shuttle.recentTrips(this).filter { (a, b) -> a in d.places && b in d.places && !(a == fromId && b == toId) }
         if (recent.isNotEmpty()) {
+            box.label("Recent trips", Type.CAPTION, Ui.DIM, 14)
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for ((a, b) in recent) {
                 fun short(id: String) = place(d, id).substringBefore(" (").let { if (it.length > 16) it.take(15) + "…" else it }
-                row.addView(chip("${short(a)} → ${short(b)}", false, size = Type.CAPTION, padH = 10) { setTrip(a, b) }.apply {
+                row.addView(chip("${short(a)} → ${short(b)}", false, size = Type.CAPTION, padH = 10) { editing = ""; setTrip(a, b) }.apply {
                     contentDescription = "Plan again: ${place(d, a)} to ${place(d, b)}"
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
             }
             box.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }, lp())
         }
+        if (placeOf(d, fromId) == null || placeOf(d, toId) == null)
+            box.label("Pick where you start and where to go, or tap a stop on the map. The trips open as soon as both are set.", Type.CAPTION, Ui.DIM, 10)
+    }
 
-        // which day: today, tomorrow, or any day from the calendar (another day has no "now": it is Leave at)
-        val day = planDay?.takeIf { it.isAfter(today) } ?: today.also { planDay = null }
-        fun setDay(dd: LocalDate) {
-            planDay = dd.takeIf { it.isAfter(today) }
-            if (planDay != null && mode == 0) { mode = 1; atMin = 8 * 60 }
-            chosenJ = 0
-            render()
-        }
-        val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
-        val picked = day.isAfter(today.plusDays(1))
-        box.chips(listOf("Today", "Tomorrow", if (picked) day.format(dayFmt) else "Pick a day"),
-            setOf(if (day == today) 0 else if (day == today.plusDays(1)) 1 else 2), false) { sel ->
-            when (sel.first()) {
-                0 -> setDay(today)
-                1 -> setDay(today.plusDays(1))
-                else -> android.app.DatePickerDialog(this, { _, y, m, dd -> setDay(LocalDate.of(y, m + 1, dd)) },
-                    day.year, day.monthValue - 1, day.dayOfMonth).apply {
-                    datePicker.minDate = System.currentTimeMillis() - 1000
-                    show()
+    /** "Leave now", "Leave at 8:30", "Arrive by 9:00 · tomorrow": the time a trip is planned for. */
+    private fun timeText(today: LocalDate): String {
+        val day = planDay?.takeIf { it.isAfter(today) }
+        val dayS = when (day) { null -> ""; today.plusDays(1) -> " · tomorrow"; else -> " · " + day.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)) }
+        return when (mode) { 0 -> "Leave now"; 1 -> "Leave at ${ShuttleModel.fmt(atMin)}"; else -> "Arrive by ${ShuttleModel.fmt(atMin)}" } + dayS
+    }
+
+    /** The time choices in a sheet: which day, leave now / leave at / arrive by, and the time. */
+    private fun timeSheet(today: LocalDate) {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        var dlg: android.app.AlertDialog? = null
+        fun redraw() {
+            col.removeAllViews()
+            val day = planDay?.takeIf { it.isAfter(today) } ?: today
+            fun setDay(dd: LocalDate) {
+                planDay = dd.takeIf { it.isAfter(today) }
+                if (planDay != null && mode == 0) { mode = 1; atMin = 8 * 60 }
+                chosenJ = 0; redraw(); render()
+            }
+            val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+            val picked = day.isAfter(today.plusDays(1))
+            col.label("Day", Type.CAPTION, Ui.DIM, 4)
+            col.chips(listOf("Today", "Tomorrow", if (picked) day.format(dayFmt) else "Pick a day"),
+                setOf(if (day == today) 0 else if (day == today.plusDays(1)) 1 else 2), false) { sel ->
+                when (sel.first()) {
+                    0 -> setDay(today)
+                    1 -> setDay(today.plusDays(1))
+                    else -> android.app.DatePickerDialog(this, { _, y, m, dd -> setDay(LocalDate.of(y, m + 1, dd)) },
+                        day.year, day.monthValue - 1, day.dayOfMonth).apply { datePicker.minDate = System.currentTimeMillis() - 1000; show() }
                 }
             }
+            col.label("When", Type.CAPTION, Ui.DIM, 10)
+            col.chips(listOf("Leave now", "Leave at", "Arrive by"), setOf(mode), false) {
+                mode = it.first()
+                if (mode == 0) planDay = null   // "now" is today
+                chosenJ = 0; redraw(); render()
+            }
+            if (mode != 0) col.addView(timeField(atMin) { atMin = it; chosenJ = 0; render() }.view,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         }
-        box.chips(listOf("Leave now", "Leave at", "Arrive by"), setOf(mode), false) {
-            mode = it.first()
-            if (mode == 0) planDay = null   // "now" is today
-            chosenJ = 0
-            render()
-        }
-        if (mode != 0) box.addView(timeField(atMin) { atMin = it; chosenJ = 0; render() }.view, lp())
+        redraw()
+        dlg = android.app.AlertDialog.Builder(this, Ui.dialogTheme).setTitle("When").setView(col).setPositiveButton("Done", null).create()
+        dlg.show()
+    }
 
-        val from = placeOf(d, fromId)
-        val to = placeOf(d, toId)
-        if (from == null || to == null) {
-            box.label("Pick where you want to go, or tap a dot on the map.", Type.CAPTION, Ui.DIM, 8)
-            return null
+    /**
+     * Directions (R13): From and To at the top (tap one to change it, ⇅ to swap), when to leave, and the ways there
+     * sorted by arrival; the chosen one shows its steps and is drawn on the map.
+     */
+    private fun renderDirections(d: ShuttleModel.Data, today: LocalDate, now: Int, from: ShuttleModel.Place, to: ShuttleModel.Place): ShuttleModel.Journey? {
+        val box = planBox
+        val lp = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) } }
+        box.sectionHeading("Directions", 8)
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(6), dp(6), dp(6))
+            background = roundBg(Ui.BAR, Ui.BORDER, this@ShuttleActivity, Radius.MD)
         }
+        val ends = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun end(p: ShuttleModel.Place, filled: Boolean, which: String) {
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(Ui.touch(48)); setPadding(dp(4), 0, dp(4), 0)
+                background = rippleBg(Ui.BAR, 0, this@ShuttleActivity, Radius.SM); isClickable = true
+                setOnClickListener { editing = which; render() }
+                contentDescription = (if (which == "from") "From " else "To ") + p.name + ". Tap to change."
+            }
+            r.addView(View(this).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; if (filled) setColor(Ui.CYAN) else setColor(Ui.BAR); setStroke(dp(3), Ui.CYAN) }
+            }, LinearLayout.LayoutParams(dp(14), dp(14)).apply { rightMargin = dp(12) })
+            r.addView(tv(p.name, Type.BODY, Ui.TEXT, true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (p.id in d.places) r.addView(kindTag(p), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
+            ends.addView(r)
+        }
+        end(from, false, "from")
+        ends.addView(View(this).apply { setBackgroundColor(Ui.BORDER) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { leftMargin = dp(30) })
+        end(to, true, "to")
+        top.addView(ends, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(chip("⇅", false, size = Type.BODY_L, padH = 10) { setTrip(toId, fromId) }.apply { contentDescription = "Swap from and to" },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
+        box.addView(top, lp())
+        box.addView(iconText(R.drawable.ic_timer, timeText(today), Type.LABEL, Ui.CYAN, true, trailing = R.drawable.ic_expand_more).apply {
+            minHeight = dp(Ui.touch(44)); setPadding(dp(14), 0, dp(10), 0); compoundDrawablePadding = dp(6)
+            background = rippleBg(Ui.tint(Ui.CYAN, 0x22), 0, this@ShuttleActivity, Radius.PILL); isClickable = true
+            setOnClickListener { timeSheet(today) }
+            contentDescription = timeText(today) + ". Tap to change the day or time."
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+
+        val day = planDay?.takeIf { it.isAfter(today) } ?: today.also { planDay = null }
+        val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
         val time = if (mode == 0) now else atMin
         val dayWord = when (day) { today -> "today"; today.plusDays(1) -> "tomorrow"; else -> "on " + day.format(dayFmt) }
         // a day the UM shuttle does not run, or outside teaching weeks: say so before the trips
@@ -282,10 +410,10 @@ class ShuttleActivity : BaseActivity() {
             day.dayOfWeek == DayOfWeek.FRIDAY -> box.label("Friday: no UM shuttle 12:30 pm – 2:30 pm.", Type.CAPTION, Ui.DIM, 8)
         }
         val list = ShuttleModel.journeys(d, from, to, day, time, mode == 2, max = 3)
-        // too far to walk and no shuttle goes there: hand the trip to Google Maps (trains, Rapid KL, Grab)
+        // too far to walk and no bus goes there: hand the trip to Google Maps (trains, other buses, Grab)
         val far = (ShuttleModel.meters(from, to) ?: 0) > 3000
         if (far && list.all { it.walkOnly }) {
-            box.label("${"%.1f".format((ShuttleModel.meters(from, to) ?: 0) / 1000.0)} km away, and the UM shuttle does not go there.", Type.LABEL, Ui.TEXT, 8)
+            box.label("${"%.1f".format((ShuttleModel.meters(from, to) ?: 0) / 1000.0)} km away, and no UM shuttle or Rapid KL bus in the app goes there.", Type.LABEL, Ui.TEXT, 8)
             box.addView(button("Directions in Google Maps", Emphasis.PRIMARY, Ui.SIGNAL) { open(ShuttleModel.mapsUrl(from, to, "transit")) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
             // a walk of hours is no option worth showing
@@ -313,25 +441,56 @@ class ShuttleActivity : BaseActivity() {
             val kind = when (j.buses.size) { 0 -> "walk"; 1 -> "direct"; else -> "${j.buses.size - 1}${nb}change" }
             val head = "${ShuttleModel.fmt(j.depart)}$nb→$nb${ShuttleModel.fmt(j.arrive)}  ·  $mins${nb}min  ·  $kind"
             card.addView(tv(head, Type.BODY_L, Ui.TEXT, true))
+            // the ride at a glance: walk › bus › walk
+            card.addView(tv(j.legs.joinToString("  ›  ") { l ->
+                when (l) { is ShuttleModel.Leg.Walk -> "🚶 ${l.end - l.start}${nb}min"; is ShuttleModel.Leg.Bus -> l.ride.route.label.removePrefix("Route ") }
+            }, Type.LABEL, Ui.DIM).apply { setPadding(0, dp(2), 0, 0) })
             // roughly how long until the first bus comes, and until you have to set off (within the next day)
             val waitLine = waitText(j, java.time.temporal.ChronoUnit.DAYS.between(today, day) * 24 * 60 - now)
             if (waitLine.isNotEmpty()) card.addView(iconText(R.drawable.ic_timer, waitLine, Type.LABEL, Ui.CYAN, true).apply { setPadding(0, dp(4), 0, 0) })
-            // the chosen journey step by step; the others in one line ("BA 14:09 → Rapid T789")
-            if (on) for (leg in j.legs) card.addView(tv(legText(d, leg), Type.LABEL, Ui.DIM).apply { setPadding(0, dp(4), 0, 0) })
-            else card.addView(tv(if (j.walkOnly) "🚶 Walk all the way" else j.buses.joinToString(" → ") { b ->
-                "🚌 " + b.ride.route.label.removePrefix("Route ") + if (b.ride.route.frequent) "" else " " + ShuttleModel.fmt(b.ride.depart)
-            } + " · tap for the steps", Type.LABEL, Ui.DIM).apply { setPadding(0, dp(4), 0, 0) })
+            // the chosen way, step by step
+            if (on) card.addView(steps(d, j))
             // a long walk: Google Maps' public transport directions instead of a walking route
             val longWalk = j.arrive - j.depart > 45
             if (on && j.walkOnly) card.addView(button(if (longWalk) "Directions in Google Maps" else "Walking route in Maps", Emphasis.SECONDARY) {
                 open(ShuttleModel.mapsUrl(from, to, if (longWalk) "transit" else "walking"))
-            },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-            card.contentDescription = head + ". " + waitLine.let { if (it.isEmpty()) "" else "$it. " } + j.legs.joinToString(". ") { legText(d, it).drop(2) } + if (on) ". Shown on the map." else ". Tap to show it on the map."
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+            card.contentDescription = head + ". " + waitLine.let { if (it.isEmpty()) "" else "$it. " } + j.legs.joinToString(". ") { legText(d, it).drop(2) } + if (on) ". Shown on the map." else ". Tap for the steps."
             box.addView(card, lp())
         }
         if (list.any { j -> j.buses.any { it.ride.route.frequent } }) box.label("Rapid KL times count the longest wait.", Type.CAPTION, Ui.DIM, 4)
         return list.getOrNull(chosenJ)
+    }
+
+    /** A way's steps as a numbered line down the side: walk, bus (where to get on and off), walk. */
+    private fun steps(d: ShuttleModel.Data, j: ShuttleModel.Journey): View {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
+        j.legs.forEachIndexed { i, leg ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val num = tv("${i + 1}", Type.CAPTION, Ui.TEXT, true).apply {
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.RAISED); setStroke(dp(1), Ui.BORDER_STRONG) }
+            }
+            val rail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            rail.addView(num, LinearLayout.LayoutParams(dp(24), dp(24)))
+            if (i < j.legs.size - 1) rail.addView(View(this).apply { setBackgroundColor(Ui.BORDER_STRONG) }, LinearLayout.LayoutParams(dp(2), 0, 1f))
+            row.addView(rail, LinearLayout.LayoutParams(dp(28), ViewGroup.LayoutParams.MATCH_PARENT).apply { rightMargin = dp(10) })
+            val text = when (leg) {
+                is ShuttleModel.Leg.Walk -> "Walk ${leg.end - leg.start} min to ${leg.to.name}" + (leg.meters?.let { " ($it m)" } ?: "")
+                is ShuttleModel.Leg.Bus -> {
+                    val r = leg.ride
+                    val a = place(d, r.route.stops[r.fromIdx]); val b = place(d, r.route.stops[r.toIdx])
+                    val stopsN = r.toIdx - r.fromIdx
+                    val way = r.route.towards.takeIf { it.isNotEmpty() }?.let { " towards $it" } ?: ""
+                    if (r.route.frequent) "${r.route.label}$way from $a: be there by ${ShuttleModel.fmt(r.depart)} (every ~${r.wait} min). Get off at $b, ~${ShuttleModel.fmt(r.arrive)}"
+                    else "${r.route.label} at ${ShuttleModel.fmt(r.depart)} from $a" + (if (stopsN > 0) ", $stopsN stop${if (stopsN == 1) "" else "s"}" else "") +
+                        ". Get off at $b, ~${ShuttleModel.fmt(r.arrive)}"
+                }
+            }
+            row.addView(tv(text, Type.LABEL, Ui.TEXT).apply { setPadding(0, dp(2), 0, dp(10)) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        return col
     }
 
     /** "AB comes in ~14 min · leave in 7 min" (shown after a timer icon); [offset] = minutes from now to midnight of the planned day. */
@@ -362,7 +521,8 @@ class ShuttleActivity : BaseActivity() {
         if (tab == 0) {
             val shownJourney = renderPlanner(d, today, now)
             planBox.addView(map.view, mapLp)
-            planBox.label("Green: from · red: to · blue: you · orange: faculties. Tap a dot to choose it. Pinch to zoom.", Type.CAPTION, Ui.DIM, 4)
+            planBox.addView(mapKey())
+            planBox.label("Green: from · red: to · blue: you · orange: faculties. Tap a stop to choose it. Pinch to zoom.", Type.CAPTION, Ui.DIM, 4)
             map.show(d, null, shownJourney,
                 placeOf(d, fromId), placeOf(d, toId))
             return
@@ -382,17 +542,22 @@ class ShuttleActivity : BaseActivity() {
 
         // ---- next buses from a stop
         col.sectionHeading("Next buses from", 16)
-        val stops = d.places.values.filter { it.isStop }.sortedBy { it.name.lowercase(Locale.ROOT) }
         // a building has no buses of its own: its stop's
         val busFrom = stopId.takeIf { d.places[it]?.isStop == true } ?: "UMC"
-        val sel = stops.indexOfFirst { it.id == busFrom }.coerceAtLeast(0)
-        col.addView(spinner(stops.map { it.name }, sel) { i ->
-            if (stops[i].id != busFrom) { stopId = stops[i].id; render() }
+        // the same type-to-search field as Navigate, stops only (D10, R4)
+        col.addView(placeField("Next buses from", "Type a stop: KK12, library, KL Gateway…", busFrom, only = { it.isStop }) { id ->
+            if (id.isNotEmpty() && id != busFrom) { stopId = id; render() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        // a Rapid KL stop by a station says so (R6): "LRT Universiti, 2 min walk"
+        d.places[busFrom]?.let { s ->
+            d.places.values.filter { it.isRail }.mapNotNull { r -> ShuttleModel.walkEstimate(s, r)?.let { r to it } }
+                .filter { it.second.first <= 700 }.minByOrNull { it.second.first }
+                ?.let { (r, w) -> col.addView(iconText(R.drawable.ic_train, "${r.name}, ${w.second} min walk", Type.LABEL, Ui.TEXT).apply { setPadding(0, dp(6), 0, 0) }) }
+        }
         val all = ShuttleModel.departures(d, busFrom, today, now)
         // a Rapid route shows once ("every 15 min"); UM shuttle trips by time
         val next = (all.filter { !it.run.route.frequent }.take(5) +
-            all.filter { it.run.route.frequent }.distinctBy { it.run.route.id }).sortedBy { it.time }
+            all.filter { it.run.route.frequent }.distinctBy { it.run.route.id + "|" + it.run.route.towards }).sortedBy { it.time }
         if (next.isEmpty()) {
             // the first bus on the next day the shuttle runs
             val later = (1..7L).asSequence().map { today.plusDays(it) }
@@ -425,7 +590,8 @@ class ShuttleActivity : BaseActivity() {
             val head = if (r.frequent) "Rapid · every ~${dep.run.wait} min (until ${ShuttleModel.fmt(r.bandsOn(today).maxOf { it.to })})"
                 else "${ShuttleModel.fmt(dep.time)}  ·  " + (if (mins <= 0) "now" else "in $mins min")
             texts.addView(tv(head, Type.BODY_L, Ui.TEXT, true))
-            texts.addView(tv("→ " + r.stops.drop(dep.idx + 1).joinToString(" → ") { Shuttle.stopName(this, it) }, Type.CAPTION, Ui.DIM).apply {
+            texts.addView(tv("→ " + (r.towards.takeIf { it.isNotEmpty() }?.let { "towards $it: " } ?: "") +
+                r.stops.drop(dep.idx + 1).joinToString(" → ") { Shuttle.stopName(this, it) }, Type.CAPTION, Ui.DIM).apply {
                 maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
             })
             row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -441,13 +607,28 @@ class ShuttleActivity : BaseActivity() {
         col.sectionHeading("Routes", 22)
         routeIdx = routeIdx.coerceIn(0, (d.routes.size - 1).coerceAtLeast(0))
         if (d.routes.isEmpty()) return
-        col.chips(d.routes.map { it.id }, setOf(routeIdx), false) { routeIdx = it.first(); render() }
-        if (d.routes.any { it.frequent }) col.label("AB … 13: UM shuttle · " + d.routes.filter { it.frequent }.joinToString(", ") { it.id } + ": Rapid KL", Type.CAPTION, Ui.DIM, 4)
+        // one chip per route; a Rapid KL route that runs both ways then asks which way
+        val ids = d.routes.map { it.id }.distinct()
+        val curId = d.routes[routeIdx].id
+        val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (rid in ids) chipRow.addView(chip(rid, rid == curId, size = Type.LABEL, padH = 12) {
+            routeIdx = d.routes.indexOfFirst { it.id == rid }; render()
+        }.apply { isSelected = rid == curId; contentDescription = d.routes.first { it.id == rid }.label },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+        col.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chipRow) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        val ways = d.routes.withIndex().filter { it.value.id == curId }
+        if (ways.size > 1) col.chips(ways.map { "Towards " + it.value.towards }, setOf(ways.indexOfFirst { it.index == routeIdx }.coerceAtLeast(0)), false) { sel ->
+            routeIdx = ways[sel.first()].index; render()
+        }
+        if (d.routes.any { it.frequent }) col.label(d.routes.filter { !it.frequent }.map { it.id }.distinct().joinToString(", ") + ": UM shuttle · " +
+            d.routes.filter { it.frequent }.map { it.id }.distinct().joinToString(", ") + ": Rapid KL", Type.CAPTION, Ui.DIM, 4)
         val r = d.routes[routeIdx]
-        col.label("${r.label} · ${r.name}", Type.BODY_L, Ui.TEXT, 12).setTypeface(null, Typeface.BOLD)
+        col.label("${r.label} · ${r.name}" + (if (r.towards.isNotEmpty()) " · towards ${r.towards}" else ""), Type.BODY_L, Ui.TEXT, 12).setTypeface(null, Typeface.BOLD)
         // the route on the map, along the roads; your stop in green
         col.addView(map.view, mapLp)
-        col.label("Blue: this route's stops · green: the stop above · orange: faculties. Tap a dot for its next buses.", Type.CAPTION, Ui.DIM, 4)
+        col.addView(mapKey())
+        col.label("Blue: this route's stops · green: the stop above · orange: faculties. Tap a stop for its next buses.", Type.CAPTION, Ui.DIM, 4)
         map.show(d, r, null, d.places[busFrom], null)
         val runs = ShuttleModel.runs(r, today)
         // the trip to show along the stops: the one running now, else the next, else the first of the day

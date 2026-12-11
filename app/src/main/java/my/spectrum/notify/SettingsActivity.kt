@@ -310,7 +310,7 @@ class SettingsActivity : BaseActivity() {
             "later classes from the class before.")
         // the same searchable picker as the Shuttle screen (short names like KK12), bus stops only
         val homeNow = shPlaces.firstOrNull { it.id == Shuttle.homeId(this) }
-        target.addView(pickerField(homeNow?.label() ?: "Not set", "Home stop", only = { it.isStop }, none = "Not set") { id ->
+        target.addView(pickerField(homeNow?.label() ?: "Not set", "Home stop", only = { it.isStop }, none = "Not set", selected = homeNow?.id.orEmpty()) { id ->
             Shuttle.setHomeId(this, id)
             Scheduler.scheduleAll(this)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
@@ -320,6 +320,7 @@ class SettingsActivity : BaseActivity() {
             sel.firstOrNull()?.let { Shuttle.setLeadMin(this, leadOpts[it]); Scheduler.scheduleAll(this) }
         }
         target.label("Which stop each course uses is guessed from its code; change it in the class editor (Timetable → a class → Edit).", Type.CAPTION, Ui.DIM, 10)
+        target.label("Where to? (Shuttle → Search the map) sends the words you type to OpenStreetMap's place search, and the place you open to Wikipedia for its photo. Nothing about you is sent.", Type.CAPTION, Ui.DIM, 6)
         target.btn("Open shuttle times") { startActivity(Intent(this, ShuttleActivity::class.java)) }
         // not at UM: off hides the rest of this section, the toolbox entry, Home's bus line and the leave-by alerts
         fun showShuttle(on: Boolean) { for (i in shuttleFrom until shuttleBox.childCount) shuttleBox.getChildAt(i).visibility = if (on) View.VISIBLE else View.GONE }

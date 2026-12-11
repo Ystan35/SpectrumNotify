@@ -33,6 +33,8 @@ object ShuttleModel {
         val kind: String = "",
         /** A station's line ("Kelana Jaya line"). */
         val line: String = "",
+        /** Rapid KL's own name for this UM shuttle stop, when both stop here ("Perpustakaan UM (KL1109)" is UM Central). */
+        val rapidName: String = "",
     ) {
         val isRail: Boolean get() = kind == KIND_RAIL
         val isRapid: Boolean get() = kind == KIND_RAPID
@@ -76,7 +78,12 @@ object ShuttleModel {
         val notes: List<String>, val places: Map<String, Place>, val routes: List<Route>,
         /** Course-code prefix → place id ("WI" → FSKTM); the longest matching prefix wins. */
         val faculties: Map<String, String>,
-    )
+        /** Old place id → the place it is now part of (a Rapid KL stop merged into the UM shuttle stop at the same spot). */
+        val merged: Map<String, String> = emptyMap(),
+    ) {
+        /** [id], or the place it was merged into. */
+        fun resolve(id: String): String = merged[id] ?: id
+    }
 
     /**
      * One trip of a route: it leaves stops[[first]] at [start]. For a frequent (Rapid) route this is a planning slot:
@@ -175,6 +182,7 @@ object ShuttleModel {
                 strs(o.optJSONArray("aka")),
                 o.optString("kind", "").ifEmpty { if (stop) KIND_UM else "" },
                 o.optString("line", ""),
+                o.optString("rapidName", ""),
             )
         }
         val base = parseSchedule(root.optJSONObject("schedule"), null)
@@ -210,6 +218,7 @@ object ShuttleModel {
             root.optString("generatedAt"), root.optString("source"), root.optString("officialUrl"),
             root.optString("phone"), root.optString("email"), strs(root.optJSONArray("notes")),
             places, routes, fac,
+            root.optJSONObject("merged")?.let { m -> m.keys().asSequence().associateWith { m.optString(it) } }.orEmpty(),
         )
     }
 

@@ -23,6 +23,11 @@ import java.io.File
  * route's line or a planned journey (bus legs in the route colour, walks dashed). Tap a dot to pick it.
  */
 class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Place) -> Unit) {
+    companion object {
+        /** Rapid KL green and the stations' violet, as on the tags in lists (R6). */
+        const val RAPID = 0xFF0F6E2C.toInt()
+        const val RAIL = 0xFF6A3FB0.toInt()
+    }
 
     val view: MapView
 
@@ -83,6 +88,38 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         c.drawCircle(px / 2f, px / 2f, px / 2f, paint)
         paint.color = fill
         c.drawCircle(px / 2f, px / 2f, px / 2f - ctx.dp(2), paint)
+        return BitmapDrawable(ctx.resources, bmp)
+    }
+
+    /** A Rapid KL stop: a small rounded square (R6), [fill] inside a white edge. */
+    private fun squareIcon(fill: Int, sizeDp: Int): BitmapDrawable {
+        val px = ctx.dp(sizeDp)
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val r = px * 0.22f
+        paint.color = 0xFFFFFFFF.toInt()
+        c.drawRoundRect(0f, 0f, px.toFloat(), px.toFloat(), r, r, paint)
+        paint.color = fill
+        val e = ctx.dp(2).toFloat()
+        c.drawRoundRect(e, e, px - e, px - e, r * 0.7f, r * 0.7f, paint)
+        return BitmapDrawable(ctx.resources, bmp)
+    }
+
+    /** An LRT / MRT station: the train sign on a violet badge (R6). */
+    private fun railIcon(sizeDp: Int): BitmapDrawable {
+        val px = ctx.dp(sizeDp)
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = 0xFFFFFFFF.toInt()
+        c.drawRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.3f, px * 0.3f, paint)
+        paint.color = RAIL
+        val e = ctx.dp(2).toFloat()
+        c.drawRoundRect(e, e, px - e, px - e, px * 0.25f, px * 0.25f, paint)
+        ctx.getDrawable(R.drawable.ic_train)?.mutate()?.let { t ->
+            val m = (px * 0.2f).toInt(); t.setBounds(m, m, px - m, px - m); t.setTint(0xFFFFFFFF.toInt()); t.draw(c)
+        }
         return BitmapDrawable(ctx.resources, bmp)
     }
 
@@ -157,7 +194,10 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
             val chosen = p.id == from?.id || p.id == to?.id
             val icon = when {
                 chosen -> dotIcon(if (p.id == from?.id) Ui.GREEN else Ui.RED, 0xFFFFFFFF.toInt(), 18)
+                p.isRail -> railIcon(20)
                 !p.isStop -> dotIcon(0xFFFFFFFF.toInt(), Ui.ORANGE, 12)
+                // Rapid KL stops are green squares, UM shuttle stops round dots (R6)
+                p.isRapid -> squareIcon(if (p.id in onRoute) RAPID else 0xFF7FA98A.toInt(), if (p.id in onRoute) 12 else 10)
                 p.id in onRoute -> dotIcon(0xFFFFFFFF.toInt(), Ui.CYAN, 12)
                 else -> dotIcon(0xFFFFFFFF.toInt(), 0xFF8A8F98.toInt(), 10)
             }
@@ -187,7 +227,7 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         }
         // names beside the dots: from/to first, then stops on the line, faculties, the rest (any that would overlap are left out)
         val ranked = d.places.values.filter { pt(it) != null }.sortedBy { p ->
-            when { p.id == from?.id || p.id == to?.id -> 0; p.id in onRoute -> 1; !p.isStop -> 2; else -> 3 }
+            when { p.id == from?.id || p.id == to?.id -> 0; p.id in onRoute -> 1; p.isRail -> 1; !p.isStop -> 2; else -> 3 }
         }
         view.overlays.add(LabelOverlay(ranked.map { Triple(pt(it)!!, label(it), it.id == from?.id || it.id == to?.id) }))
         view.overlays.add(CopyrightOverlay(ctx).apply { setTextColor(Ui.DIM) })
@@ -206,7 +246,8 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         val inner = paren?.groupValues?.get(1).orEmpty()
         val kk = p.aka.filter { Regex("""KK\d+""").matches(it) }
         val s = when {
-            inner.matches(Regex("""KL\d+""")) -> base
+            // a Rapid KL stop's code (KL1109, PJ251, SA14) is dropped: its name is what people know
+            inner.matches(Regex("""[A-Z]{2}\d+""")) -> base
             inner.isNotEmpty() && inner == inner.uppercase() -> inner
             base.startsWith("Faculty of ") -> base.removePrefix("Faculty of ") + if (inner.isNotEmpty()) " ($inner)" else ""
             base.endsWith(" RC") && kk.isNotEmpty() -> base.removeSuffix(" RC") + " (" + kk.joinToString("/") + ")"

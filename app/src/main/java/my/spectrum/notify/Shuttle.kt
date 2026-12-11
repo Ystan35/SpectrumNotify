@@ -44,7 +44,7 @@ object Shuttle {
         val mine = MyPlaces.places(ctx, d.places.values)
         if (mine.isEmpty()) return d
         return ShuttleModel.Data(d.generatedAt, d.source, d.officialUrl, d.phone, d.email, d.notes,
-            d.places + mine.associateBy { it.id }, d.routes, d.faculties)
+            d.places + mine.associateBy { it.id }, d.routes, d.faculties, d.merged)
     }
 
     /** Your places changed: the next [data] reloads them. */
@@ -75,7 +75,8 @@ object Shuttle {
     // ------------------------------------------------------------------ your settings
 
     /** Where your day starts (usually your residential college's stop); "" = not set. */
-    fun homeId(ctx: Context): String = prefs(ctx).getString("home", "") ?: ""
+    /** Your home stop; one saved before its Rapid KL stop was merged into a UM stop is read as that stop. */
+    fun homeId(ctx: Context): String = (prefs(ctx).getString("home", "") ?: "").let { if (it.isEmpty()) it else data(ctx).resolve(it) }
     fun setHomeId(ctx: Context, id: String) = prefs(ctx).edit().putString("home", id).apply()
 
     /** Minutes before you must set off that the leave-by alert comes; 0 = off. */
@@ -89,7 +90,7 @@ object Shuttle {
     /** Your last trips planned on the Shuttle screen, newest first, as (from id, to id). */
     fun recentTrips(ctx: Context): List<Pair<String, String>> =
         (prefs(ctx).getString("recent", "") ?: "").split(";").mapNotNull { t ->
-            t.split(">").takeIf { it.size == 2 && it[0].isNotEmpty() && it[1].isNotEmpty() }?.let { Pair(it[0], it[1]) }
+            t.split(">").takeIf { it.size == 2 && it[0].isNotEmpty() && it[1].isNotEmpty() }?.let { Pair(data(ctx).resolve(it[0]), data(ctx).resolve(it[1])) }
         }
 
     fun addRecentTrip(ctx: Context, from: String, to: String) {

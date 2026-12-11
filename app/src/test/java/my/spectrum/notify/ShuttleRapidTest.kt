@@ -26,10 +26,24 @@ class ShuttleRapidTest {
         val lrt = d.places.values.single { it.name == "LRT Universiti" }
         assertTrue(lrt.isRail); assertEquals("Kelana Jaya line", lrt.line); assertTrue(!lrt.isStop)
         assertTrue(d.places.values.any { it.name == "MRT Phileo Damansara" && it.isRail })
-        assertTrue(d.places.getValue("R1109").isRapid)
+        assertTrue(d.places.getValue("R1102").isRapid)
         assertTrue(d.places.getValue("UMC").isUmStop)
         // PASUM is both a UM shuttle and a Rapid KL stop: it keeps its UM name
         assertTrue(d.places.getValue("CFS").isStop)
+    }
+
+    // one stop, one place: Rapid KL's "Perpustakaan UM (KL1109)" is UM Central, found by either name
+    @Test fun aRapidStopAtAUmStopIsTheSamePlace() {
+        val umc = d.places.getValue("UMC")
+        assertEquals("Perpustakaan UM (KL1109)", umc.rapidName)
+        assertTrue(placeMatches(umc, listOf("perpustakaan")) && placeMatches(umc, listOf("kl1109")))
+        assertTrue("R1109" !in d.places)
+        assertEquals("UMC", d.resolve("R1109"))
+        // T789 now stops at UM Central itself, so no "walk 1 min from UM Central to Perpustakaan UM" step
+        assertTrue("UMC" in d.routes.single { it.id == "T789" }.stops)
+        val js = ShuttleModel.journeys(d, d.places.getValue("KK13"), d.places.values.single { it.name == "LRT Universiti" }, weekday, 8 * 60, false)
+        assertTrue(js.none { j -> j.legs.any { it is ShuttleModel.Leg.Walk && it.from.id == "UMC" && it.to.id != j.legs.last().let { l -> (l as? ShuttleModel.Leg.Walk)?.to?.id } } })
+        for (other in listOf("TAR" to "R1103", "FENG" to "R1104", "BSOUTH" to "R1438")) assertEquals(other.first, d.resolve(other.second))
     }
 
     @Test fun planningWithEveryRouteStaysQuick() {
