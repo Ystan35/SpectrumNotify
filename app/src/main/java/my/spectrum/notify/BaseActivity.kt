@@ -17,8 +17,8 @@ import kotlin.math.abs
 open class BaseActivity : Activity() {
     override fun attachBaseContext(newBase: Context) {
         // read the raw preference: Prefs() would also open the encrypted token store, too early here.
-        // Same default as Prefs.themeMode (1 = light)
-        val mode = newBase.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("themeMode", 1)
+        // Same default as Prefs.themeMode (0 = follow the phone)
+        val mode = newBase.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt("themeMode", 0)
         if (mode == 0) {
             super.attachBaseContext(newBase)
             return

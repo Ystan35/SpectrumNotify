@@ -20,10 +20,17 @@ object Cat {
 
     private val NEW_RE = Regex(""": \d+ new$""")
 
+    // the class alerts Notifier.push really sends (Alerts, Checker, Receivers); NotifyTitlesTest runs every push title
+    // through here, so a renamed title fails the build instead of landing under "Update"
+    private val CLASS_RE = Regex(
+        "^(Class in|Upcoming class in|Online link posted|Leave by \\S+ for |Upcoming: )|" +
+            "( has started: sign your attendance|: signed your attendance\\?| posted a meeting link)$"
+    )
+
     fun of(title: String, body: String): String = when {
-        title.startsWith("Class in") || title.startsWith("Online link posted") -> CLASS
+        CLASS_RE.containsMatchIn(title) -> CLASS
         title.startsWith("Due in") -> DEADLINE
-        title.startsWith("Good morning") || title == "Classes done for today" ||
+        title.startsWith("Good morning") || title == "Classes done for today" || title == "Bring an umbrella" ||
             title.endsWith("to go") || title.endsWith("classes to go") -> DAILY
         NEW_RE.containsMatchIn(title) -> if (body.contains("Announcement:", ignoreCase = true)) NEWS else MATERIAL
         else -> OTHER
@@ -56,6 +63,13 @@ object Cat {
         else -> Ui.PURPLE
     }
 }
+
+/**
+ * The course page's Next class countdown (R3): "Starts in 2h 15m", "Starts tomorrow"; while the class runs
+ * "Now · ends in 1h 18m" (it said "in under a minute" for a class that had started, B3).
+ */
+fun nextClassCountdown(start: Long, end: Long, now: Long): String =
+    if (now >= start) "Now · ends " + relIn(end - now) else "Starts " + relIn(start - now)
 
 /** "in 2h 15m", "in 12 min", "in 3 days" */
 fun relIn(secs: Long): String = when {

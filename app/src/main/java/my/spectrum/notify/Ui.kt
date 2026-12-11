@@ -46,19 +46,23 @@ object Ui {
     var ORANGE = 0
     var PURPLE = 0
     // Slate Horizon: the hero (when the class has no colour of its own) runs blue to deep blue
-    val HERO_A = 0xFF2F6FB5.toInt()
+    // the light stop darkened from #2F6FB5: small white text on it read 4.2:1 (A1)
+    val HERO_A = 0xFF285E9B.toInt()
     val HERO_B = 0xFF1B3F6B.toInt()
 
     /** Multiply every textSize by this (1.0 / 1.2 / 1.4 from Settings > Appearance). */
     @Volatile var fontScale = 1.0f
     /** Minimum touch target in dp (48 normally, 56 with Big touch targets on). */
     @Volatile var touchDp = 48
+    /** Set when an appearance choice in the toolbox recreates the screen: the toolbox opens again and says this. */
+    @Volatile var reopenToolbox: String? = null
     /** Fingerprint of the last applied appearance; activities recreate when it changes. */
     @Volatile var look: String = ""
 
     /** Alert dialogs in the app's colour mode (the plain Dialog_Alert style is always dark). */
     val dialogTheme: Int
-        get() = if (dark) R.style.AppDialog else R.style.AppDialog_Light
+        get() = if (touchDp > 48) (if (dark) R.style.AppDialog_Big else R.style.AppDialog_Light_Big)
+            else if (dark) R.style.AppDialog else R.style.AppDialog_Light
     init { palette(true, false) }
 
     /** d = dark mode, hc = Settings > High contrast (brighter text and accents, stronger edges). */
@@ -291,6 +295,12 @@ fun Activity.headerRow(title: String, toolbox: Boolean, back: Boolean = false): 
         contentDescription = "Toolbox: appearance, links${if (Prefs.isUm(context)) ", semester dates" else ""}"
         isClickable = true
         setOnClickListener { openToolbox(this) }
+        // back after a colour change from the toolbox: open it again where it was, and say what changed
+        Ui.reopenToolbox?.let { said ->
+            Ui.reopenToolbox = null
+            val aa = this
+            post { aa.post { openToolbox(aa); aa.announceForAccessibility(said) } }
+        }
     }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))))
     // Oli, the assistant: on every tab, in the same place (rose on a deep blue disc in both modes)
     if (toolbox) titleRow.addView(ImageButton(this).apply {
@@ -441,7 +451,10 @@ fun LinearLayout.field(value: String, hint: String = "", password: Boolean = fal
     et.minHeight = context.dp(Ui.touch(48))
     et.setPadding(context.dp(12), context.dp(10), context.dp(12), context.dp(10))
     if (password) {
+        // a password field switches to monospace: keep the app's own font, hint included (A5)
+        val tf = et.typeface
         et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        et.typeface = tf
     } else {
         when (kind) {
             1 -> et.inputType = InputType.TYPE_CLASS_NUMBER
@@ -449,6 +462,9 @@ fun LinearLayout.field(value: String, hint: String = "", password: Boolean = fal
             else -> et.setSingleLine()
         }
     }
+    // setSingleLine() above sets a line count, which drops the TextView minHeight: the view-level minimum holds
+    // (Oli's question box and the course search were 42dp, A7)
+    et.minimumHeight = context.dp(Ui.touch(48))
     addView(et, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         topMargin = context.dp(6)
     })
@@ -476,7 +492,10 @@ fun LinearLayout.btn(text: String, emphasis: Emphasis, onClick: () -> Unit): But
         )
     }
     b.setOnClickListener { onClick() }
-    addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(Ui.touch(48))).apply {
+    // grows with its text: a label that wraps at large text was cut in half by a fixed height (B6)
+    b.minHeight = context.dp(Ui.touch(48)); b.minimumHeight = context.dp(Ui.touch(48))
+    b.setPadding(context.dp(18), context.dp(8), context.dp(18), context.dp(8))
+    addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         topMargin = context.dp(10)
     })
     return b
@@ -532,6 +551,23 @@ fun readableOn(fill: Int, usual: Int, other: Int): Int = if (contrast(other, fil
 /** [tint] as text on [bg]; [fallback] when it reads under 3:1 (a pale phone-calendar colour). */
 fun tintText(tint: Int, bg: Int, fallback: Int): Int = if (contrast(tint, bg) >= 3.0) tint else fallback
 
+/** [fg] over [bg] at [alpha] (0-255), as drawn. */
+fun blend(fg: Int, bg: Int, alpha: Int): Int {
+    fun ch(sh: Int) = (((fg shr sh) and 0xFF) * alpha + ((bg shr sh) and 0xFF) * (255 - alpha)) / 255
+    return 0xFF000000.toInt() or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+}
+
+/** [col] darkened step by step until it reads at [ratio]:1 on [bg] (a chip's own tinted fill, A2). */
+fun darkerFor(col: Int, bg: Int, ratio: Double = 4.5): Int {
+    var c = col or 0xFF000000.toInt()
+    var i = 0
+    while (contrast(c, bg) < ratio && i++ < 20) c = blend(0xFF000000.toInt(), c, 20)
+    return c
+}
+
+/** Text on a route badge, in both modes: white or dark (#0F1722), whichever contrasts more with [fill] (A6). */
+fun routeInk(fill: Int): Int = readableOn(fill or 0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF0F1722.toInt())
+
 /** Text on a fill of any colour (a phone calendar's included): [onAccent] unless the theme's text colour reads better. */
 fun onTint(fill: Int): Int = readableOn(fill, onAccent(), Ui.TEXT)
 
@@ -560,7 +596,7 @@ fun Context.chip(
         textSize = size * Ui.fontScale
         gravity = Gravity.CENTER
         minHeight = c.dp(Ui.touch(48))
-        minWidth = c.dp(48)
+        minWidth = c.dp(Ui.touch(48))   // route chips too follow Big touch (A7)
         setPadding(c.dp(padH), 0, c.dp(padH), 0)
         setTextColor(if (selected) onFill(accent) else Ui.TEXT)
         if (selected) setTypeface(typeface, Typeface.BOLD)
@@ -593,7 +629,7 @@ fun LinearLayout.segmented(labels: List<String>, selected: Int, onPick: (Int) ->
         val on = i == selected
         bar.addView(ctx.tv(l, Type.BODY, if (on) onFill(Ui.SIGNAL) else Ui.TEXT, on).apply {
             gravity = Gravity.CENTER
-            minHeight = ctx.dp(Ui.touch(48) - 6)
+            minHeight = ctx.dp(Ui.touch(48))   // each part a full touch target (was 42, A4)
             background = if (on) roundBg(Ui.SIGNAL, Ui.SIGNAL, ctx, Radius.PILL)
                 else android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(Ui.tint(Ui.CYAN, 60)), null,
@@ -615,7 +651,14 @@ fun LinearLayout.segmented(labels: List<String>, selected: Int, onPick: (Int) ->
  * A row of equal-width chips. multi = any number can be on (days); otherwise exactly one (type, view).
  * onChange gets the selected positions. Returns the row.
  */
-fun LinearLayout.chips(labels: List<String>, initial: Set<Int>, multi: Boolean, onChange: (Set<Int>) -> Unit): LinearLayout {
+fun LinearLayout.chips(
+    labels: List<String>, initial: Set<Int>, multi: Boolean,
+    /** Spoken names when they should be longer than the visible label ("Monday" for "Mon"); each must start with or contain its label. */
+    names: List<String>? = null,
+    /** Widths follow the labels ("Same as usual" gets more room than "Online") instead of equal thirds. */
+    byLength: Boolean = false,
+    onChange: (Set<Int>) -> Unit,
+): LinearLayout {
     val ctx = context
     val sel = initial.toMutableSet()
     val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
@@ -631,8 +674,12 @@ fun LinearLayout.chips(labels: List<String>, initial: Set<Int>, multi: Boolean, 
                 // cut off at the chip's bottom ("As the course", "Manual by lecturer")
                 maxLines = 1
                 setAutoSizeTextTypeUniformWithConfiguration(10, (Type.LABEL * Ui.fontScale).toInt().coerceAtLeast(11), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                // the chosen state is spoken, not only shown by colour and bold
+                isSelected = i in sel
+                // isSelected already makes TalkBack say "selected"; only override the spoken name when a fuller one is given
+                names?.getOrNull(i)?.let { contentDescription = it }
             }
-            row.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            row.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (byLength) l.length + 4f else 1f).apply {
                 if (i > 0) leftMargin = ctx.dp(6)
             })
         }
@@ -760,12 +807,11 @@ fun Activity.bottomNav(active: Class<*>): LinearLayout {
     val activeIdx = tabs.indexOfFirst { it.cls == active }
     // one label size for all tabs, reduced only as far as the longest label needs to fit (large text cut "Notifications")
     val labelSp = Type.CAPTION * Ui.fontScale
-    val probe = android.text.TextPaint().apply {
-        textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, labelSp, resources.displayMetrics)
-        typeface = Typeface.DEFAULT_BOLD
-    }
+    // measured with the label's own paint (a bold TextView, as the active tab draws it) and ~8% to spare:
+    // a bare TextPaint came out a little narrower than the drawn label, which cut "Notifications" at large text (B4)
+    val probe = TextView(this).apply { textSize = labelSp; setTypeface(typeface, Typeface.BOLD) }.paint
     val slot = (resources.displayMetrics.widthPixels - dp(8)) / tabs.size.toFloat()
-    val fit = minOf(1f, (slot - dp(2)) / tabs.maxOf { probe.measureText(it.label) })
+    val fit = minOf(1f, slot / (1.08f * tabs.maxOf { probe.measureText(it.label) }))
     fun open(idx: Int) {
         val t = tabs[idx]
         val i = Intent(this, t.cls)
@@ -867,6 +913,7 @@ fun Activity.spinner(items: List<String>, selected: Int, onSelect: (Int) -> Unit
         setLayerInsetEnd(1, dp(8))
     }
     sp.setPopupBackgroundDrawable(roundBg(Ui.BAR, Ui.BORDER, this))
+    sp.minimumHeight = dp(Ui.touch(48))   // 48dp touch target (the closed box was about 30dp tall)
     // the list opens as wide as the box (it was only as wide as its longest item, narrower than the box and left of it)
     sp.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ -> (v as android.widget.Spinner).dropDownWidth = r - l }
     sp.setSelection(selected, false)
@@ -1117,11 +1164,23 @@ fun Activity.showQuickSheet(root: FrameLayout, fabLp: FrameLayout.LayoutParams) 
     }
 
     header("Appearance", first = true)
-    row(if (Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun, "Colour mode", listOf("Phone", "Light", "Dark")[p.themeMode],
-        desc = "Colour mode, tap to change") {
-        p.themeMode = (p.themeMode + 1) % 3
-        recreate()
-    }
+    // the three colour modes side by side: the chosen one is marked and read out, one tap picks any of them,
+    // and the sheet opens again after the screen redraws in the new colours (it used to cycle blind and close)
+    sheet.addView(iconText(if (Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun, "Colour mode", Type.BODY, Ui.TEXT).apply {
+        setPadding(dp(8), dp(8), dp(8), 0)
+        compoundDrawablePadding = dp(12)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    })
+    val modeNames = listOf("Phone", "Light", "Dark")
+    sheet.chips(modeNames, setOf(p.themeMode), false,
+        names = listOf("Colour mode: follow the phone", "Colour mode: light", "Colour mode: dark")) { sel ->
+        val m = sel.firstOrNull() ?: return@chips
+        if (m != p.themeMode) {
+            p.themeMode = m
+            Ui.reopenToolbox = "Colour mode: " + listOf("follows the phone", "light", "dark")[m]
+            recreate()
+        }
+    }.apply { setPadding(dp(8), 0, dp(8), dp(4)) }
     row(R.drawable.ic_text_size, "Text size", listOf("Normal", "Large", "Extra large")[p.textScale],
         desc = "Text size, tap to change") {
         p.textScale = (p.textScale + 1) % 3
@@ -1239,3 +1298,113 @@ fun yIn(v: View, ancestor: View): Int {
 }
 
 fun lp(w: Int, h: Int, weight: Float = 0f) = android.widget.LinearLayout.LayoutParams(w, h, weight)
+
+/**
+ * A Home section that folds like the Settings cards (R2): a header with an icon, the title, a one-line [summary]
+ * and a chevron that always shows, over a [body]. Open the first time; the fold state is remembered per [key].
+ * [hint] is the one-time "Tap a heading to fold it" line under the header; Home shows it on the first card only.
+ */
+class Fold(val card: LinearLayout, val body: LinearLayout, val hint: TextView, private val summaryTv: TextView) {
+    internal var describe: () -> Unit = {}
+    fun summary(s: String) { summaryTv.text = s; summaryTv.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE; describe() }
+
+    companion object {
+        private fun sp(ctx: Context) = ctx.getSharedPreferences("ui", Context.MODE_PRIVATE)
+        fun isOpen(ctx: Context, key: String) = sp(ctx).getBoolean("fold:$key", true)
+        fun setOpen(ctx: Context, key: String, open: Boolean) = sp(ctx).edit().putBoolean("fold:$key", open).apply()
+        /** The hint goes once anything has been folded. */
+        fun hintDone(ctx: Context) = sp(ctx).getBoolean("foldHintDone", false)
+        fun setHintDone(ctx: Context) = sp(ctx).edit().putBoolean("foldHintDone", true).apply()
+
+        /** Shows the hint under the first visible card of [folds] only, until something has been folded. */
+        fun showHint(ctx: Context, folds: List<Fold?>) {
+            fun shown(v: View): Boolean { var x: View? = v; repeat(3) { if (x == null) return true; if (x!!.visibility != View.VISIBLE) return false; x = x!!.parent as? View }; return true }
+            val first = if (hintDone(ctx)) null else folds.firstOrNull { it != null && it.card.parent != null && shown(it.card) }
+            folds.forEach { it?.hint?.visibility = if (it === first && isOpenTag(it!!)) View.VISIBLE else View.GONE }
+        }
+        private fun isOpenTag(f: Fold) = f.body.visibility == View.VISIBLE
+    }
+}
+
+fun Activity.foldCard(title: String, icon: Int, key: String, onToggle: (Boolean) -> Unit = {}): Fold {
+    val ctx = this
+    val card = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        background = roundBg(Ui.BAR, Ui.BORDER, ctx, Radius.LG)
+    }
+    val head = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(Ui.touch(56))
+        setPadding(dp(14), dp(6), dp(10), dp(6))
+        isClickable = true
+        background = rippleBg(0, 0, ctx, Radius.LG)
+    }
+    head.addView(ImageView(ctx).apply { setImageResource(icon); setColorFilter(Ui.CYAN); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+        LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(12) })
+    val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    texts.addView(tv(title, Type.BODY_L, Ui.TEXT, true).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
+    val summary = tv("", Type.CAPTION, Ui.DIM).apply { visibility = View.GONE }
+    texts.addView(summary)
+    head.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    val chevron = ImageView(ctx).apply { setImageResource(R.drawable.ic_chevron_right); setColorFilter(Ui.DIM); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+    head.addView(chevron, LinearLayout.LayoutParams(dp(24), dp(24)))
+    card.addView(head)
+    val hint = tv("Tap a heading to fold it", Type.CAPTION, Ui.CYAN).apply { setPadding(dp(50), 0, dp(14), dp(8)); visibility = View.GONE }
+    card.addView(hint)
+    val body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), dp(12)) }
+    card.addView(body)
+    val f = Fold(card, body, hint, summary)
+    fun draw(open: Boolean) {
+        body.visibility = if (open) View.VISIBLE else View.GONE
+        chevron.rotation = if (open) 90f else 0f
+        f.describe()
+    }
+    f.describe = {
+        val open = body.visibility == View.VISIBLE
+        head.contentDescription = "$title. ${summary.text}. " + if (open) "Open, tap to fold" else "Folded, tap to open"
+    }
+    draw(Fold.isOpen(ctx, key))
+    head.setOnClickListener {
+        val open = body.visibility != View.VISIBLE
+        (card.parent as? ViewGroup)?.let { android.transition.TransitionManager.beginDelayedTransition(it, android.transition.AutoTransition().setDuration(160)) }
+        Fold.setOpen(ctx, key, open)
+        if (!open) { Fold.setHintDone(ctx); hint.visibility = View.GONE }
+        draw(open)
+        onToggle(open)
+    }
+    return f
+}
+
+/** Lays its children out left to right and wraps them onto the next line when they don't fit (Oli's reply buttons, Q5). */
+class FlowRow(ctx: Context, private val gapPx: Int) : ViewGroup(ctx) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val maxW = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        var x = 0; var y = 0; var lineH = 0; var widest = 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == View.GONE) continue
+            c.measure(MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            if (x > 0 && x + c.measuredWidth > maxW) { x = 0; y += lineH + gapPx; lineH = 0 }
+            x += c.measuredWidth + gapPx
+            widest = maxOf(widest, x - gapPx)
+            lineH = maxOf(lineH, c.measuredHeight)
+        }
+        setMeasuredDimension(resolveSize(widest + paddingLeft + paddingRight, widthMeasureSpec), y + lineH + paddingTop + paddingBottom)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val maxW = r - l - paddingLeft - paddingRight
+        var x = 0; var y = 0; var lineH = 0
+        val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == View.GONE) continue
+            if (x > 0 && x + c.measuredWidth > maxW) { x = 0; y += lineH + gapPx; lineH = 0 }
+            val left = if (rtl) maxW - x - c.measuredWidth else x
+            c.layout(paddingLeft + left, paddingTop + y, paddingLeft + left + c.measuredWidth, paddingTop + y + c.measuredHeight)
+            x += c.measuredWidth + gapPx
+            lineH = maxOf(lineH, c.measuredHeight)
+        }
+    }
+}

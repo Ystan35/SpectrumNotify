@@ -158,7 +158,15 @@ object Assistant {
         if (JOKE.containsMatchIn(q)) return joke()
         if (SONG.containsMatchIn(q) && !REMIND.containsMatchIn(q)) return song()
         if (isGreeting(q)) return greet(ctx)
+        // "dark mode", "switch to light mode", "follow my phone's theme": changes the colour mode, with Undo
+        colourModeAsk(q)?.let { return colourMode(ctx, it) }
         if (THANKS.matches(q.trim().trimEnd('!', '.', ' '))) return Reply(listOf("Anytime!", "You're welcome. Good luck today!", "Happy to help.").random())
+        // "where is the location of fop classes if conducted as physical classes" (ticket SN-VFE7X): answered from the
+        // timetable whatever the model would guess
+        if (asksInPersonRoom(q) && !REMIND.containsMatchIn(q)) inPersonRoomAnswer(ctx, q)?.let { return it }
+        // "find the lab 5 brief", "slides for week 3 cso", "latest slides for fop": a file from the saved materials (R8)
+        if (!REMIND.containsMatchIn(q) && !DUE.containsMatchIn(q) && !HANTAR.containsMatchIn(q) && !SCHOOLWORK.containsMatchIn(q))
+            findFilesAsked(ctx, q)?.let { return it }
         val p0 = try { classify(ctx, q) } catch (e: Exception) {
             Log.e("Assistant", "model failed", e)
             return Reply("Sorry, I can't answer questions on this phone right now.", feedback = q)
@@ -240,7 +248,7 @@ object Assistant {
         return when (p.intent) {
             "next_class" -> nextClass(ctx, p)
             "classes_on" -> classesOn(ctx, p, q)
-            "class_where" -> classWhere(ctx, p)
+            "class_where" -> classWhere(ctx, p, q)
             "route" -> route(ctx, p, q)
             "deadlines" -> deadlines(ctx, p, q)
             "reminders_list" -> reminders(ctx, p)
@@ -272,6 +280,12 @@ object Assistant {
      * The AI may call the app's read functions (AiTools) and propose changes; a change only happens after the user taps Yes.
      * null = no key, or the call failed: the caller gives the usual reply.
      */
+    /** Oli's "Ask AI again" under a reply: the same question to the user's AI provider (null: no key, or it failed). */
+    fun askAiAgain(ctx: Context, q: String): Reply? = aiFallback(ctx, q)
+
+    /** Is [r] already the AI's answer? Then "Ask AI again" is not offered under it. */
+    fun fromAi(r: Reply) = r.source == AI_SOURCE
+
     private fun aiFallback(ctx: Context, q: String): Reply? {
         val out = Ai.ask(ctx, q) ?: return null
         val text = (out.proposals.map { it.text } + out.text).filter { it.isNotBlank() }.joinToString("\n\n").take(1500)
@@ -575,9 +589,8 @@ object Assistant {
     /** The class's attendance page: the one you chose, else the one found on Spectrum; "" = none. */
     private fun attUrlOf(ctx: Context, c: Checker.ClassItem): String = Links.attendanceFor(ctx, c)
 
-    private fun openUrl(label: String, url: String) = Action(label) { a ->
-        try { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { }
-    }
+    /** A link button: web pages in the in-app browser tab, meeting links in their own app (R12). */
+    private fun openUrl(label: String, url: String) = Action(label) { a -> a.openLink(url) }
 
     /** The course's own page in the app: classes, links, deadlines and materials in one place. */
     private fun courseAction(ctx: Context, c: Checker.ClassItem, label: String = "Open ${label(ctx, c)}") = Action(label) { a ->
@@ -613,9 +626,10 @@ object Assistant {
     /** "1 h 20 min", "45 min" */
     private fun span(s: Long) = (if (s >= 3600) "${s / 3600} h " else "") + "${s % 3600 / 60} min"
 
-    private fun untilText(s: Long) = when {
-        s < 3600 -> "in ${s / 60} min"
-        s < 86400 -> "in ${s / 3600} h ${s % 3600 / 60} min"
+    /** "in 12 min", "in about 3 h" (rounded like Home's "Due in ~3h", not "in 2 h 59 min", D8), then calendar days. */
+    internal fun untilText(s: Long) = when {
+        s < 3600 -> "in ${maxOf(1L, s / 60)} min"
+        s < 86400 -> "in about ${(s + 1800) / 3600} h"
         else -> relIn(s)   // calendar days, the same as Home
     }
 
@@ -675,7 +689,27 @@ object Assistant {
         return Reply("${list.size} class${if (list.size > 1) "es" else ""} ${rangeText(r)}:\n$lines", source = synced(ctx), actions = courses + openTimetable)
     }
 
-    private fun classWhere(ctx: Context, p: Parsed): Reply {
+    /** "where is fop if conducted as physical classes": asks for the room it uses in person (ticket SN-VFE7X). */
+    internal val IN_PERSON_Q = Regex("""\b(physical(ly)?|in[ -]?person|offline|face[ -]?to[ -]?face|f2f|on campus|fizikal|bersemuka)\b""", RegexOption.IGNORE_CASE)
+    private val WHERE_Q = Regex("""\b(where|location|venue|room|which (room|hall|building)|di mana|lokasi|bilik)\b""", RegexOption.IGNORE_CASE)
+
+    /** A where-question about the in-person room ("location of fop if physical"), whatever the model guessed. */
+    internal fun asksInPersonRoom(q: String) = WHERE_Q.containsMatchIn(q) && IN_PERSON_Q.containsMatchIn(q)
+
+    /** The in-person room of the course named in [q] (code, short name or initials); null when no course is named. */
+    private fun inPersonRoomAnswer(ctx: Context, q: String): Reply? {
+        val named = Checker.overview(ctx).classes.map { it.code.ifEmpty { it.course } }.distinct()
+            .firstOrNull { it.length >= 3 && it != "Class" && (Regex("""\b""" + Regex.escape(it) + """\b""", RegexOption.IGNORE_CASE).containsMatchIn(q) || namesShort(ctx, it, q)) }
+            ?: return null
+        val kind = q.lowercase(Locale.ROOT).split(Regex("""[^a-z0-9]+""")).firstNotNullOfOrNull { KIND_WORDS[it] }?.label?.lowercase(Locale.ROOT)
+        return classWhere(ctx, Parsed("class_where", 1f, listOfNotNull("COURSE" to named, kind?.let { "KIND" to it }).toMap()), q)
+    }
+
+    /** The room a class uses when it meets in person, from your timetable (also while it is set online); "" if none known. */
+    private fun inPersonRoom(ctx: Context, c: Checker.ClassItem): String =
+        Timetable.slotAt(ctx, c.code.ifEmpty { c.course }, c.start)?.let { Timetable.roomOf(ctx, it) }.orEmpty()
+
+    private fun classWhere(ctx: Context, p: Parsed, q: String = ""): Reply {
         val c = Checker.overview(ctx).classes.firstOrNull { matchesCourse(ctx, it, p.slots["COURSE"]) && matchesKind(it, p.slots["KIND"]) }
             ?: return Reply(when {
                 Checker.overview(ctx).classes.isEmpty() -> "I don't see any classes in the next two weeks."
@@ -684,7 +718,17 @@ object Assistant {
             }, source = synced(ctx), actions = listOf(openTimetable))
         val r = room(ctx, c)
         val page = courseAction(ctx, c, "Course page")
-        if (r == "Online") return Reply("${label(ctx, c)} (${whenText(c)}) is online.", source = synced(ctx), actions = classActions(ctx, c, r))
+        if (r == "Online") {
+            // asked where it is when it meets in person: the room from the timetable, not just "online" (ticket SN-VFE7X)
+            if (IN_PERSON_Q.containsMatchIn(q)) {
+                val inRoom = inPersonRoom(ctx, c)
+                return Reply("${label(ctx, c)} ${kindOf(c)} (${whenText(c)}) is online this time. " +
+                    (if (inRoom.isNotEmpty()) "When it meets in person, it is in $inRoom."
+                        else "I don't have the room it uses in person. Its course page may say, or ask your lecturer."),
+                    source = "Your timetable", actions = classActions(ctx, c, r))
+            }
+            return Reply("${label(ctx, c)} (${whenText(c)}) is online.", source = synced(ctx), actions = classActions(ctx, c, r))
+        }
         if (r.isEmpty()) return Reply("I don't have a room for ${label(ctx, c)} (${whenText(c)}). Its course page may say, or ask your lecturer.",
             source = synced(ctx), actions = listOf(page, openUrl("Open on Spectrum", c.courseUrl)))
         val walk = Action("How to get there") { a ->
@@ -782,7 +826,8 @@ object Assistant {
         val first = due.first()
         return Reply("${due.size} due${if (r != null) " " + rangeText(r, today) else ""}:\n$lines" + (if (due.size > 6) "\n…and ${due.size - 6} more on Home." else ""),
             source = synced(ctx),
-            actions = if (first.url.isNotEmpty()) listOf(Action("Open the first on Spectrum") { a -> a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(first.url))) }) else emptyList())
+            // named after the task, not "the first" (Q5)
+            actions = if (first.url.isNotEmpty()) listOf(Action("Open " + first.name.let { if (it.length > 40) it.take(38) + "…" else it }) { a -> a.openLink(first.url) }) else emptyList())
     }
 
     private fun matchesCourseName(course: String, want: String?) =
@@ -804,10 +849,11 @@ object Assistant {
         val t = text?.lowercase(Locale.ROOT)?.replace(" ", "") ?: return null
         if (t == "noon") return 12 * 60
         if (t == "midnight") return 0
-        val m = Regex("^(\\d{1,2})(?:[:.](\\d{2}))?(am|pm)?$").find(t) ?: return null
+        // "830am" and "0830" have no colon; "1430h" / "1430hrs" is the 24-hour clock
+        val m = Regex("^(\\d{1,2})(?:[:.]?(\\d{2}))?(am|pm|h|hrs?)?$").find(t) ?: return null
         var h = m.groupValues[1].toInt()
         val min = m.groupValues[2].ifEmpty { "0" }.toInt()
-        val ap = m.groupValues[3]
+        val ap = m.groupValues[3].takeIf { it == "am" || it == "pm" }.orEmpty()
         if (h > 23 || min > 59 || (ap.isNotEmpty() && h > 12)) return null
         if (ap == "pm" && h < 12) h += 12
         if (ap == "am" && h == 12) h = 0
@@ -817,7 +863,7 @@ object Assistant {
     private fun addReminder(ctx: Context, p: Parsed, q: String): Reply {
         val now = ZonedDateTime.now(zone())
         // the model sometimes keeps the day in the task ("call mum tomorrow"): move it to the date
-        var taskText = p.slots["TASK"]
+        var taskText = p.slots["TASK"] ?: reminderTask(q)
         var dateText = p.slots["DATE"]
         if (dateText == null && taskText != null) TRAILING_DAY.find(taskText)?.let { m ->
             dateText = m.groupValues[1]; taskText = taskText!!.substring(0, m.range.first).trim().ifEmpty { null }
@@ -866,6 +912,118 @@ object Assistant {
         val ahead = if (remindMin > 0) "\nReminder: ${Events.remindLabel(remindMin)} before"
             else if (lostAlert) "\nThat alert time has already passed, so there is no alert before it." else ""
         return Reply("Add this reminder?\n${task}\n${d.format(DAY_FMT)} at ${"%02d:%02d".format(mins!! / 60, mins!! % 60)}$ahead", confirm = e)
+    }
+
+    // ------------------------------------------------------------ finding a file (R8)
+
+    private val FILE_WORD = Regex("""\b(upload(ed|s)?|slides?|notes?|brief|pdfs?|files?|materials?|handouts?|worksheets?|sheets?|ppts?|pptx|docx?|recordings?|videos?|bahan|nota|slaid)\b""", RegexOption.IGNORE_CASE)
+    private val FIND_VERB = Regex("""^\s*(please\s+|pls\s+|can you\s+|could you\s+)?(find|search( for)?|look for|look up|open|show me|get me|give me|cari|buka)\b""", RegexOption.IGNORE_CASE)
+    private val NEWEST_WORD = Regex("""\b(latest|newest|new|recent|recently|terbaru|baru)\b""", RegexOption.IGNORE_CASE)
+    /** Words that ask about the app, not a file: "find my next class", "open my deadlines" go to their own answers. */
+    private val APP_WORDS = setOf("class", "classes", "lecture", "deadline", "deadlines", "bus", "shuttle", "reminder", "reminders", "link", "links",
+        "attendance", "timetable", "event", "events", "occ", "setting", "settings", "weather", "calendar", "maya", "spectrum")
+    private val FILE_STOP = setOf("find", "search", "look", "up", "for", "open", "show", "get", "give", "me", "the", "a", "an", "my", "our", "please", "pls",
+        "where", "is", "are", "can", "could", "you", "i", "need", "want", "of", "to", "in", "from", "on", "at", "uploaded", "upload", "lecturer",
+        "what", "which", "did", "does", "do", "any", "all", "some", "that", "this", "these", "those", "there", "it", "and", "or", "cari", "buka", "untuk",
+        "saya", "yang", "with", "about", "s", "latest", "newest", "new", "recent", "recently", "terbaru", "baru")
+    /** Kind words: dropped from the words to match; some narrow the file type. */
+    private val KIND_EXT = mapOf("slides" to setOf("ppt", "pptx", "pdf", "key"), "slide" to setOf("ppt", "pptx", "pdf", "key"), "slaid" to setOf("ppt", "pptx", "pdf"),
+        "ppt" to setOf("ppt", "pptx"), "ppts" to setOf("ppt", "pptx"), "pptx" to setOf("pptx"), "pdf" to setOf("pdf"), "pdfs" to setOf("pdf"),
+        "doc" to setOf("doc", "docx"), "docx" to setOf("docx"), "notes" to emptySet(), "note" to emptySet(), "nota" to emptySet(), "files" to emptySet(),
+        "file" to emptySet(), "materials" to emptySet(), "material" to emptySet(), "bahan" to emptySet(), "handout" to emptySet(), "handouts" to emptySet(),
+        "recording" to emptySet(), "recordings" to emptySet(), "video" to emptySet(), "videos" to emptySet())
+
+    /** What a file question asks: the words to match, the course named, the file types, newest first, this week only. */
+    internal class FileAsk(val words: List<String>, val courseId: Long, val code: String, val ext: Set<String>, val newest: Boolean, val thisWeek: Boolean)
+
+    internal fun fileAsk(ctx: Context, q: String): FileAsk? {
+        val fileWord = FILE_WORD.containsMatchIn(q)
+        if (!fileWord && !FIND_VERB.containsMatchIn(q)) return null
+        val courses = Courses.all(ctx)
+        val thisWeek = Regex("""\bthis week\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
+        val toks = q.lowercase(Locale.ROOT).replace(Regex("""\bthis week\b"""), " ").split(Regex("""[^\p{L}\d]+""")).filter { it.isNotEmpty() }
+        var course: Courses.Course? = null
+        val words = ArrayList<String>()
+        val ext = HashSet<String>()
+        for (t in toks) {
+            val c = courses.firstOrNull { c -> t.equals(c.code, true) || t.equals(Shorts.get(ctx, c.code), true) || (t.length >= 2 && isShortFor(ctx, c.code, t)) }
+            when {
+                c != null && course == null -> course = c
+                t in KIND_EXT -> ext.addAll(KIND_EXT.getValue(t))
+                t in FILE_STOP -> {}
+                else -> words.add(t)
+            }
+        }
+        // only a "find …" with no file word: leave the app's own questions alone ("find my next class")
+        if (!fileWord && (words.isEmpty() || words.any { it in APP_WORDS })) return null
+        return FileAsk(words, course?.id ?: 0L, course?.code.orEmpty(), ext, NEWEST_WORD.containsMatchIn(q) || thisWeek, thisWeek)
+    }
+
+    /** The best files for [ask]: every word matched; the newest first when asked; this week's only when asked. */
+    internal fun fileHits(ctx: Context, ask: FileAsk): List<MaterialSearch.Hit> {
+        var entries = MaterialSearch.entries(ctx, ask.courseId)
+        if (ask.ext.isNotEmpty()) entries = entries.filter { e -> e.file != null && e.name.substringAfterLast('.', "").lowercase(Locale.ROOT) in ask.ext }
+        if (ask.thisWeek) entries = entries.filter { it.added >= System.currentTimeMillis() / 1000 - 7 * 86400 }
+        val hits = if (ask.words.isEmpty()) entries.filter { it.file != null }.map { MaterialSearch.Hit(it, 0, emptyList()) }
+            else MaterialSearch.search(entries, ask.words.joinToString(" "))
+        return if (ask.newest) hits.sortedByDescending { it.entry.added } else hits
+    }
+
+    private fun findFilesAsked(ctx: Context, q: String): Reply? {
+        val ask = fileAsk(ctx, q) ?: return null
+        // "materials for cso" with nothing else to look for: that course's list, as before
+        if (ask.words.isEmpty() && !ask.newest && ask.ext.isEmpty()) return if (MATERIAL.containsMatchIn(q) || FILE_WORD.containsMatchIn(q)) materials(ctx, q) else null
+        val anyFiles = MaterialSearch.entries(ctx).isNotEmpty()
+        val hits = fileHits(ctx, ask)
+        // a "find …" that matched no file may be about something else (a place, a person): let the other answers try
+        if (hits.isEmpty() && !FILE_WORD.containsMatchIn(q)) return null
+        return findFiles(ctx, ask, hits, anyFiles)
+    }
+
+    /** The AI helper's read-only materials search (AiTools "search_materials"): the matches as text, newest first when asked. */
+    internal fun searchMaterials(ctx: Context, query: String, course: String, newest: Boolean, thisWeek: Boolean): Reply {
+        val base = fileAsk(ctx, "find ${course.trim()} ${query.trim()} files") ?: FileAsk(emptyList(), 0L, "", emptySet(), false, false)
+        val ask = FileAsk(base.words, base.courseId, base.code, base.ext, newest || thisWeek, thisWeek)
+        val hits = fileHits(ctx, ask)
+        if (hits.isEmpty()) return Reply(if (MaterialSearch.entries(ctx).isEmpty()) "No course files are saved yet." else "No matching files.")
+        val day = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+        return Reply(hits.take(15).joinToString("\n") { h ->
+            val e = h.entry
+            "- ${e.name} (${Shorts.display(ctx, e.code)}${if (e.page.isNotEmpty()) ", ${e.page}" else ""}" +
+                (if (e.inItem.isNotEmpty() && e.inItem != e.name) ", in ${e.inItem}" else "") + (if (e.added > 0) ", added ${localDt(e.added).format(day)}" else "") + ")"
+        } + if (hits.size > 15) "\n(${hits.size - 15} more)" else "")
+    }
+
+    /** Oli's answer to a file question: up to 3 files as buttons that open them, and the course's whole list. */
+    internal fun findFiles(ctx: Context, ask: FileAsk, hits: List<MaterialSearch.Hit>, anyFiles: Boolean = true): Reply {
+        val where = if (ask.code.isNotEmpty()) "${Shorts.display(ctx, ask.code)}'s files" else "your course files"
+        val what = ask.words.joinToString(" ").ifEmpty { if (ask.ext.isNotEmpty()) "files of that type" else "files" }
+        val listAction = Action(if (ask.code.isNotEmpty()) "All ${Shorts.display(ctx, ask.code)} materials" else "Search all files") { a ->
+            a.startActivity(Intent(a, MaterialsActivity::class.java).putExtra(MaterialsActivity.EXTRA_ID, ask.courseId)
+                .putExtra(MaterialsActivity.EXTRA_CODE, Shorts.display(ctx, ask.code)).putExtra(MaterialsActivity.EXTRA_QUERY, ask.words.joinToString(" "))
+                .putExtra(MaterialsActivity.EXTRA_SEARCH, ask.courseId == 0L))
+        }
+        if (!anyFiles) return Reply("I don't have any course files yet. They appear after the app's next check of Spectrum.")
+        if (hits.isEmpty()) return Reply("I couldn't find \"$what\"" + (if (ask.thisWeek) " added this week" else "") + " in $where.",
+            source = "Course files on this phone", actions = listOf(listAction))
+        val top = hits.take(3)
+        val day = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+        val one = top.map { it.entry.courseId }.distinct().size == 1
+        val e0 = top.first().entry
+        val text = when {
+            ask.newest && top.first().entry.added > 0 ->
+                "Newest in ${if (one) Shorts.display(ctx, e0.code) else "your courses"}: ${e0.name}, added ${localDt(e0.added).format(day)}."
+            one && top.map { it.entry.page }.distinct().size == 1 -> "Found in ${Shorts.display(ctx, e0.code)}" + (if (e0.page.isNotEmpty()) ", ${e0.page}" else "") + ":"
+            one -> "Found in ${Shorts.display(ctx, e0.code)}:"
+            else -> "Found these:"
+        } + (if (hits.size > 3) " (${hits.size} matches; the list has them all)" else "")
+        val buttons = top.map { h ->
+            val e = h.entry
+            val label = (if (e.file != null) "Open " else "") + e.name.let { if (it.length > 42) it.take(40) + "…" else it } +
+                (if (!one) " (${Shorts.display(ctx, e.code)})" else "") + (if (!one || e.page != e0.page) " · ${e.page}".takeIf { e.page.isNotEmpty() }.orEmpty() else "")
+            Action(label) { a -> if (e.file != null) a.openMaterialFile(e.file, listOf(Shorts.display(a, e.code), e.page).filter { it.isNotEmpty() }.joinToString(" · ")) else a.openMaterialItem(e.module) }
+        }
+        return Reply(text, source = synced(ctx), actions = buttons + listAction)
     }
 
     private val MATERIAL = Regex("""\b(materials?|notes|slides?|lecture\s+files?|course\s+files?|bahan)\b""", RegexOption.IGNORE_CASE)
@@ -1073,6 +1231,62 @@ object Assistant {
                 undo()
                 android.widget.Toast.makeText(b, "Undone", android.widget.Toast.LENGTH_SHORT).show()
             }))) else android.widget.Toast.makeText(a, "Done", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val COLOUR_QUESTION = Regex("""^\s*(where|how|what|why|which|when|is|are|does|do|can i|could i)\b""", RegexOption.IGNORE_CASE)
+    private val COLOUR_PHONE = Regex("""\b(follow|match|same as|like)\b.*\b(phone|system|device)\b|\b(phone|phone's|system|device)\s+(theme|mode|colou?rs?|setting)\b""", RegexOption.IGNORE_CASE)
+    private val COLOUR_WORD = Regex("""\b(dark|night|light|day)\s*(mode|theme|colou?rs?)\b|\b(switch|turn|set|change|go|use|tukar)\b.*\b(dark|light)\b|\bmode\s+(gelap|cerah|terang|malam)\b""", RegexOption.IGNORE_CASE)
+    private val DARK_WORD = Regex("""\b(dark|night|gelap|malam)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The colour mode a sentence asks for: 0 = follow the phone, 1 = light, 2 = dark; null when it is not a request.
+     * A question ("where is the setting for dark mode") still goes to the Settings answer.
+     */
+    internal fun colourModeAsk(q: String): Int? {
+        if (COLOUR_QUESTION.containsMatchIn(q) || REMIND.containsMatchIn(q)) return null
+        val modeWords = Regex("""\b(mode|theme|colou?rs?|tema)\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
+        if (modeWords && COLOUR_PHONE.containsMatchIn(q)) return 0
+        if (!COLOUR_WORD.containsMatchIn(q)) return null
+        // without "mode" or "theme" only a short command counts ("go light", "set the app to dark"),
+        // not "remind me to switch off the light at 11pm"
+        if (!modeWords && q.trim().split(Regex("""\s+""")).size > 6) return null
+        val dark = DARK_WORD.containsMatchIn(q)
+        // "turn off dark mode" is light, "turn off light mode" is dark
+        val off = Regex("""\b(off|disable|stop)\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
+        return if (dark != off) 2 else 1
+    }
+
+    /** Switches the colour mode at once (the chat redraws in it) and offers Undo. */
+    private fun colourMode(ctx: Context, mode: Int): Reply {
+        val p = Prefs(ctx)
+        val name = listOf("following the phone's light or dark", "light mode", "dark mode")[mode]
+        if (p.themeMode == mode) return Reply("The app is already ${if (mode == 0) "" else "in "}$name. Change it any time from Aa, or in Settings → Appearance.")
+        val before = p.themeMode
+        p.themeMode = mode
+        return Reply(
+            (if (mode == 0) "The app now follows your phone: light or dark as the phone is." else "Switched to $name.") +
+                " You can also change it from Aa at the top of each tab.",
+            source = "Settings → Appearance",
+            actions = listOf(colourFlip("Undo", to = before, back = mode)),
+        )
+    }
+
+    private fun colourModeName(m: Int) = listOf("following your phone", "light mode", "dark mode")[m]
+
+    /**
+     * Undo, then Redo, then Undo again…: each tap switches to [to], and Oli answers with the button that switches back
+     * to [back]. Each button works once, so an old one cannot undo a later choice.
+     */
+    private fun colourFlip(label: String, to: Int, back: Int): Action {
+        var used = false
+        return Action(label) { a ->
+            if (used) return@Action
+            used = true
+            Prefs(a).themeMode = to
+            val next = Reply("Back to ${colourModeName(to)}.", actions = listOf(colourFlip(if (label == "Undo") "Redo" else "Undo", to = back, back = to)))
+            (a as? AssistantActivity)?.sayAndKeep(next)
+            a.recreateIfLookChanged()
         }
     }
 
@@ -1313,8 +1527,21 @@ object Assistant {
             actions = named.ifEmpty { all }.take(4).map { courseAction(ctx, it) })
     }
 
-    private val REMIND = Regex("""\b(remind me|set (a |an )?reminder|add (a )?reminder|reminder (on|for))\b""", RegexOption.IGNORE_CASE)
-    private val CLOCK = Regex("""\b\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)\b""", RegexOption.IGNORE_CASE)
+    // "set me an reminder tomorrow 830am …" fell through to tomorrow's classes (ticket SN-WFWLJ): "set me a/an reminder",
+    // "set reminder", "create/make a reminder" and "reminder to/at" are reminders too
+    internal val REMIND = Regex("""\b(remind me|(set|add|create|make)( me)? (a |an )?reminder|reminder (on|for|to|at))\b""", RegexOption.IGNORE_CASE)
+    // "9am", "9.30pm", "14:00 pm" and, without the colon, "830am"; "0830" and "1430h" on a 24-hour clock (not "2026", a year)
+    internal val CLOCK = Regex("""\b\d{1,2}(?:[:.]?\d{2})?\s*(?:am|pm)\b|\b0\d[0-5]\d\b|\b(?:[01]\d|2[0-3])[0-5]\d\s*(?:h|hrs?)\b""", RegexOption.IGNORE_CASE)
+    private val REMIND_TASK = Regex("""\b(?:reminder|remind me)\b.*?\bto\s+(.+)$""", RegexOption.IGNORE_CASE)
+
+    /** What to be reminded of, from the words after "to" ("… tomorrow 830am to submit the tutorial 6b"); null if none. */
+    internal fun reminderTask(q: String): String? {
+        val t = REMIND_TASK.find(q.trim().trimEnd('.', '!', '?'))?.groupValues?.get(1) ?: return null
+        val cleaned = t.replace(CLOCK, " ").replace(Regex("""\b(at|on|by)\s*$""", RegexOption.IGNORE_CASE), " ")
+            .let { TRAILING_DAY.find(it)?.let { m -> it.substring(0, m.range.first) } ?: it }
+            .replace(Regex("""\s+"""), " ").trim().removeSuffix(" at").trim()
+        return cleaned.ifEmpty { null }
+    }
     private val EVENT_NAME = Regex("""\bevent\s*:\s*([^,.\n]+)""", RegexOption.IGNORE_CASE)
     private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
     private val ABS_DATE = Regex("""\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s+(20\d\d))?\b""", RegexOption.IGNORE_CASE)

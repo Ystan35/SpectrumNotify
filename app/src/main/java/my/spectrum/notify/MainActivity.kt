@@ -64,6 +64,10 @@ class MainActivity : BaseActivity() {
     internal lateinit var whatsNewBox: LinearLayout
     internal var whatsNewSig = "-"
     private lateinit var dueSection: LinearLayout
+    private lateinit var dueFold: Fold
+    private lateinit var eventsFold: Fold
+    /** The Get set up card's fold, while the card shows (SetupGuide). */
+    internal var setupFold: Fold? = null
     private lateinit var dueRow: LinearLayout
     private lateinit var eventsSection: LinearLayout
     private lateinit var eventsList: LinearLayout
@@ -184,7 +188,10 @@ class MainActivity : BaseActivity() {
         attachPullToRefresh(scroll) { startRefresh() }
         // scrollable column, bottom bar pinned under it (weighted heights so scrolling works)
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        page.addView(scroll, lp(MATCH, 0, 1f))
+        // the page scrolls under the floating What's new note (whatsNewBox, added once it exists below)
+        val scrollHolder = FrameLayout(this)
+        scrollHolder.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        page.addView(scrollHolder, lp(MATCH, 0, 1f))
 
         // app title row: THE shared header (same implementation as every page)
         // the greeting is the page title, in the same header as every tab (toolbox + theme switch at its end)
@@ -225,9 +232,8 @@ class MainActivity : BaseActivity() {
         }
         content.addView(refreshBar, lp(MATCH, dp(4)).apply { bottomMargin = dp(8) })
 
-        // after an update, once: what the new version brings (WhatsNew.kt); empty the rest of the time
+        // after an update, once: a small note floating above the bottom bar (WhatsNew.kt, R1); empty the rest of the time
         whatsNewBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(whatsNewBox, lp(MATCH, WRAP))
 
         // the next class leads; the setup guide comes after it (it used to push the class below the fold)
         heroBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "guide:hero" }
@@ -242,11 +248,11 @@ class MainActivity : BaseActivity() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        dueSection.addView(sectionLabel("DUE SOON").apply {
-            setPadding(dp(2), dp(26), 0, dp(10))
-        })
+        // folds like the Settings cards, with a one-line summary (R2)
+        dueFold = foldCard("Due soon", R.drawable.ic_timer, "due") { render() }
+        dueSection.addView(dueFold.card, lp(MATCH, WRAP).apply { topMargin = dp(16) })
         dueRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        dueSection.addView(HorizontalScrollView(this).apply {
+        dueFold.body.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(dueRow)
         })
@@ -257,12 +263,15 @@ class MainActivity : BaseActivity() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        eventsSection.addView(sectionLabel("YOUR EVENTS").apply {
-            setPadding(dp(2), dp(26), 0, dp(10))
-        })
+        eventsFold = foldCard("Your events", R.drawable.ic_date_range, "events") { render() }
+        eventsSection.addView(eventsFold.card, lp(MATCH, WRAP).apply { topMargin = dp(16) })
         eventsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        eventsSection.addView(eventsList)
+        eventsFold.body.addView(eventsList)
         content.addView(eventsSection, lp(MATCH, WRAP))
+
+        scrollHolder.addView(whatsNewBox, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply {
+            leftMargin = dp(12); rightMargin = dp(12); bottomMargin = dp(12)
+        })
 
         // shared bottom nav; keep a reference to the bell dot for the unread marker
         navBar = bottomNav(MainActivity::class.java)
@@ -377,6 +386,7 @@ class MainActivity : BaseActivity() {
         renderHero(loggedIn)
         renderDue()
         renderEvents()
+        Fold.showHint(this, listOf(setupFold, dueFold, eventsFold))
         renderBell()
     }
 
@@ -425,7 +435,7 @@ class MainActivity : BaseActivity() {
                 contentDescription = "$label. Long press to change the link"
             }
             gravity = Gravity.CENTER
-            minHeight = dp(44)
+            minHeight = dp(Ui.touch(48))   // 48dp, 56 with Big touch (was 44, A4)
             // three in a row: one line each, the label shrinks a little rather than breaking mid-word ("Attendan / ce")
             maxLines = 1
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -617,7 +627,8 @@ class MainActivity : BaseActivity() {
             card.addView(
                 tv(if (live) "Ends ${relIn(c.end - now)}" else "Starts ${relIn(c.start - now)}", Type.LABEL, white, true).apply {
                     setPadding(dp(12), dp(6), dp(12), dp(6))
-                    background = GradientDrawable().apply { cornerRadius = dp(Radius.PILL).toFloat(); setColor(0x33FFFFFF) }
+                    // a dark fill: the white wash read 3.6:1 behind white text (A1)
+                    background = GradientDrawable().apply { cornerRadius = dp(Radius.PILL).toFloat(); setColor(0x38000000) }
                 },
                 lp(WRAP, WRAP).apply { topMargin = dp(8) },
             )
@@ -754,11 +765,19 @@ class MainActivity : BaseActivity() {
                         if (enabled) setOnClickListener { onClick() }
                     }
                 nav.addView(arrowBtn(R.drawable.ic_chevron_left, "Previous class", heroPos > 0) { pager.slide(-1) }, lp(dp(Ui.touch(48)), dp(Ui.touch(48))))
-                nav.addView(tv("Class ${heroPos + 1} of ${slides.size}", Type.LABEL, Ui.TEXT, true).apply { setPadding(dp(12), 0, dp(12), 0) }, lp(WRAP, WRAP))
+                // counted within the day, like "2 classes left today" under the greeting (Q1): "Today · 1 of 2"
+                val dayOf = { i: Int -> localDt(slides[i].start).toLocalDate() }
+                val sameDay = slides.indices.filter { dayOf(it) == dayOf(heroPos) }
+                nav.addView(tv("${dayLabel(slides[heroPos].start)} · ${sameDay.indexOf(heroPos) + 1} of ${sameDay.size}", Type.LABEL, Ui.TEXT, true).apply { setPadding(dp(12), 0, dp(12), 0) }, lp(WRAP, WRAP))
                 nav.addView(arrowBtn(R.drawable.ic_chevron_right, "Next class", heroPos < slides.size - 1) { pager.slide(1) }, lp(dp(Ui.touch(48)), dp(Ui.touch(48))))
                 navHolder.addView(nav, lp(MATCH, WRAP))
-                val dots = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(4)); clipChildren = false }
+                val dots = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, 0); clipChildren = false }
+                // at most 5 dots (5 x 48dp always fits); a longer list shows a window that follows the current slide
+                val maxDots = 5
+                val firstDot = if (slides.size <= maxDots) 0 else (heroPos - maxDots / 2).coerceIn(0, slides.size - maxDots)
+                val lastDot = minOf(slides.size, firstDot + maxDots)
                 slides.forEachIndexed { i, sl ->
+                    if (i < firstDot || i >= lastDot) return@forEachIndexed
                     val wrap = FrameLayout(this).apply {
                         isClickable = true
                         contentDescription = "Go to class ${i + 1} of ${slides.size}: ${sl.course}, ${dayLabel(sl.start)}"
@@ -767,7 +786,7 @@ class MainActivity : BaseActivity() {
                     val d = View(this)
                     d.background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(if (i == heroPos) Ui.TEXT else Ui.tint(Ui.TEXT, 0x55)) }
                     wrap.addView(d, FrameLayout.LayoutParams(dp(if (i == heroPos) 22 else 10), dp(4), Gravity.CENTER))
-                    dots.addView(wrap, lp(dp(44), dp(28)))
+                    dots.addView(wrap, lp(dp(Ui.touch(48)), dp(Ui.touch(48))))   // 48dp touch target, 56 with Big touch (was 44x28)
                 }
                 navHolder.addView(dots, lp(MATCH, WRAP))
             }
@@ -972,6 +991,10 @@ class MainActivity : BaseActivity() {
         if (rows.isEmpty()) return
         eventsList.removeAllViews()
         val nowMin = LocalDateTime.now(zone()).let { it.hour * 60 + it.minute }
+        // "4 events · next Tomorrow 20:00": the next one not over yet
+        val nextEv = rows.firstOrNull { (e, d, m) -> d.isAfter(today) || e.allDay || m >= nowMin }
+        eventsFold.summary("${rows.size} event" + (if (rows.size == 1) "" else "s") + (nextEv?.let { (e, d, m) ->
+            " · next " + EventsUi.fmtDate(d) + if (e.allDay) "" else " " + EventsUi.fmtMin(m) } ?: ""))
         val shown = rows.take(5)
         for ((e, d, min) in shown) {
             // over for today (ticket SN-N3UAY): greyed with a Done label; it drops off tomorrow as before
@@ -1004,6 +1027,9 @@ class MainActivity : BaseActivity() {
         if (sig == dueSig) return
         dueSig = sig
         dueSection.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
+        // "3 due · next in 2h"
+        val open = items.filter { !done(it) }
+        dueFold.summary(if (open.isEmpty()) "All done" else "${open.size} due · next in ${relShort(open.minOf { it.ts } - now)}")
         dueRow.removeAllViews()
         for (d in items) {
             val left = d.ts - now
@@ -1021,7 +1047,9 @@ class MainActivity : BaseActivity() {
             c.addView(View(this).apply {
                 background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(col) }
             }, lp(MATCH, dp(4)).apply { bottomMargin = dp(10) })
-            c.addView(tv("Due in ${relShort(left)}", Type.CAPTION, col, true).apply {
+            // chip text a darker shade of its colour in light mode, so it reads 4.5:1 on its tinted fill (A2)
+            val chipFill = blend(col, Ui.BAR, 0x26)
+            c.addView(tv("Due in ${relShort(left)}", Type.CAPTION, if (Ui.dark) col else darkerFor(col, chipFill), true).apply {
                 setPadding(dp(10), dp(4), dp(10), dp(4))
                 background = GradientDrawable().apply { cornerRadius = dp(Radius.MD).toFloat(); setColor(Ui.tint(col, 0x26)) }
             }, lp(WRAP, WRAP))

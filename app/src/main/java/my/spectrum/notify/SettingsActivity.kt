@@ -200,12 +200,16 @@ class SettingsActivity : BaseActivity() {
             val catOccs = Catalog.find(this, code)?.occs() ?: emptyList()
             val occs = if (catOccs.isNotEmpty()) catOccs else (learned[code.uppercase()] ?: learned[code] ?: emptyList())
             val current = Regex(Regex.escape(code) + ":occ([0-9]+[a-z]?)", RegexOption.IGNORE_CASE).find(p.myGroups)?.groupValues?.get(1) ?: ""
+            var spinnerRef: android.widget.Spinner? = null
             val names = listOf("Not set") + occs.map { "Occ $it" }
             val sel = occs.indexOf(current) + 1
             val sp = spinner(names, if (sel >= 0) sel else 0) { pos ->
+                spinnerRef?.contentDescription = "Occ for $code, ${names[pos]}"
                 // the same save as the Courses page: group, confirmed mark, UM-list classes, alarms
                 Timetable.setOcc(this, code, if (pos <= 0) "" else occs[pos - 1])
             }
+            spinnerRef = sp
+            sp.contentDescription = "Occ for $code, ${names[if (sel >= 0) sel else 0]}"
             // one row per course: the short name ("WIX1001 · CM") on the left, a small Occ dropdown on the right (ticket SN-TG4DM)
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
             // the same name style as the Online or in person rows
@@ -529,9 +533,20 @@ class SettingsActivity : BaseActivity() {
 
     /** Key (masked), endpoint and model with Save / Test connection / Clear; used in Settings and in the version-tap dialog. */
     private fun aiForm(into: LinearLayout) {
-        val key = into.field("", if (p.aiKey.isEmpty()) "API key" else "Saved ••••" + p.aiKey.takeLast(4) + " (leave empty to keep)", password = true)
-        val base = into.field(p.aiBaseUrl, "Endpoint, e.g. https://api.openai.com/v1")
-        val model = into.field(p.aiModel, "Model, e.g. gpt-4o-mini")
+        // a label above each field, so a filled field still says what it is, and TalkBack reads it (A5)
+        fun named(label: String, make: () -> EditText): EditText {
+            val l = into.label(label, Type.LABEL, Ui.TEXT, 12).apply { setTypeface(null, android.graphics.Typeface.BOLD) }
+            return make().also { f -> if (f.id == View.NO_ID) f.id = View.generateViewId(); l.labelFor = f.id }
+        }
+        val key = named("API key") { into.field("", if (p.aiKey.isEmpty()) "Paste your key" else "Paste a new key", password = true) }
+        val keyNote = into.label("", Type.CAPTION, Ui.DIM, 4)
+        fun drawKeyNote() {
+            keyNote.text = if (p.aiKey.isEmpty()) "" else "A key is saved (ends in ••••" + p.aiKey.takeLast(4) + "). Leave this empty to keep it."
+            keyNote.visibility = if (p.aiKey.isEmpty()) View.GONE else View.VISIBLE
+        }
+        drawKeyNote()
+        val base = named("Server address") { into.field(p.aiBaseUrl, "e.g. https://api.openai.com/v1") }
+        val model = named("Model") { into.field(p.aiModel, "e.g. gpt-4o-mini") }
         // a key belongs to the provider it came from: a new endpoint host needs its own key typed in
         fun keyFits(): Boolean {
             if (!Ai.keyNeedsReentry(p.aiBaseUrl, base.text.toString(), key.text.toString(), p.aiKey)) return true
@@ -544,6 +559,7 @@ class SettingsActivity : BaseActivity() {
             if (!keyFits()) return false
             if (key.text.isNotBlank()) { p.aiKey = key.text.toString(); key.setText("") }
             p.aiBaseUrl = base.text.toString(); p.aiModel = model.text.toString()
+            key.hint = "Paste a new key"; drawKeyNote()
             return true
         }
         into.btn("Save") { if (save()) Toast.makeText(this, "Saved. Oli will use it when it does not understand.", Toast.LENGTH_SHORT).show() }
@@ -560,7 +576,7 @@ class SettingsActivity : BaseActivity() {
         }
         into.btn("Clear") {
             p.aiKey = ""; p.aiBaseUrl = ""; p.aiModel = ""
-            key.setText(""); key.hint = "API key"; base.setText(p.aiBaseUrl); model.setText(p.aiModel)
+            key.setText(""); key.hint = "Paste your key"; drawKeyNote(); base.setText(p.aiBaseUrl); model.setText(p.aiModel)
             Toast.makeText(this, "AI key removed.", Toast.LENGTH_SHORT).show()
         }
     }
@@ -706,7 +722,8 @@ class SettingsActivity : BaseActivity() {
                 text = summary.ifEmpty { contents.joinToString("  ·  ") }
                 textSize = Type.CAPTION * Ui.fontScale
                 setTextColor(Ui.DIM)
-                maxLines = 1
+                // wraps (up to 4 lines) so the times are not cut off at large text sizes
+                maxLines = 4
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

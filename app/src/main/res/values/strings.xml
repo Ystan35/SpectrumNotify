@@ -3,6 +3,6 @@
     <string name="widget_desc">Shows your next class from Spectrum</string>
     <string name="widget_links_desc">Your links on the home screen. Resize it to show more.</string>
     <string name="widget_no_class">No classes coming up</string>
-    <string name="widget_not_logged_in">Open Spectrum Notify to log in</string>
+    <string name="widget_not_logged_in">Tap to log in</string>
     <string name="widget_open">Open Spectrum Notify</string>
 </resources>

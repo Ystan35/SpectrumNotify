@@ -12,8 +12,8 @@ android {
         applicationId = "my.spectrum.notify"
         minSdk = 26
         targetSdk = 34
-        versionCode = 105
-        versionName = "0.39.0"
+        versionCode = 108
+        versionName = "0.40.1"
     }
 
     signingConfigs {
@@ -73,12 +73,18 @@ androidComponents {
 
 dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // lecturers' links open in an in-app browser tab (Custom Tabs, R12)
+    implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.google.firebase:firebase-messaging:24.0.0")
     // OpenStreetMap map on the Shuttle screen (no API key; tiles from openstreetmap.org)
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     // the assistant's on-device model (assets/assistant.tflite, trained in tools/assistant)
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
+    // Apache POI reads Office 97-2003 files (.doc, .xls, .ppt) for the reading view (R10): about 4 MB, tried on a
+    // phone first (app/src/debug, PoiTrialActivity)
+    implementation("org.apache.poi:poi:5.2.5")
+    implementation("org.apache.poi:poi-scratchpad:5.2.5")
     testImplementation("junit:junit:4.13.2")
     // android.jar only has stubs of org.json; the AI reply parser is tested on the JVM
     testImplementation("org.json:json:20240303")

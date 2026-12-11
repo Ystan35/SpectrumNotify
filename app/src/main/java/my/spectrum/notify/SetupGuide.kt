@@ -147,13 +147,24 @@ internal fun MainActivity.confirmOccDialog(manual: Boolean = false) {
         // with a "?" first, position 1 is the first Occ; without it, position 0 is (this used to be off by one)
         val offset = if (opts.firstOrNull() == "?") 1 else 0
         val spinnerSel = if (hasPrediction) choices[i] else 0
-        val sp = spinner(opts, spinnerSel) { pos ->
+        lateinit var sp: android.widget.Spinner
+        // an accessible name that says which course this dropdown is for, plus the visible value ("? (not set)")
+        fun describe(pos: Int) {
+            sp.contentDescription = "Occ for ${a.code}, " + when {
+                a.occs.isEmpty() -> "N/A (not applicable)"
+                opts[pos] == "?" -> "? (not set)"
+                else -> "Occ ${opts[pos]}"
+            }
+        }
+        sp = spinner(opts, spinnerSel) { pos ->
+            describe(pos)
             if (a.occs.isEmpty()) return@spinner
             choices[i] = pos - offset
             if (choices[i] >= 0) draft.put(a.code, a.occs[choices[i]]) else draft.remove(a.code)
             saveDraft()
         }
         sp.layoutParams = LinearLayout.LayoutParams(WRAP, WRAP)
+        describe(spinnerSel)
         row.addView(sp, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(8) })
         content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
     }
@@ -285,29 +296,14 @@ internal fun MainActivity.renderSetup(loggedIn: Boolean) {
     setupBox.removeAllViews()
     if (steps.all { it.done }) return
 
-    val card = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(14), dp(16), dp(10))
-        background = roundBg(Ui.BAR, Ui.BORDER, this@renderSetup, Radius.MD)
-    }
     val next = steps.firstOrNull { !it.done && it.go != null }
     val doneCount = required.count { it.done }
-    val head = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(Ui.touch(48))
-        isClickable = true
-        contentDescription = "Get set up, $doneCount of ${required.size} done. " +
-            (if (setup.open) "Tap to show only the next step" else "Tap to show all steps")
-        setOnClickListener { setup.open = !setup.open; setup.sig = ""; render() }
-    }
-    head.addView(tv("Get set up", Type.BODY_L, Ui.TEXT, true), LinearLayout.LayoutParams(0, WRAP, 1f))
-    head.addView(tv("$doneCount of ${required.size} done", Type.CAPTION, Ui.DIM, true))
-    head.addView(ImageView(this).apply {
-        setImageResource(R.drawable.ic_expand_more)
-        setColorFilter(Ui.DIM)
-        rotation = if (setup.open) 180f else 0f
-    }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { leftMargin = dp(6) })
-    card.addView(head)
+    // folds like Due soon and Your events (R2): the header and "3 of 7 done" always show; open, every step
+    val fold = foldCard("Get set up", R.drawable.ic_check, "setup") { }
+    fold.summary("$doneCount of ${required.size} done")
+    setupFold = fold
+    val card = fold.body
+    card.setPadding(dp(16), 0, dp(16), dp(10))
     // progress bar: the done share of the required steps
     val frac = doneCount.toFloat() / maxOf(1, required.size)
     val bar = LinearLayout(this).apply { background = roundBg(Ui.tint(Ui.DIM, 0x33), 0, this@renderSetup, Radius.SM) }
@@ -315,7 +311,6 @@ internal fun MainActivity.renderSetup(loggedIn: Boolean) {
     bar.addView(View(this), lp(0, dp(4), (1f - frac).coerceAtLeast(0f)))
     card.addView(bar, lp(MATCH, dp(4)).apply { topMargin = dp(2) })
     for (s in steps) {
-        if (!setup.open && s !== next) continue
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -338,7 +333,7 @@ internal fun MainActivity.renderSetup(loggedIn: Boolean) {
         }
         card.addView(row)
     }
-    if (setup.open && !hidden) card.addView(tv("Hide this guide", Type.CAPTION, Ui.DIM, true).apply {
+    if (!hidden) card.addView(tv("Hide this guide", Type.CAPTION, Ui.DIM, true).apply {
         gravity = Gravity.END or Gravity.CENTER_VERTICAL
         minHeight = dp(Ui.touch(48))
         isClickable = true
@@ -349,6 +344,6 @@ internal fun MainActivity.renderSetup(loggedIn: Boolean) {
             undoBar("Setup guide hidden") { flags.edit().putBoolean(semFlag("setupHidden"), false).apply(); setup.sig = ""; render() }
         }
     }, LinearLayout.LayoutParams(MATCH, WRAP))
-    setupBox.addView(card, lp(MATCH, WRAP).apply { topMargin = dp(12) })
+    setupBox.addView(fold.card, lp(MATCH, WRAP).apply { topMargin = dp(12) })
 }
 

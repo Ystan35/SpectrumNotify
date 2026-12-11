@@ -31,7 +31,7 @@ fun Activity.pickerField(
         setPadding(dp(12), dp(12), dp(12), dp(12))
         minHeight = dp(Ui.touch(48))
         gravity = Gravity.CENTER_VERTICAL
-        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END   // a long place name takes two lines at large text (D9)
         background = rippleBg(Ui.BAR, Ui.BORDER, this@pickerField, Radius.SM)
         isClickable = true
         contentDescription = "$title: $text. Tap to choose."
@@ -70,6 +70,7 @@ fun Activity.pickPlace(
     val search = android.widget.EditText(this).apply {
         hint = "Search, e.g. FSKTM, KK12, library"
         setSingleLine()
+        minimumHeight = dp(Ui.touch(48))   // A7
         textSize = Type.BODY_L * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM)
         background = roundBg(Ui.BAR, Ui.BORDER, this@pickPlace, Radius.SM)
         setPadding(dp(12), dp(10), dp(12), dp(10))

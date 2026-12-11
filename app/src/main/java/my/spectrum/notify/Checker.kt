@@ -331,8 +331,11 @@ object Checker {
             if (mod == "subsection" || mod == "label" || !m.optBoolean("uservisible", true)) continue
             val files = JSONArray()
             for (f in (m.optJSONArray("contents") ?: JSONArray()).objs()) if (f.str("type") == "file" || f.str("type") == "url")
-                files.put(JSONObject().put("n", f.str("filename")).put("u", f.str("fileurl")).put("m", f.str("mimetype")).put("s", f.optLong("filesize")))
-            mats.put(JSONObject().put("sec", sec.optLong("id")).put("sn", sec.str("name")).put("n", m.str("name"))
+                files.put(JSONObject().put("n", unesc(f.str("filename"))).put("u", f.str("fileurl")).put("m", f.str("mimetype")).put("s", f.optLong("filesize"))
+                    // when it was added (Spectrum sends it), for "added Tue 8 Dec" in search and the newest-first lists (R7, R8)
+                    .put("t", f.optLong("timecreated").takeIf { it > 0 } ?: f.optLong("timemodified")))
+            // names as written, not HTML ("Lecture list &amp; grouping" showed the &amp;)
+            mats.put(JSONObject().put("sec", sec.optLong("id")).put("sn", unesc(sec.str("name"))).put("n", unesc(m.str("name")))
                 .put("mod", mod).put("u", m.str("url")).put("f", files))
         }
         (st.j.optJSONObject("materials") ?: JSONObject().also { st.j.put("materials", it) }).put("$cid", mats)

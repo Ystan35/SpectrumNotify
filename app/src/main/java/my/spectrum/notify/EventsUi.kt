@@ -98,6 +98,17 @@ object EventsUi {
         } catch (_: Exception) { Toast.makeText(activity, "Could not open the calendar app.", Toast.LENGTH_LONG).show() }
     }
 
+    /**
+     * Day and start (minutes) a new event is offered: on [day] (a day picked elsewhere) 10:00; today the next whole
+     * hour, so it is never already over; from 23:00 on, tomorrow 10:00.
+     */
+    fun defaultSlot(now: java.time.LocalDateTime, day: LocalDate? = null): Pair<LocalDate, Int> {
+        val today = now.toLocalDate()
+        if (day != null && day != today) return day to 10 * 60
+        val next = now.hour + 1
+        return if (next >= 24) today.plusDays(1) to 10 * 60 else today to next * 60
+    }
+
     /** Add/edit dialog: title, note, date, all day or start/end, repeat, reminders, label colour. */
     fun editor(activity: Activity, existing: Events.Event?, onChanged: () -> Unit, prefillDate: LocalDate? = null) {
         val dp = { n: Int -> (n * activity.resources.displayMetrics.density).toInt() }
@@ -108,6 +119,7 @@ object EventsUi {
                 setText(value); hint = hintText
                 textSize = Type.BODY * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM)
                 setSingleLine(single)
+                minimumHeight = dp(Ui.touch(48))   // A7
                 background = roundBg(Ui.BAR, Ui.BORDER, activity, Radius.SM)
                 setPadding(dp(10), dp(9), dp(10), dp(9))
             }
@@ -116,7 +128,9 @@ object EventsUi {
         val titleF = field("e.g. Presentation, study group", existing?.title ?: "")
         lbl("Title"); col.addView(titleFieldRow(activity, titleF))
 
-        var date: LocalDate = existing?.date ?: prefillDate ?: LocalDate.now(zone())
+        // a new event starts at the next whole hour today (not 10:00 that may be over, B7); after 23:00, tomorrow 10:00
+        val slot = defaultSlot(java.time.LocalDateTime.now(zone()), prefillDate)
+        var date: LocalDate = existing?.date ?: slot.first
         var endDate: LocalDate? = existing?.endDate
         var length = (existing?.days ?: 1) - 1L
         var drawEnd: () -> Unit = {}
@@ -137,10 +151,10 @@ object EventsUi {
         // time pickers, like the class editor; moving the start keeps the end after it
         lateinit var endF: TimeField
         val timed = existing?.takeIf { !it.allDay }
-        val startF = TimeField(activity, timed?.startTime ?: 10 * 60) { st ->
+        val startF = TimeField(activity, timed?.startTime ?: slot.second) { st ->
             if (endF.minutes <= st) endF.set(minOf(24 * 60 - 1, st + 60))
         }
-        endF = TimeField(activity, timed?.endTime ?: 11 * 60) { }
+        endF = TimeField(activity, timed?.endTime ?: minOf(24 * 60 - 1, slot.second + 60)) { }
         var allDay = existing?.allDay ?: false
         val times = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; visibility = if (allDay) View.GONE else View.VISIBLE }
         lateinit var drawReminders: () -> Unit
@@ -318,7 +332,7 @@ object EventsUi {
             hint = "How many"; inputType = android.text.InputType.TYPE_CLASS_NUMBER
             textSize = Type.BODY_L * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM); setSingleLine()
             background = roundBg(Ui.BAR, Ui.BORDER, activity, Radius.SM)
-            setPadding(dp(12), dp(10), dp(12), dp(10)); minHeight = dp(Ui.touch(48))
+            setPadding(dp(12), dp(10), dp(12), dp(10)); minimumHeight = dp(Ui.touch(48))
         }
         col.addView(number, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         col.chips(units.map { it.first }, setOf(unit), false) { sel -> unit = sel.firstOrNull() ?: unit }

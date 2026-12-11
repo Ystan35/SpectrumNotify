@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Next class widget. NextClassWidget.plan() decides which lines show for the size and the phone's font:
+     the buttons always fit whole; the countdown joins the time line and the room goes first when it is short (B8, B9). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -11,46 +13,95 @@
         android:id="@+id/widget_label"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textSize="11sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textSize="12sp"
+        android:textStyle="bold"
         android:textColor="#7CC4F5"
-        android:letterSpacing="0.08"
-        android:text="UP NEXT" />
+        android:text="Up next" />
 
     <TextView
         android:id="@+id/widget_course"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:ellipsize="end"
         android:textSize="18sp"
         android:textStyle="bold"
         android:textColor="#EAF1F8"
-        android:layout_marginTop="4dp" />
+        android:layout_marginTop="2dp" />
 
-    <TextView
-        android:id="@+id/widget_time"
+    <LinearLayout
+        android:id="@+id/widget_time_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textSize="13sp"
-        android:textColor="#EAF1F8"
-        android:layout_marginTop="4dp" />
+        android:orientation="horizontal"
+        android:layout_marginTop="2dp">
 
-    <TextView
+        <TextView
+            android:id="@+id/widget_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="13sp"
+            android:textColor="#EAF1F8" />
+
+        <!-- the countdown on the time line (short widgets): "15:30 · ends in 1:12:05" -->
+        <Chronometer
+            android:id="@+id/widget_count_inline"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="13sp"
+            android:textColor="#C8D6E4"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- the countdown on its own line, ticking by itself (Q8) -->
+    <Chronometer
         android:id="@+id/widget_countdown"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:ellipsize="end"
         android:textSize="12sp"
-        android:textColor="#9FB3C8"
-        android:layout_marginTop="2dp" />
+        android:textColor="#C8D6E4"
+        android:layout_marginTop="2dp"
+        android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/widget_location"
+    <LinearLayout
+        android:id="@+id/widget_location_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textSize="12sp"
-        android:textColor="#EAF1F8"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
         android:layout_marginTop="4dp"
-        android:maxLines="1"
-        android:ellipsize="end" />
+        android:visibility="gone">
 
+        <ImageView
+            android:id="@+id/widget_location_icon"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="4dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_place"
+            android:tint="#7CC4F5" />
+
+        <TextView
+            android:id="@+id/widget_location"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="12sp"
+            android:textColor="#EAF1F8" />
+    </LinearLayout>
+
+    <!-- 40dp tall buttons (A8) -->
     <LinearLayout
         android:id="@+id/widget_actions"
         android:layout_width="match_parent"
@@ -62,39 +113,42 @@
         <TextView
             android:id="@+id/widget_meeting"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textSize="11sp"
+            android:layout_height="40dp"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:textColor="#FFFFFF"
             android:background="@drawable/widget_btn_bg"
-            android:paddingHorizontal="9dp"
-            android:paddingVertical="4dp"
+            android:paddingHorizontal="12dp"
             android:layout_marginEnd="6dp"
             android:visibility="gone" />
 
         <TextView
             android:id="@+id/widget_attendance"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
+            android:gravity="center"
+            android:maxLines="1"
             android:textSize="12sp"
             android:textStyle="bold"
             android:textColor="#7CC4F5"
             android:background="@drawable/widget_btn_bg"
-            android:paddingHorizontal="9dp"
-            android:paddingVertical="4dp"
+            android:paddingHorizontal="12dp"
             android:layout_marginEnd="6dp"
             android:visibility="gone" />
 
         <TextView
             android:id="@+id/widget_coursepage"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
+            android:gravity="center"
+            android:maxLines="1"
             android:textSize="12sp"
             android:textStyle="bold"
             android:textColor="#7CC4F5"
             android:background="@drawable/widget_btn_bg"
-            android:paddingHorizontal="9dp"
-            android:paddingVertical="4dp"
+            android:paddingHorizontal="12dp"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

@@ -35,14 +35,18 @@ class AssistantActivity : BaseActivity() {
      * The last few messages, in process memory only (rule 8: never written to disk). A mistaken back-press,
      * rotation or a switch away and back within KEEP_MS shows them again; when the process dies, so do they.
      */
-    private class Msg(val mine: Boolean, val text: String, val source: String = "")
+    private class Msg(
+        val mine: Boolean, val text: String, val source: String = "",
+        /** Oli's whole reply and the question it answered, so a re-shown answer keeps its buttons (Open Timetable, Wrong answer?). */
+        val reply: Assistant.Reply? = null, val asked: String? = null,
+    )
     private companion object {
         val history = ArrayList<Msg>()
         var lastQ: String? = null          // the last question, for follow-ups
         var askFromTo: String? = null      // Oli just asked "Where from?"
         var at = 0L
         const val KEEP_MS = 10 * 60 * 1000L
-        const val HINT = "Ask Oli about classes, deadlines, the bus…"
+        const val HINT = "Ask Oli a question"   // fits at large text; the welcome lists the topics (D7)
         const val REQ_MIC = 7
         var micDenied = false              // refused once: with "don't ask again" the next press points to Settings
         fun trim() { while (history.size > 6) history.removeAt(0) }
@@ -187,11 +191,16 @@ class AssistantActivity : BaseActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isBaselineAligned = false   // baseline alignment pushed the box down and cut off its bottom edge
-            setPadding(dp(12), dp(8), dp(8), dp(4))
+            // room below the field so its bottom border is never cut off by the disclaimer under the bar
+            setPadding(dp(12), dp(8), dp(8), dp(8))
             setBackgroundColor(Ui.BG)
+            clipChildren = false
+            clipToPadding = false
         }
         input = bar.field("", HINT).apply {
             imeOptions = EditorInfo.IME_ACTION_SEND
+            maxLines = 1   // ellipsize on an EditText only applies to a single line
+            ellipsize = android.text.TextUtils.TruncateAt.END   // a long placeholder ends in "…" instead of being cut mid-letter at large text
             setOnEditorActionListener { _, id, ev ->
                 if (id == EditorInfo.IME_ACTION_SEND || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { send(); true } else false
             }
@@ -222,7 +231,7 @@ class AssistantActivity : BaseActivity() {
         // always in view under the box, not one message that scrolls away
         root.addView(tv("Oli is an AI assistant and can make mistakes. Check important details on Spectrum.", Type.CAPTION, Ui.DIM).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(16), 0, dp(16), dp(10))
+            setPadding(dp(16), dp(4), dp(16), dp(10))
             setBackgroundColor(Ui.BG)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -234,7 +243,7 @@ class AssistantActivity : BaseActivity() {
                 "and our chat stays on this phone.",
             suggestions = Assistant.EXAMPLES.take(4)))
         if (keep) for (m in history) if (m.mine) bubble(m.text, mine = true)
-        else show(Assistant.Reply(m.text, source = m.source))
+        else show(m.reply ?: Assistant.Reply(m.text, source = m.source), m.asked, restored = true)
         intent.getStringExtra("q")?.let { ask(it) }
     }
 
@@ -265,8 +274,10 @@ class AssistantActivity : BaseActivity() {
                 askFromTo = r.askFromTo
                 if (r.maskQuestion) mine.text = "•••••• (hidden: it looked like a password)"
                 add(Msg(true, if (r.maskQuestion) "••••••" else asked))
-                add(Msg(false, r.text, r.source))
+                add(Msg(false, r.text, r.source, r, if (r.maskQuestion) null else asked))
                 show(r, if (r.maskQuestion) null else asked)
+                // a colour-mode change from Oli: the chat redraws in the new colours (it keeps its messages)
+                recreateIfLookChanged()
             }
         }.start()
     }
@@ -289,8 +300,28 @@ class AssistantActivity : BaseActivity() {
     /** Oli's own follow-up message, for example "Done." with an Undo button. */
     fun say(r: Assistant.Reply) = show(r)
 
+    /** Says [r] and keeps it in the chat history, so it is still there after the screen redraws (colour mode Undo / Redo). */
+    fun sayAndKeep(r: Assistant.Reply) {
+        add(Msg(false, r.text, r.source, r, null))
+        show(r)
+    }
+
     /** [asked] = the question this answers, for the small "wrong answer?" link; null for Oli's own follow-ups and hidden questions. */
-    private fun show(r: Assistant.Reply, asked: String? = null) {
+    /** List lines ("• …") wrap under their text, not under the bullet (D8). */
+    private fun hangingBullets(text: String, paint: android.text.TextPaint): CharSequence {
+        if ("• " !in text) return text
+        val out = android.text.SpannableStringBuilder(text)
+        val indent = paint.measureText("• ").toInt()
+        var at = 0
+        for (line in text.split("\n")) {
+            if (line.startsWith("• ")) out.setSpan(android.text.style.LeadingMarginSpan.Standard(0, indent), at, at + line.length,
+                android.text.Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
+            at += line.length + 1
+        }
+        return out
+    }
+
+    private fun show(r: Assistant.Reply, asked: String? = null, restored: Boolean = false) {
         // red only for an emergency; a caring reply's counselling number stays calm
         val alarm = r.numbers.any { it.second == "999" }
         val box = LinearLayout(this).apply {
@@ -298,7 +329,7 @@ class AssistantActivity : BaseActivity() {
             setPadding(dp(14), dp(10), dp(14), dp(12))
             background = roundBg(Ui.BAR, if (alarm) Ui.RED else Ui.BORDER, this@AssistantActivity, Radius.MD)
         }
-        box.addView(tv(r.text, Type.BODY_L, Ui.TEXT).apply { setTextIsSelectable(true) })
+        box.addView(tv("", Type.BODY_L, Ui.TEXT).apply { text = hangingBullets(r.text, paint); setTextIsSelectable(true) })
         if (r.source.isNotEmpty()) box.addView(tv(r.source, Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(6), 0, 0) })
         fun add(v: View) = box.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
@@ -311,7 +342,8 @@ class AssistantActivity : BaseActivity() {
             add(button("More numbers", Emphasis.TERTIARY) { more.visibility = View.VISIBLE }.also { b -> b.tag = more })
             box.addView(more)
         }
-        r.confirm?.let { e ->
+        // a re-shown answer (after a colour-mode switch or rotation) does not offer a reminder that may already be saved or cancelled
+        (if (restored) null else r.confirm)?.let { e ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(button("Add reminder", Emphasis.PRIMARY, Ui.SIGNAL) {
                 Events.save(this, e)
@@ -321,8 +353,12 @@ class AssistantActivity : BaseActivity() {
             row.addView(button("Cancel", Emphasis.TERTIARY) { row.visibility = View.GONE; show(Assistant.Reply("Okay, nothing added.")) })
             add(row)
         }
-        for (a in r.actions) add(button(a.label, Emphasis.SECONDARY) { a.run(this) })
-        if (r.suggestions.isNotEmpty()) {
+        // actions (and the confirmed/undo ones) stay on a re-shown answer: Oli's applied flag stops a second run.
+        // Side by side, wrapping to a new line only when they don't fit (they were one per line, Q5)
+        if (r.actions.isNotEmpty()) add(FlowRow(this, dp(8)).apply {
+            for (a in r.actions) addView(button(a.label, Emphasis.SECONDARY) { a.run(this@AssistantActivity) })
+        }.also { it.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) })
+        if (!restored && r.suggestions.isNotEmpty()) {
             val chips = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             for (s in r.suggestions) chips.addView(chip(s, false) { ask(s) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
@@ -337,17 +373,9 @@ class AssistantActivity : BaseActivity() {
         // ticket SN-TTW9E: every reply (except emergencies) gets the wrong-answer link under the box, left-aligned
         val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         side.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        if (!alarm && asked != null) side.addView(tv("Wrong answer? Tell the developer", Type.CAPTION, Ui.DIM).apply {
-            gravity = Gravity.TOP or Gravity.START   // text hugs the reply; the 40dp tap area extends below it (SN-CYA4Y)
-            setPadding(dp(4), dp(2), dp(4), 0)
-            minHeight = dp(Ui.touch(40))
-            background = rippleBg(0, 0, this@AssistantActivity, Radius.SM)
-            contentDescription = "Report this answer to the developer"
-            setOnClickListener {
-                FeedbackActivity.open(this@AssistantActivity, "question",
-                    "The assistant answered wrongly.\nI asked: \"$asked\"\nIt said: \"${r.text.take(300)}\"")
-            }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 0 })
+        // under each reply: Ask AI again (with a key), Copy, and thumbs; thumbs down is the old "Wrong answer?" (Q5, ticket SN-TTW9E)
+        if (!alarm && asked != null) side.addView(replyFooter(r, asked),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // Oli's avatar beside each reply
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(avatar(), LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(8); topMargin = dp(2) })
@@ -356,7 +384,86 @@ class AssistantActivity : BaseActivity() {
             topMargin = dp(10); rightMargin = dp(8)
         })
         scrollDown()
-        box.announceForAccessibility(r.text)
+        if (!restored) box.announceForAccessibility(r.text)
+        if (!restored && !alarm && asked != null) maybeAskHowOliIsDoing(asked, r.text)
+    }
+
+    /** Ask AI again, Copy, thumbs up and thumbs down under a reply. Nothing is sent unless the user sends a ticket. */
+    private fun replyFooter(r: Assistant.Reply, asked: String): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        fun icon(res: Int, desc: String, onTap: (android.widget.ImageButton) -> Unit) = android.widget.ImageButton(this).apply {
+            setImageResource(res); setColorFilter(Ui.DIM)
+            background = rippleBg(0, 0, this@AssistantActivity, Radius.PILL)
+            contentDescription = desc
+            setOnClickListener { onTap(this) }
+        }.also { row.addView(it, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48)))) }
+        if (Prefs(this).aiKey.isNotEmpty() && !Assistant.fromAi(r)) row.addView(button("Ask AI again", Emphasis.TERTIARY) { askAiAgain(asked) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(4) })
+        icon(R.drawable.ic_copy, "Copy the answer") {
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Oli", r.text))
+            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+        }
+        lateinit var down: android.widget.ImageButton
+        val up = icon(R.drawable.ic_thumb_up, "Good answer") { b ->
+            b.setColorFilter(Ui.CYAN); b.isEnabled = false; down.isEnabled = false
+            b.contentDescription = "Good answer, thanks for telling"
+            getSharedPreferences("ui", MODE_PRIVATE).let { it.edit().putInt("oliGood", it.getInt("oliGood", 0) + 1).apply() }
+            Toast.makeText(this, "Thanks!", Toast.LENGTH_SHORT).show()
+        }
+        down = icon(R.drawable.ic_thumb_down, "Wrong answer? Tell the developer") {
+            FeedbackActivity.open(this, "question", "The assistant answered wrongly.\nI asked: \"$asked\"\nIt said: \"${r.text.take(300)}\"")
+        }
+        return row
+    }
+
+    private fun askAiAgain(q: String) {
+        val wait = bubble("Asking your AI…", mine = false)
+        Thread {
+            val r = Assistant.askAiAgain(this, q)
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                col.removeView(wait)
+                if (r == null) { Toast.makeText(this, "The AI didn't answer. Check Settings → AI assistant.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                add(Msg(false, r.text, r.source, r, q))
+                show(r, q)
+            }
+        }.start()
+    }
+
+    /**
+     * Now and then (after at least 12 answers, and at most every 14 days) a small "How is Oli doing?" with Bad, Fine
+     * and Good. Bad opens a feedback ticket with the question and answer attached (switchable); the others only say thanks.
+     */
+    private fun maybeAskHowOliIsDoing(asked: String, answer: String) {
+        val sp = getSharedPreferences("ui", MODE_PRIVATE)
+        val n = sp.getInt("oliAnswers", 0) + 1
+        val now = System.currentTimeMillis()
+        if (n < 12 || now - sp.getLong("oliAskedAt", 0L) < 14 * 86_400_000L) { sp.edit().putInt("oliAnswers", n).apply(); return }
+        sp.edit().putInt("oliAnswers", 0).putLong("oliAskedAt", now).apply()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(8), dp(10))
+            background = roundBg(Ui.RAISED, Ui.BORDER, this@AssistantActivity, Radius.MD)
+        }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(tv("How is Oli doing?", Type.BODY, Ui.TEXT, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(android.widget.ImageButton(this).apply {
+            setImageResource(R.drawable.ic_close); setColorFilter(Ui.DIM)
+            background = rippleBg(0, 0, this@AssistantActivity, Radius.PILL)
+            contentDescription = "Not now"
+            setOnClickListener { col.removeView(card) }
+        }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))))
+        card.addView(head)
+        card.chips(listOf("Bad", "Fine", "Good"), emptySet(), false, names = listOf("Oli is doing badly", "Oli is doing fine", "Oli is doing well")) { sel ->
+            val pick = sel.firstOrNull() ?: return@chips
+            col.removeView(card)
+            if (pick == 0) FeedbackActivity.open(this, "question", "", attach = "I asked Oli: \"$asked\"\nOli said: \"${answer.take(300)}\"")
+            else Toast.makeText(this, "Thanks for telling me!", Toast.LENGTH_SHORT).show()
+        }
+        col.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10); leftMargin = dp(44); rightMargin = dp(8)
+        })
+        scrollDown()
     }
 
     private fun avatar() = android.widget.ImageView(this).apply {

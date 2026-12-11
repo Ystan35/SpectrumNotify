@@ -17,10 +17,12 @@ class App : Application() {
             val code = packageManager.getPackageInfo(packageName, 0).let {
                 if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode.toInt() else it.versionCode
             }
+            keepLightOnUpdate(this, p.buildVersionCode, code)
             if (p.buildVersionCode != code) {
                 p.buildVersionCode = code
                 p.updateSeenCode = 0   // new install/update: allow one update notification for newer versions
                 WhatsNew.onVersionChange(this, code, Guide.freshInstall(this))
+                p.dropOldAttendanceLabels()
             }
         } catch (_: Exception) { }
         val default = Thread.getDefaultUncaughtExceptionHandler()
@@ -45,4 +47,14 @@ class App : Application() {
             }
         } catch (_: Exception) { }
     }
+}
+
+/**
+ * New installs follow the phone's light / dark (Colour mode "Phone"); before 0.39.1 the unset default was Light, so an
+ * update from an older version that never chose keeps Light. [previousCode] 0 = a fresh install.
+ */
+internal fun keepLightOnUpdate(ctx: android.content.Context, previousCode: Int, code: Int) {
+    val sp = ctx.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+    // only an update from before 106 (0.39.1): from 106 on, an unset mode already meant "Phone"
+    if (previousCode in 1 until 106 && code >= previousCode && !sp.contains("themeMode")) sp.edit().putInt("themeMode", 1).apply()
 }

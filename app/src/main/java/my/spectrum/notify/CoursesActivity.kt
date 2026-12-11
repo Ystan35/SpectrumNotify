@@ -38,16 +38,29 @@ class CoursesActivity : BaseActivity() {
         super.onResume()
         recreateIfLookChanged()
         render()
+        ticker.run()
     }
 
+    override fun onPause() {
+        super.onPause()
+        tickHandler.removeCallbacks(ticker)
+    }
 
-    private fun open(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (e: Exception) {
-            Toast.makeText(this, "Cannot open link", Toast.LENGTH_SHORT).show()
+    /** Updates the course page's Next class countdown each minute while the page is open (R3). */
+    private var countdownTick: (() -> Unit)? = null
+    private val tickHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val ticker: Runnable = object : Runnable {
+        override fun run() {
+            tickHandler.removeCallbacks(this)
+            countdownTick?.invoke()
+            // on the next whole minute
+            tickHandler.postDelayed(this, 60_000L - System.currentTimeMillis() % 60_000L + 200)
         }
     }
+
+
+    /** The course page's links: web pages in the in-app browser tab, Join class in the meeting app (R12). */
+    private fun open(url: String) = openLink(url)
 
     /** Card order while this screen is open: a card stays put when its Occ changes, instead of jumping out of view. */
     private val order = LinkedHashMap<String, Int>()
@@ -81,6 +94,16 @@ class CoursesActivity : BaseActivity() {
         }
         val colours = Timetable.colours(this, list.map { it.code }.toSet())
         val ov = try { Checker.overview(this) } catch (_: Exception) { Checker.Overview(emptyList(), emptyList()) }
+        // search every course's files (R7): opens Materials with the box focused
+        box.addView(iconText(R.drawable.ic_search, "Search your course files", Type.BODY, Ui.DIM).apply {
+            minHeight = dp(Ui.touch(48))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            compoundDrawablePadding = dp(8)
+            background = rippleBg(Ui.BAR, Ui.BORDER_STRONG, this@CoursesActivity, Radius.SM)
+            isClickable = true
+            contentDescription = "Search your course files"
+            setOnClickListener { startActivity(Intent(this@CoursesActivity, MaterialsActivity::class.java).putExtra(MaterialsActivity.EXTRA_SEARCH, true)) }
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         box.label("${list.size} course" + (if (list.size == 1) "" else "s"), Type.BODY, Ui.DIM, 8)
         // page actions: two equal SECONDARY buttons, then a quiet text action (none outshouts the courses)
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
@@ -93,7 +116,7 @@ class CoursesActivity : BaseActivity() {
         box.addView(actions, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
         if (Prefs.isUm(this)) box.addView(button("+  Add a course from the UM timetable", Emphasis.TERTIARY) {
             startActivity(Intent(this, CatalogActivity::class.java))
-        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+        }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })   // stays left when it wraps (D5)
         for (c in list) {
             box.addView(card(c, colours[c.code] ?: Ui.CYAN, learned[c.code.uppercase()] ?: emptyList(), st, ov, full = false).apply {
                 if (c == list.first()) tag = "guide:course"
@@ -216,6 +239,14 @@ class CoursesActivity : BaseActivity() {
             }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(-12) })
         } else {
             val times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
+            // which weekly slot the next class is (same day, overlapping times)
+            val nextSlot = ov.classes.firstOrNull { it.code.equals(c.code, true) }?.let { n ->
+                val st0 = localDt(n.start); val m0 = st0.hour * 60 + st0.minute
+                val et0 = localDt(n.end); val m1 = et0.hour * 60 + et0.minute
+                c.slots.filter { it.day == st0.dayOfWeek.value && it.start < m1 && m0 < it.end }
+                    .minByOrNull { kotlin.math.abs(it.start - m0) }
+                    ?.let { it.key to if (System.currentTimeMillis() / 1000 >= n.start) "Now" else "Next" }
+            }
             for (s in c.slots) {
                 val kind = if (s.kind == SlotKind.CLASS) "" else "  ·  ${s.kind.label}"
                 val venue = Timetable.venueOf(this, s)
@@ -231,9 +262,24 @@ class CoursesActivity : BaseActivity() {
                         startActivity(Intent(this@CoursesActivity, TimetableActivity::class.java).putExtra(TimetableActivity.EXTRA_SLOT, s.key))
                     }
                 }
-                row.addView(iconText(R.drawable.ic_cat_deadline,
+                // the weekly slot of the next class says so: "Now" while it runs, else "Next" (R3)
+                val tag = nextSlot?.takeIf { it.first == s.key }?.second
+                val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                line.addView(iconText(R.drawable.ic_cat_deadline,
                     "${Timetable.DAY_FULL[s.day - 1]}  ${Timetable.fmtMin(s.start)} – ${Timetable.fmtMin(s.end)}$kind",
-                    Type.BODY, Ui.TEXT, trailing = R.drawable.ic_chevron_right))
+                    Type.BODY, Ui.TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
+                if (tag != null) {
+                    line.addView(tv(tag, Type.CAPTION, onAccent(), true).apply {
+                        setPadding(dp(9), dp(2), dp(9), dp(2))
+                        background = roundBg(Ui.CYAN, Ui.CYAN, this@CoursesActivity, Radius.PILL)
+                    }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(6) })
+                    row.contentDescription = "$tag. " + row.contentDescription
+                }
+                line.addView(android.widget.ImageView(this).apply {
+                    setImageResource(R.drawable.ic_chevron_right); setColorFilter(Ui.TEXT)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(20), dp(20)))
+                row.addView(line)
                 if (venue.isNotEmpty()) row.addView(iconText(if (online) R.drawable.ic_laptop else R.drawable.ic_place, venue,
                     Type.LABEL, if (online) Ui.CYAN else Ui.TEXT, true).apply { setPadding(0, dp(4), 0, 0) })
                 if (lecturer.isNotEmpty()) row.addView(tv(lecturer, Type.LABEL, Ui.DIM).apply { setPadding(dp(28), dp(2), 0, 0) })
@@ -298,6 +344,7 @@ class CoursesActivity : BaseActivity() {
         val st = State(this)
         val colour = Timetable.colours(this, all.map { it.code }.toSet())[c.code] ?: Ui.CYAN
         val ov = try { Checker.overview(this) } catch (_: Exception) { Checker.Overview(emptyList(), emptyList()) }
+        countdownTick = null
         box.addView(card(c, colour, Groups.learnedPerCourse(this, st)[c.code.uppercase()] ?: emptyList(), st, ov, full = true),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
 
@@ -323,25 +370,64 @@ class CoursesActivity : BaseActivity() {
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
 
-        // next class, with Join when it has a meeting link (the same rule as Home)
+        // next class: a highlighted card right under the course, with a countdown that updates each minute (R3, B3),
+        // and Join when it has a meeting link (the same rule as Home)
         ov.classes.firstOrNull { it.code.equals(c.code, true) }?.let { n ->
-            section("Next class")
             // the same rule as the class rows above and Home: trusted data only, never "a link was found"
             val venue = Timetable.venueAt(this, c.code, n.start)
             val online = venue == "Online"
-            box.addView(tv(dayLabel(n.start) + ", " + hhmm(n.start) + "–" + hhmm(n.end) + " · " + relIn(n.start - System.currentTimeMillis() / 1000),
-                Type.BODY_L, Ui.TEXT, true))
-            if (venue.isNotEmpty()) box.addView(iconText(if (online) R.drawable.ic_laptop else R.drawable.ic_place, venue, Type.BODY, if (online) Ui.CYAN else Ui.TEXT, true)
-                .apply { setPadding(0, dp(4), 0, 0) })
-            if (n.link.isNotEmpty() && (online || venue.isEmpty())) box.addView(button("Join class", Emphasis.PRIMARY, Ui.SIGNAL) { open(n.link) },
-                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+            val nc = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(Radius.MD).toFloat(); setColor(Ui.RAISED); setStroke(dp(2), Ui.CYAN)
+                }
+            }
+            nc.addView(tv("Next class", Type.LABEL, Ui.CYAN, true).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
+            nc.addView(tv(dayLabel(n.start) + ", " + hhmm(n.start) + "–" + hhmm(n.end) + (if (venue.isNotEmpty() && !online) " · $venue" else ""),
+                Type.BODY_L, Ui.TEXT, true).apply { setPadding(0, dp(2), 0, 0) })
+            if (online) nc.addView(iconText(R.drawable.ic_laptop, venue, Type.BODY, Ui.CYAN, true).apply { setPadding(0, dp(4), 0, 0) })
+            val pill = tv("", Type.TITLE, Ui.TEXT, true).apply {
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+            }
+            nc.addView(pill, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
+            val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progressTintList = android.content.res.ColorStateList.valueOf(Ui.CYAN)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Ui.BORDER)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            nc.addView(bar, LinearLayout.LayoutParams(MATCH, dp(4)).apply { topMargin = dp(12) })
+            fun tick() {
+                val now = System.currentTimeMillis() / 1000
+                val live = now >= n.start
+                pill.text = nextClassCountdown(n.start, n.end, now)
+                val fill = if (live) Ui.CYAN else Ui.SIGNAL
+                pill.setTextColor(if (live) onAccent() else onFill(Ui.SIGNAL))
+                pill.background = roundBg(fill, fill, this, Radius.PILL)
+                bar.visibility = if (live) View.VISIBLE else View.GONE
+                if (live) bar.progress = (1000 * (now - n.start) / (n.end - n.start).coerceAtLeast(1)).toInt().coerceIn(0, 1000)
+                nc.contentDescription = "Next class, ${dayLabel(n.start)}, ${hhmm(n.start)} to ${hhmm(n.end)}" +
+                    (if (venue.isNotEmpty()) ", $venue" else "") + ". ${pill.text}"
+            }
+            tick()
+            countdownTick = { if (System.currentTimeMillis() / 1000 >= n.end) render() else tick() }
+            if (n.link.isNotEmpty() && (online || venue.isEmpty())) nc.addView(button("Join class", Emphasis.PRIMARY, Ui.SIGNAL) { open(n.link) },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+            box.addView(nc, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
         }
 
         // the long-term setting for the whole course, the same as the row in Settings → Online or in person
         section("Online or in person")
         val code = c.code.uppercase()
-        val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        modeRow.addView(tv("Usually", Type.BODY, Ui.TEXT, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        // at large text the label goes above and the dropdown takes the full width ("As time.." was cut, D4)
+        val stacked = Ui.fontScale > 1.1f
+        val modeRow = LinearLayout(this).apply {
+            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (stacked) Gravity.START else Gravity.CENTER_VERTICAL
+        }
+        modeRow.addView(tv("Usually", Type.BODY, Ui.TEXT, true), if (stacked) LinearLayout.LayoutParams(MATCH, WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f))
         val modes = Timetable.COURSE_MODES
         modeRow.addView(spinner(modes.map { it.second }, modes.indexOfFirst { it.first == Timetable.courseMode(this, code) }.coerceAtLeast(0)) { pos ->
             val m = modes[pos].first
@@ -351,7 +437,8 @@ class CoursesActivity : BaseActivity() {
                 render()
                 if (m == "online") askMissingMeetingLinks(code) { render() }
             }
-        }.apply { contentDescription = "$code: usually as timetable, online or in person" }, LinearLayout.LayoutParams(dp(176), WRAP))
+        }.apply { contentDescription = "$code: usually as timetable, online or in person" },
+            if (stacked) LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) } else LinearLayout.LayoutParams(dp(176), WRAP))
         box.addView(modeRow)
         box.addView(tv(Timetable.COURSE_MODES_HELP + " For one class, or just one week, tap the class above.", Type.CAPTION, Ui.DIM)
             .apply { setPadding(0, dp(4), 0, 0) })
@@ -426,7 +513,7 @@ class CoursesActivity : BaseActivity() {
             setSelection(current.length)
             hint = "e.g. ENT, HCI"
             textSize = Type.BODY * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM); setSingleLine()
-            minHeight = dp(Ui.touch(48))
+            minimumHeight = dp(Ui.touch(48))
             background = roundBg(Ui.BAR, Ui.BORDER_STRONG, this@CoursesActivity, Radius.SM)
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
@@ -482,7 +569,7 @@ class CoursesActivity : BaseActivity() {
                 hint = "short name"
                 textSize = Type.LABEL * Ui.fontScale
                 setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM); setSingleLine()
-                minWidth = dp(90)
+                minWidth = dp(90); minimumHeight = dp(Ui.touch(48))
                 background = roundBg(Ui.BAR, Ui.BORDER, this@CoursesActivity, Radius.SM)
                 setPadding(dp(10), dp(8), dp(10), dp(8))
             }

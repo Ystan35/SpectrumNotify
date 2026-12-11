@@ -19,7 +19,7 @@ import android.widget.ScrollView
  * What changed in each version, for the people using the app. The words are CHANGELOG.md's, bundled at build time
  * as the asset whatsnew.md (see app/build.gradle.kts), so the app, the GitHub release and the changelog never differ.
  *
- * After an update Home shows a card once ([pending]); Settings → App & maintenance → What's new shows the last few
+ * After an update Home shows a floating note once ([pending]); Settings → App & maintenance → What's new shows the last few
  * versions any time. "Behind the scenes" items are for the developer and are left out.
  */
 object WhatsNew {
@@ -139,8 +139,10 @@ object WhatsNew {
 }
 
 /**
- * Home's card after an update: the version, its summary, up to 4 headlines, See all and Got it. Drawn into
- * whatsNewBox; whatsNewSig keeps it from being rebuilt every 30 s. Never shown while the guide's tour is running.
+ * After an update, a small note floats above Home's bottom bar (R1): "New in 0.39.1" and the version's summary line,
+ * with ✕. It stays until closed (✕ or a sideways swipe) and shows once per update; everything is in
+ * Settings → App & maintenance → What's new. Drawn into whatsNewBox; whatsNewSig keeps it from being rebuilt every 30 s.
+ * Never shown while the guide's tour is running.
  */
 internal fun MainActivity.renderWhatsNew() {
     val pending = if (Guide.idle(this)) WhatsNew.pending(this) else emptyList()
@@ -149,50 +151,52 @@ internal fun MainActivity.renderWhatsNew() {
     whatsNewSig = sig
     val box = whatsNewBox
     box.removeAllViews()
+    // the page below scrolls past the note, so its last card is never stuck under it
+    val page = (box.parent as? android.view.ViewGroup)?.getChildAt(0) as? ScrollView
+    page?.clipToPadding = false
+    box.post { page?.setPadding(0, 0, 0, if (box.childCount > 0) box.height + dp(12) else 0) }
     val newest = pending.firstOrNull() ?: return
-    val items = pending.flatMap { it.items }
-
-    val card = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(6), dp(6), dp(10))
-        background = roundBg(Ui.BAR, Ui.BORDER, this@renderWhatsNew, Radius.MD)
+    // the app's colours turned round, so the note stands out from the page in both modes
+    val ink = Ui.BG; val soft = Ui.tint(Ui.BG, 0xD0)
+    fun close() { WhatsNew.markSeen(this); render() }
+    val note = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.TOP
+        setPadding(dp(14), dp(12), dp(4), dp(12))
+        background = roundBg(Ui.TEXT, Ui.TEXT, this@renderWhatsNew, Radius.LG)
+        elevation = dp(6).toFloat()
+        contentDescription = "New in ${newest.name}. ${newest.summary}"
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
-    val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    head.addView(tv("What's new in ${newest.name}", Type.BODY_L, Ui.TEXT, true).apply {
-        if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-    }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-    head.addView(ImageView(this).apply {
+    val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+    texts.addView(tv("New in ${newest.name}", Type.BODY, ink, true))
+    if (newest.summary.isNotEmpty()) texts.addView(tv(newest.summary, Type.CAPTION, soft).apply { setPadding(0, dp(2), 0, 0) })
+    note.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+    note.addView(ImageView(this).apply {
         setImageResource(R.drawable.ic_close)
-        setColorFilter(Ui.DIM)
+        setColorFilter(soft)
         scaleType = ImageView.ScaleType.CENTER
-        contentDescription = "Hide what's new"
-        background = rippleBg(Ui.BAR, 0, this@renderWhatsNew, Radius.PILL)
-        setOnClickListener { WhatsNew.markSeen(this@renderWhatsNew); render() }
-    }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))))
-    card.addView(head)
-    val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, dp(10), 0) }
-    if (newest.summary.isNotEmpty()) inner.addView(tv(newest.summary, Type.BODY, Ui.TEXT))
-    for (item in items.take(4)) inner.addView(tv("•  " + item.headline, Type.BODY, Ui.TEXT).apply {
-        setPadding(0, dp(6), 0, 0); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-    })
-    val more = items.size - 4
-    val older = pending.drop(1).map { it.name }
-    val tail = listOfNotNull(
-        if (more > 0) "+ $more more" else null,
-        if (older.isNotEmpty()) "Also " + older.joinToString(" and ") else null,
-    ).joinToString(" · ")
-    if (tail.isNotEmpty()) inner.addView(tv(tail, Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(6), 0, 0) })
-    val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-    buttons.addView(button("See all", Emphasis.SECONDARY) {
-        WhatsNew.markSeen(this)
-        render()
-        showWhatsNew(pending)
-    })
-    buttons.addView(button("Got it", Emphasis.PRIMARY) { WhatsNew.markSeen(this); render() },
-        LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
-    inner.addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
-    card.addView(inner)
-    box.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
+        contentDescription = "Close what's new"
+        background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.tint(ink, 60)), null,
+            roundBg(0xFFFFFFFF.toInt(), 0, this@renderWhatsNew, Radius.PILL))
+        setOnClickListener { close() }
+    }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))).apply { topMargin = -dp(10) })
+    // a sideways swipe closes it too
+    var downX = 0f
+    note.setOnTouchListener { v, ev ->
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { downX = ev.rawX; true }
+            android.view.MotionEvent.ACTION_MOVE -> { v.translationX = ev.rawX - downX; v.alpha = 1f - minOf(0.7f, kotlin.math.abs(v.translationX) / v.width); true }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                if (kotlin.math.abs(v.translationX) > v.width * 0.35f)
+                    v.animate().translationX(if (v.translationX > 0) v.width.toFloat() else -v.width.toFloat()).alpha(0f).setDuration(150).withEndAction { close() }.start()
+                else v.animate().translationX(0f).alpha(1f).setDuration(150).start()
+                true
+            }
+            else -> false
+        }
+    }
+    box.addView(note, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 }
 
 /** The full list as a bottom sheet: each version's summary and every item, bold leads kept. */
