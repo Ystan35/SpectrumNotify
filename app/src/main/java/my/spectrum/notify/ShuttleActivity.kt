@@ -645,9 +645,11 @@ class ShuttleActivity : BaseActivity() {
                 }
             }
             val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            body.addView(tv(text, Type.LABEL, Ui.TEXT).apply { setPadding(0, dp(2), 0, dp(if (leg is ShuttleModel.Leg.Walk && leg.to.lat != null) 4 else 10)) })
-            // a walk: turn-by-turn along the footpaths, and whether you make the bus after it
-            if (leg is ShuttleModel.Leg.Walk && leg.to.lat != null) {
+            // a walk worth guiding (not the few metres across a station forecourt): turn-by-turn along the footpaths,
+            // and whether you make the bus after it
+            val guide = leg is ShuttleModel.Leg.Walk && leg.to.lat != null && (leg.meters ?: 999) >= 60
+            body.addView(tv(text, Type.LABEL, Ui.TEXT).apply { setPadding(0, dp(2), 0, dp(if (guide) 4 else 10)) })
+            if (guide && leg is ShuttleModel.Leg.Walk) {
                 val nextBus = j.legs.getOrNull(i + 1) as? ShuttleModel.Leg.Bus
                 val busAt = nextBus?.let { day.atStartOfDay(zone()).toInstant().toEpochMilli() + it.ride.depart * 60_000L }
                 body.addView(chip("Walk me there", false, size = Type.LABEL, padH = 12) {

@@ -211,6 +211,8 @@ fun Activity.placeField(
         background = null; setPadding(0, dp(10), 0, dp(10))
         textSize = Type.BODY * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM)
         this.hint = hint; setSingleLine(); imeOptions = EditorInfo.IME_ACTION_SEARCH
+        // after setSingleLine (which sets the height in lines): the whole row height is the place to tap
+        minHeight = dp(Ui.touch(48))
         setText(labelOf(selected)); contentDescription = title
     }
     row.addView(edit, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

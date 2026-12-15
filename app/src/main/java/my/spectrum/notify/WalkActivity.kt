@@ -39,7 +39,8 @@ class WalkActivity : BaseActivity() {
         fun open(ctx: Context, to: ShuttleModel.Place, from: ShuttleModel.Place? = null, busAt: Long? = null, busName: String? = null) {
             if (to.lat == null || to.lng == null) return
             ctx.startActivity(Intent(ctx, WalkActivity::class.java).apply {
-                putExtra(EXTRA_TO_LAT, to.lat); putExtra(EXTRA_TO_LNG, to.lng); putExtra(EXTRA_TO_NAME, to.name)
+                // the name people know, without Rapid KL's stop code ("Lembaga Farmasi Malaysia", not "… (PJ271)")
+                putExtra(EXTRA_TO_LAT, to.lat); putExtra(EXTRA_TO_LNG, to.lng); putExtra(EXTRA_TO_NAME, to.name.replace(Regex("""\s*\([A-Z]{2}\d+\)$"""), ""))
                 if (from?.lat != null && from.lng != null) { putExtra(EXTRA_FROM_LAT, from.lat); putExtra(EXTRA_FROM_LNG, from.lng) }
                 if (busAt != null) { putExtra(EXTRA_BUS_AT, busAt); putExtra(EXTRA_BUS_NAME, busName) }
             })
@@ -62,6 +63,7 @@ class WalkActivity : BaseActivity() {
     private lateinit var stepsBox: LinearLayout
     private lateinit var followBtn: TextView
     private lateinit var voiceBtn: TextView
+    private lateinit var mapsBtn: TextView
 
     private var toLat = 0.0; private var toLng = 0.0; private var toName = ""
     private var graph: WalkRouter.Graph? = null
@@ -137,7 +139,8 @@ class WalkActivity : BaseActivity() {
             showButtons()
         }
         row.addView(voiceBtn)
-        row.addView(chip("Open in Google Maps", false, size = Type.LABEL, padH = 14) { googleMaps(this, toLat, toLng) },
+        mapsBtn = chip("Open in Google Maps", false, size = Type.LABEL, padH = 14) { googleMaps(this, toLat, toLng) }
+        row.addView(mapsBtn,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
         col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
@@ -223,6 +226,8 @@ class WalkActivity : BaseActivity() {
     }
 
     private fun showButtons() {
+        // following needs a location
+        followBtn.visibility = if (fix != null) View.VISIBLE else View.GONE
         followBtn.text = if (follow) "Following you" else "Follow me"
         followBtn.background = roundBg(if (follow) Ui.CYAN else Ui.RAISED, Ui.CYAN, this, Radius.LG)
         followBtn.setTextColor(if (follow) onFill(Ui.CYAN) else Ui.TEXT)
@@ -261,7 +266,9 @@ class WalkActivity : BaseActivity() {
 
     private fun gotFix(f: TripGps.Fix) {
         if (isFinishing) return
+        val first = fix == null
         fix = f
+        if (first) showButtons()
         val g = GeoPoint(f.lat, f.lng)
         map.setMe(g, f.acc)
         if (follow) map.centreOn(g)
@@ -316,9 +323,17 @@ class WalkActivity : BaseActivity() {
             }
             val la = f?.lat ?: intent.getDoubleExtra(EXTRA_FROM_LAT, 0.0); val lo = f?.lng ?: intent.getDoubleExtra(EXTRA_FROM_LNG, 0.0)
             left = WalkRouter.meters(la, lo, toLat, toLng)
-            nextText.text = "Head ${TripGps.direction(la, lo, toLat, toLng)} to ${toName.ifEmpty { "there" }}"
-            nextIn.text = "${far(left)} in a straight line. The walking map covers UM and around it only: use Google Maps for the way."
+            if (left > 3000) {
+                // no walk: say so, and hand over
+                nextText.text = "Too far to walk"
+                nextIn.text = "${toName.ifEmpty { "It" }} is ${far(left)} away in a straight line. Use Open in Google Maps for directions (bus, train or car)."
+            } else {
+                nextText.text = "Head ${TripGps.direction(la, lo, toLat, toLng)} to ${toName.ifEmpty { "there" }}"
+                nextIn.text = "${far(left)} in a straight line. The walking map covers UM and around it only: use Open in Google Maps for the way."
+            }
             summary.text = ""
+            // Google Maps is the way here: make it the button that stands out
+            mapsBtn.background = roundBg(Ui.CYAN, Ui.CYAN, this, Radius.LG); mapsBtn.setTextColor(onFill(Ui.CYAN))
         } else {
             left = (r.meters - along).coerceAtLeast(0.0)
             val nearEnd = f != null && WalkRouter.meters(f.lat, f.lng, toLat, toLng) <= 15 + minOf(f.acc.toDouble(), 15.0)
@@ -367,7 +382,8 @@ class WalkActivity : BaseActivity() {
         val r = route ?: return
         stepsBox.sectionHeading("Steps", 16)
         r.steps.forEachIndexed { i, s ->
-            val t = tv((if (i > 0 && i < r.steps.size - 1) "${far(s.atM - r.steps[i - 1].atM)} · " else "") + s.text, Type.BODY, Ui.TEXT).apply {
+            // "Turn left · after 40 m": the turn first, then how far after the one before
+            val t = tv(s.text + (if (i > 0 && i < r.steps.size - 1) "  ·  after ${far(s.atM - r.steps[i - 1].atM)}" else ""), Type.BODY, Ui.TEXT).apply {
                 setPadding(dp(10), dp(8), dp(10), dp(8)); minHeight = dp(Ui.touch(44)); gravity = Gravity.CENTER_VERTICAL
             }
             stepsBox.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })

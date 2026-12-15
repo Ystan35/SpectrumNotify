@@ -80,7 +80,7 @@ object Ui {
             // every text colour reads at 4.5:1 or more on both BG and BAR
             BG = 0xFFE6EBF1.toInt(); BAR = 0xFFF3F6FA.toInt(); BORDER = 0xFFD3DBE5.toInt()
             BORDER_STRONG = 0xFF7A8796.toInt(); RAISED = 0xFFFAFBFD.toInt(); RAISED_BORDER = 0xFFCBD4DF.toInt()
-            TEXT = 0xFF17212C.toInt(); DIM = 0xFF4F5C6B.toInt(); CYAN = 0xFF1B5FA8.toInt(); SIGNAL = 0xFFA9DAFB.toInt()
+            TEXT = 0xFF17212C.toInt(); DIM = 0xFF4F5C6B.toInt(); CYAN = 0xFF1A5AA0.toInt(); SIGNAL = 0xFFA9DAFB.toInt()
             GREEN = 0xFF2B7757.toInt(); RED = 0xFFB04747.toInt(); YELLOW = 0xFF85600C.toInt()
             ORANGE = 0xFF985417.toInt(); PURPLE = 0xFF8446AE.toInt()
         }

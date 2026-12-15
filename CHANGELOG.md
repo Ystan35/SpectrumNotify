@@ -10,6 +10,13 @@ Walk me there: turn-by-turn walking around UM, along the real footpaths, offline
 - **Walks on the map:** walking steps in Directions are drawn along the footpaths, not as straight lines.
 - **Outside UM:** the walking map covers UM and around it (Pantai Dalam to Section 16, Bangsar South to Jalan Universiti). Elsewhere the screen gives the straight-line distance and direction, and Open in Google Maps gives the way. Google Maps is always one tap away.
 - **Offline and private:** the paths come from OpenStreetMap (© OpenStreetMap contributors) and are inside the app (about 280 KB), so no network is needed to find the way. Location is read only while the Walk screen is open; the screen stays on while you walk.
+- **Checked on an Android emulator** with simulated GPS: walking a route turn by turn to arrival, and a whole trip (walk, wait at the stop, ride with stops counting down, get off, on to the train). Fixes from that and a usability pass:
+  - the trip's walk to the stop is measured along the footpaths ("580 m walk, about 8 min"), and "Leave in" counts that walk, not the straight-line estimate;
+  - on the bus, "Arrive about" follows the bus you are on, not the one planned;
+  - no Walk me there for a few metres (e.g. 11 m to the station), and the Walk screen's title drops Rapid KL's stop code;
+  - Follow me shows only once your location is known; a place too far to walk says "Too far to walk" and points to Google Maps;
+  - steps read "Turn left · after 40 m";
+  - From and To are easier to tap (the whole 48 dp row), and the blue links on tinted cards are a shade darker so they are easier to read.
 - **Behind the scenes:** tools/osm_paths.py turns OpenStreetMap data into assets/walk.json (14,288 junctions, 18,523 paths). The router finds a walk across campus in a few milliseconds. Tests check real walks (KK13 to UM Central, UM Central to LRT Universiti, FSKTM to UM Central) against the straight-line distance, the turn steps, speed, and no route outside the area.
 
 ## 0.42.1 (versionCode 112)

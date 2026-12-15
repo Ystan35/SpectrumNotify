@@ -156,8 +156,14 @@ object TripTracker {
         val p = TripGps.update(ctx, d, t, f)
         if (p.leg >= legs.size) return Status("You're at ${t.to.name}", "You have arrived. The trip is over.", null, false, legs.size - 1, "arrived", true)
         val i = p.leg
+        /** The walk from here along the footpaths, where the walking map covers it (a fence can make 200 m into 600). */
+        fun path(pl: ShuttleModel.Place?): WalkRouter.Route? {
+            if (pl?.lat == null || pl.lng == null) return null
+            return WalkRouter.loaded()?.takeIf { it.covers(f.lat, f.lng) && it.covers(pl.lat, pl.lng) }?.let { WalkRouter.route(it, f.lat, f.lng, pl.lat, pl.lng) }
+        }
         fun toward(pl: ShuttleModel.Place?): String? {
             if (pl?.lat == null || pl.lng == null) return null
+            path(pl)?.let { return "${far(it.meters)} walk, about ${it.minutes} min" }
             val m = TripGps.meters(f.lat, f.lng, pl.lat, pl.lng)
             return "${far(m)} ${TripGps.direction(f.lat, f.lng, pl.lat, pl.lng)}"
         }
@@ -168,14 +174,20 @@ object TripTracker {
                 val off = stopName(d, r.route, r.toIdx)
                 val next = legs.getOrNull(i + 1)?.let { " · then " + stepText(d, it) } ?: ""
                 if (p.boarded) {
-                    val left = TripGps.rideStops(r).size - 1 - p.pos
+                    val seq = TripGps.rideStops(r)
+                    val left = seq.size - 1 - p.pos
                     val name = r.route.label.removePrefix("Route ")
+                    // when you get there: the minutes the timetable takes from the stop you are at to yours, from now
+                    // (the bus you are on, not the one planned)
+                    val o = r.route.offsets
+                    val rideLeft = (o.getOrNull(r.toIdx) ?: 0) - (o.getOrNull(seq[p.pos.coerceIn(0, seq.size - 1)]) ?: 0)
+                    val arrive = if (rideLeft in 0..180) nowMin + rideLeft else r.arrive
                     val title = when {
                         left <= 0 -> "Get off now at $off"
                         left == 1 -> "Get off at the next stop: $off"
                         else -> "On $name · $left stops to $off"
                     }
-                    return Status(title, "Arrive about ${ShuttleModel.fmt(r.arrive)}$next", at(r.arrive).takeIf { r.arrive > nowMin }, false, i,
+                    return Status(title, "Arrive about ${ShuttleModel.fmt(arrive)}$next", at(arrive).takeIf { arrive > nowMin }, false, i,
                         if (left <= 1) "off$i" else null, false)
                 }
                 val c = busComes(d, cur, nowMin, nowS)
@@ -196,7 +208,8 @@ object TripTracker {
                     at(legs.last().end).takeIf { legs.last().end > nowMin }, false, i, null, false)
                 val c = busComes(d, nb, nowMin, nowS)
                 val stop = stopName(d, nb.ride.route, nb.ride.fromIdx)
-                val walkMin = cur.end - cur.start
+                // the walk as it really is from here where the paths are known, else the planner's estimate
+                val walkMin = path(cur.to)?.minutes ?: (cur.end - cur.start)
                 val leaveIn = (c?.first ?: nb.ride.depart) - walkMin - nowMin
                 return Status(busLine(nb, c, nowMin, stop), (if (leaveIn <= 0) "Walk to $stop now" else "Leave in $leaveIn min for $stop") + (way?.let { ": $it" } ?: ""),
                     c?.let { at(it.first) }, c?.second == true, i, if (leaveIn <= 0) "leave$i" else null, false)

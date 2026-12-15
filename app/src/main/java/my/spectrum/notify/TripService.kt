@@ -121,6 +121,8 @@ class TripService : Service() {
         val d = Shuttle.data(this)
         val t = TripTracker.trip(this, d)
         if (t == null) { stopSelf(); return START_NOT_STICKY }
+        // the walking paths, for "350 m walk" along them (read once, off the main thread)
+        if (WalkRouter.loaded() == null) Thread { WalkRouter.graph(applicationContext) }.start()
         // the first time: pop up, so you see the trip has started
         val n = build(this, TripTracker.status(this, d, t), loud = true)
         val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or (if (canLocate()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)

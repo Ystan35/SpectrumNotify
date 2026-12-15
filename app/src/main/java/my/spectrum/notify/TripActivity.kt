@@ -66,6 +66,7 @@ class TripActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume(); recreateIfLookChanged(); map.onResume(); handler.post(tick)
+        if (WalkRouter.loaded() == null) Thread { WalkRouter.graph(applicationContext); handler.post { if (!isFinishing) { map.redraw(); render() } } }.start()
         // each new location: move the dot now; the words and steps at most every 8 seconds
         TripGps.listener = { f -> handler.post { onFix(f) } }
     }
@@ -112,7 +113,7 @@ class TripActivity : BaseActivity() {
         card.addView(tv(s.text, Type.BODY_L, Ui.TEXT).apply { setPadding(0, dp(6), 0, 0) })
         if (s.done) card.addView(tv("The trip is over.", Type.LABEL, Ui.DIM))
         // walking now: turn by turn to the stop (or the end), with the bus after it for "Hurry"
-        (t.journey.legs.getOrNull(s.leg) as? ShuttleModel.Leg.Walk)?.takeIf { !s.done && it.to.lat != null }?.let { w ->
+        (t.journey.legs.getOrNull(s.leg) as? ShuttleModel.Leg.Walk)?.takeIf { !s.done && it.to.lat != null && (it.meters ?: 999) >= 60 }?.let { w ->
             val nb = t.journey.legs.getOrNull(s.leg + 1) as? ShuttleModel.Leg.Bus
             card.addView(chip("Walk me there", true, size = Type.LABEL, padH = 14) {
                 val here = TripGps.fix(this)?.let { ShuttleModel.Place("me", "You", false, "", "", it.lat, it.lng) } ?: w.from
