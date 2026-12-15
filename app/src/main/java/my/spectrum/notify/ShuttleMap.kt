@@ -168,6 +168,7 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         val key = (journey?.key ?: "r:${route?.id}") + "|${from?.id}|${to?.id}"
         val moved = key != shownKey
         shownKey = key
+        last = { show(d, route, journey, from, to) }
         view.overlays.clear()
         val fit = ArrayList<GeoPoint>()
 
@@ -180,7 +181,11 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
                 }
                 is ShuttleModel.Leg.Walk -> {
                     val a = pt(leg.from); val b = pt(leg.to)
-                    if (a != null && b != null) { view.overlays.add(line(listOf(a, b), Ui.DIM, 3, true)); fit.add(a); fit.add(b) }
+                    if (a != null && b != null) {
+                        // the footpaths when the walking map has been read (WalkRouter), else a straight dashed line
+                        val path = walkPath(a, b)
+                        view.overlays.add(line(path ?: listOf(a, b), Ui.DIM, 3, true)); fit.add(a); fit.add(b)
+                    }
                 }
             }
         } else if (route != null) {
@@ -282,6 +287,37 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
                 setOnMarkerClickListener { _, _ -> true }
             })
         }
+        view.invalidate()
+    }
+
+    /** Draws what [show] drew last again (the walking paths have been read since), where the map is now. */
+    private var last: (() -> Unit)? = null
+    fun redraw() { last?.invoke() }
+
+    /** Walks already worked out, by their two ends. */
+    private val walks = HashMap<String, List<GeoPoint>?>()
+
+    private fun walkPath(a: GeoPoint, b: GeoPoint): List<GeoPoint>? {
+        val g = WalkRouter.loaded() ?: return null
+        if (!g.covers(a.latitude, a.longitude) || !g.covers(b.latitude, b.longitude)) return null
+        return walks.getOrPut("${a.latitude},${a.longitude}>${b.latitude},${b.longitude}") {
+            WalkRouter.route(g, a.latitude, a.longitude, b.latitude, b.longitude)?.let { r -> r.lat.indices.map { GeoPoint(r.lat[it], r.lng[it]) } }
+        }
+    }
+
+    /** "Walk me there": the way to walk (blue), and where it ends (a red dot); null clears it. */
+    fun setWalk(points: List<GeoPoint>?, end: GeoPoint?) {
+        view.overlays.removeAll { (it is Polyline && it.id == "walk") || (it is Marker && it.id == "walkEnd") }
+        // under the dots: before the first marker
+        val at = view.overlays.indexOfFirst { it is Marker }.let { if (it < 0) view.overlays.size else it }
+        if (points != null && points.size >= 2) view.overlays.add(at, line(points, 0xFF1A73E8.toInt(), 6, false).apply { id = "walk" })
+        if (end != null) view.overlays.add(Marker(view).apply {
+            id = "walkEnd"; position = end
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            setIcon(dotIcon(Ui.RED, 0xFFFFFFFF.toInt(), 18))
+            infoWindow = null
+            setOnMarkerClickListener { _, _ -> true }
+        })
         view.invalidate()
     }
 

@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- a started trip follows where you are (also with the screen off) until it ends: asked at Start trip -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Walk me there buzzes at each turn -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
@@ -79,6 +81,7 @@
         <activity android:name=".MaterialsActivity" android:exported="false" />
         <activity android:name=".ViewerActivity" android:exported="false" />
         <activity android:name=".TripActivity" android:exported="false" android:launchMode="singleTop" />
+        <activity android:name=".WalkActivity" android:exported="false" />
         <service android:name=".TripService" android:exported="false" android:foregroundServiceType="dataSync|location" />
         <activity android:name=".WhereToActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".FeedbackActivity" android:exported="false" />

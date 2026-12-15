@@ -75,6 +75,8 @@ class ShuttleActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // the walking paths, for walks drawn along the footpaths (read once, off the main thread)
+        if (WalkRouter.loaded() == null) Thread { WalkRouter.graph(applicationContext); runOnUiThread { if (!isFinishing && ::map.isInitialized) map.redraw() } }.start()
         val col = screen("UM Shuttle")
         val d = Shuttle.data(this)
         fromId = intent.getStringExtra(EXTRA_FROM)?.takeIf { it in d.places }
@@ -559,7 +561,7 @@ class ShuttleActivity : BaseActivity() {
                     (if (m <= 0) "now" else "in $m min"), Type.LABEL, liveInk(), true).apply { setPadding(0, dp(4), 0, 0); compoundDrawablePadding = dp(6) })
             }
             // the chosen way, step by step
-            if (on) card.addView(steps(d, j))
+            if (on) card.addView(steps(d, j, day))
             // start it: the bus you wait for stays in a notification (live where Rapid KL reports it), and a screen
             // with the map shows where the buses are
             if (on && !j.walkOnly && day == today) card.addView(button("Start trip", Emphasis.PRIMARY, Ui.SIGNAL) { startTrip(d, j, from, to, day) }.apply {
@@ -569,8 +571,9 @@ class ShuttleActivity : BaseActivity() {
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
             // a long walk: Google Maps' public transport directions instead of a walking route
             val longWalk = j.arrive - j.depart > 45
-            if (on && j.walkOnly) card.addView(button(if (longWalk) "Directions in Google Maps" else "Walking route in Maps", Emphasis.SECONDARY) {
-                open(ShuttleModel.mapsUrl(from, to, if (longWalk) "transit" else "walking"))
+            // (a short walk has Walk me there in its step)
+            if (on && j.walkOnly && longWalk) card.addView(button("Directions in Google Maps", Emphasis.SECONDARY) {
+                open(ShuttleModel.mapsUrl(from, to, "transit"))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
             card.contentDescription = head + ". " + waitLine.let { if (it.isEmpty()) "" else "$it. " } + j.legs.joinToString(". ") { legText(d, it).drop(2) } + if (on) ". Shown on the map." else ". Tap for the steps."
             box.addView(card, lp())
@@ -616,8 +619,8 @@ class ShuttleActivity : BaseActivity() {
         } else go()
     }
 
-    /** A way's steps as a numbered line down the side: walk, bus (where to get on and off), walk. */
-    private fun steps(d: ShuttleModel.Data, j: ShuttleModel.Journey): View {
+    /** A way's steps as a numbered line down the side: walk, bus (where to get on and off), walk. Walks have Walk me there. */
+    private fun steps(d: ShuttleModel.Data, j: ShuttleModel.Journey, day: LocalDate): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
         j.legs.forEachIndexed { i, leg ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -641,7 +644,18 @@ class ShuttleActivity : BaseActivity() {
                         ". Get off at $b, ~${ShuttleModel.fmt(r.arrive)}"
                 }
             }
-            row.addView(tv(text, Type.LABEL, Ui.TEXT).apply { setPadding(0, dp(2), 0, dp(10)) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            body.addView(tv(text, Type.LABEL, Ui.TEXT).apply { setPadding(0, dp(2), 0, dp(if (leg is ShuttleModel.Leg.Walk && leg.to.lat != null) 4 else 10)) })
+            // a walk: turn-by-turn along the footpaths, and whether you make the bus after it
+            if (leg is ShuttleModel.Leg.Walk && leg.to.lat != null) {
+                val nextBus = j.legs.getOrNull(i + 1) as? ShuttleModel.Leg.Bus
+                val busAt = nextBus?.let { day.atStartOfDay(zone()).toInstant().toEpochMilli() + it.ride.depart * 60_000L }
+                body.addView(chip("Walk me there", false, size = Type.LABEL, padH = 12) {
+                    WalkActivity.open(this, leg.to, leg.from, busAt, nextBus?.ride?.route?.label?.removePrefix("Route "))
+                }.apply { contentDescription = "Walk me there: turn by turn to ${leg.to.name}" },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+            }
+            row.addView(body, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         return col

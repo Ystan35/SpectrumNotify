@@ -2,6 +2,16 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.43.0 (versionCode 113)
+Walk me there: turn-by-turn walking around UM, along the real footpaths, offline.
+- **Walk me there:** every walking step in Directions, and the walking step of a started trip, has a Walk me there button. It opens a screen with the way along the footpaths on the map (blue), you on it as you walk, and the next turn in large type ("Turn left onto the footpath · in 40 m"), with the distance left, the minutes and when you arrive. The steps are listed underneath, the next one marked.
+- **Turns you can feel and hear:** the phone buzzes at each turn and, with Voice on, says it ("Turn right and cross the road", "Take the stairs"). If you leave the way, it finds a new one from where you are. At the end it says "You're at UM Central" with a longer buzz. Voice can be turned off; the choice is kept.
+- **Will you make the bus?** Walking to a bus, it says "Hurry: Rapid T789 comes in 3 min, about 5 min walk", or how many minutes you have to spare.
+- **Walks on the map:** walking steps in Directions are drawn along the footpaths, not as straight lines.
+- **Outside UM:** the walking map covers UM and around it (Pantai Dalam to Section 16, Bangsar South to Jalan Universiti). Elsewhere the screen gives the straight-line distance and direction, and Open in Google Maps gives the way. Google Maps is always one tap away.
+- **Offline and private:** the paths come from OpenStreetMap (© OpenStreetMap contributors) and are inside the app (about 280 KB), so no network is needed to find the way. Location is read only while the Walk screen is open; the screen stays on while you walk.
+- **Behind the scenes:** tools/osm_paths.py turns OpenStreetMap data into assets/walk.json (14,288 junctions, 18,523 paths). The router finds a walk across campus in a few milliseconds. Tests check real walks (KK13 to UM Central, UM Central to LRT Universiti, FSKTM to UM Central) against the straight-line distance, the turn steps, speed, and no route outside the area.
+
 ## 0.42.1 (versionCode 112)
 The trip follows you: your own dot on the trip map, and steps that move on as you walk and ride, not by the clock.
 - **You on the map:** a started trip's map shows you as a blue dot (in a faint circle as wide as the phone is unsure), moving every few seconds as you walk and as the bus drives. "Follow me" keeps you in the middle; dragging the map stops it.
