@@ -109,6 +109,12 @@ object EventsUi {
         return if (next >= 24) today.plusDays(1) to 10 * 60 else today to next * 60
     }
 
+    /** Is a one-off event ending [endMin] minutes into [last] (its last day) already over at [now]? */
+    fun isOver(first: LocalDate, last: LocalDate, endMin: Int, now: java.time.LocalDateTime): Boolean {
+        val today = now.toLocalDate()
+        return last.isBefore(today) || (last == today && endMin < DAY && endMin <= now.hour * 60 + now.minute)
+    }
+
     /** Add/edit dialog: title, note, date, all day or start/end, repeat, reminders, label colour. */
     fun editor(activity: Activity, existing: Events.Event?, onChanged: () -> Unit, prefillDate: LocalDate? = null) {
         val dp = { n: Int -> (n * activity.resources.displayMetrics.density).toInt() }
@@ -276,14 +282,25 @@ object EventsUi {
                 title.isEmpty() -> { titleF.error = "Give the event a name"; titleF.requestFocus() }
                 !allDay && en <= st -> Toast.makeText(activity, "The end time must be after the start time.", Toast.LENGTH_LONG).show()
                 else -> {
-                    Events.save(activity, Events.Event(
-                        existing?.id ?: Events.newId(), title, noteF.text.toString().trim(),
-                        date, if (allDay) 0 else st, if (allDay) DAY else en, repeat, reminders.sorted(), allDay, colour,
-                        endDate.takeIf { allDay }, existing?.calendarId,
-                    ))
-                    Toast.makeText(activity, "Event saved.", Toast.LENGTH_SHORT).show()
-                    dialog.dismiss()
-                    onChanged()
+                    val save = {
+                        Events.save(activity, Events.Event(
+                            existing?.id ?: Events.newId(), title, noteF.text.toString().trim(),
+                            date, if (allDay) 0 else st, if (allDay) DAY else en, repeat, reminders.sorted(), allDay, colour,
+                            endDate.takeIf { allDay }, existing?.calendarId,
+                        ))
+                        Toast.makeText(activity, "Event saved.", Toast.LENGTH_SHORT).show()
+                        dialog.dismiss()
+                        onChanged()
+                    }
+                    // a one-off event that is already over would be saved where you never see it (no list, no reminder): ask first
+                    if (repeat == Events.REPEAT_NONE && isOver(date, if (allDay) endDate ?: date else date, if (allDay) DAY else en, java.time.LocalDateTime.now(zone()))) {
+                        AlertDialog.Builder(activity, Ui.dialogTheme)
+                            .setTitle("This time has passed")
+                            .setMessage("The event is already over, so it will not show in your events or remind you. Change the date, or save it anyway.")
+                            .setPositiveButton("Change date", null)
+                            .setNegativeButton("Save anyway") { _, _ -> save() }
+                            .show()
+                    } else save()
                 }
             }
         }

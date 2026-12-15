@@ -43,3 +43,22 @@ class EventsRulesTest {
     @Test fun newEventOnAPickedDayIsAt10() =
         assertEquals(thu.plusDays(3) to 10 * 60, EventsUi.defaultSlot(LocalDateTime.of(2026, 12, 10, 15, 41), thu.plusDays(3)))
 }
+
+/** An event already over when it is saved is caught (it would never show or remind). */
+class EventPastTest {
+    private val now = java.time.LocalDateTime.of(2026, 12, 15, 22, 47)
+    private val today = now.toLocalDate()
+
+    @org.junit.Test fun overOrNot() {
+        // last week: over
+        org.junit.Assert.assertTrue(EventsUi.isOver(today.minusDays(5), today.minusDays(5), 600, now))
+        // today, ended at 10:00: over; ends at 23:59: not yet
+        org.junit.Assert.assertTrue(EventsUi.isOver(today, today, 600, now))
+        org.junit.Assert.assertFalse(EventsUi.isOver(today, today, 23 * 60 + 59, now))
+        // all day today (ends at midnight): not over; an all-day run that ended yesterday: over
+        org.junit.Assert.assertFalse(EventsUi.isOver(today, today, 24 * 60, now))
+        org.junit.Assert.assertTrue(EventsUi.isOver(today.minusDays(3), today.minusDays(1), 24 * 60, now))
+        // tomorrow: not over
+        org.junit.Assert.assertFalse(EventsUi.isOver(today.plusDays(1), today.plusDays(1), 600, now))
+    }
+}
