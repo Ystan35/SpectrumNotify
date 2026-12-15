@@ -657,14 +657,21 @@ fun LinearLayout.chips(
     names: List<String>? = null,
     /** Widths follow the labels ("Same as usual" gets more room than "Online") instead of equal thirds. */
     byLength: Boolean = false,
+    perRow: Int = 0,
     onChange: (Set<Int>) -> Unit,
 ): LinearLayout {
     val ctx = context
     val sel = initial.toMutableSet()
-    val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+    /** More than [perRow] chips wrap onto further rows (0: all on one row). */
+    val per = if (perRow > 0) perRow else labels.size
+    val row = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     fun draw() {
         row.removeAllViews()
+        var line: LinearLayout? = null
         labels.forEachIndexed { i, l ->
+            if (i % per == 0) line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }.also { ln ->
+                row.addView(ln, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (i > 0) topMargin = ctx.dp(6) })
+            }
             val c = ctx.chip(l, i in sel, size = Type.LABEL, padH = 2) {
                 if (multi) { if (!sel.add(i)) sel.remove(i) } else { sel.clear(); sel.add(i) }
                 draw()
@@ -679,10 +686,13 @@ fun LinearLayout.chips(
                 // isSelected already makes TalkBack say "selected"; only override the spoken name when a fuller one is given
                 names?.getOrNull(i)?.let { contentDescription = it }
             }
-            row.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (byLength) l.length + 4f else 1f).apply {
-                if (i > 0) leftMargin = ctx.dp(6)
+            line!!.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (byLength) l.length + 4f else 1f).apply {
+                if (i % per > 0) leftMargin = ctx.dp(6)
             })
         }
+        // a short last row keeps the chips the same width as above
+        val rest = labels.size % per
+        if (perRow > 0 && rest > 0 && !byLength) repeat(per - rest) { line!!.addView(View(ctx), LinearLayout.LayoutParams(0, 0, 1f).apply { leftMargin = ctx.dp(6) }) }
     }
     draw()
     addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1326,7 +1336,21 @@ class Fold(val card: LinearLayout, val body: LinearLayout, val hint: TextView, p
     }
 }
 
-fun Activity.foldCard(title: String, icon: Int, key: String, onToggle: (Boolean) -> Unit = {}): Fold {
+/** A ring that fills clockwise from the top as [frac] (0..1) of something is done: "Get set up" before it is complete. */
+class ProgressRing(private val frac: Float, private val track: Int, private val fill: Int, private val stroke: Float) : android.graphics.drawable.Drawable() {
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = stroke; strokeCap = android.graphics.Paint.Cap.ROUND }
+    override fun draw(c: android.graphics.Canvas) {
+        val b = bounds; val r = android.graphics.RectF(b.left + stroke, b.top + stroke, b.right - stroke, b.bottom - stroke)
+        p.color = track; c.drawArc(r, 0f, 360f, false, p)
+        p.color = fill; c.drawArc(r, -90f, 360f * frac.coerceIn(0.03f, 1f), false, p)
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+}
+
+fun Activity.foldCard(title: String, icon: Int, key: String, iconDrawable: android.graphics.drawable.Drawable? = null, onToggle: (Boolean) -> Unit = {}): Fold {
     val ctx = this
     val card = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
@@ -1340,7 +1364,10 @@ fun Activity.foldCard(title: String, icon: Int, key: String, onToggle: (Boolean)
         isClickable = true
         background = rippleBg(0, 0, ctx, Radius.LG)
     }
-    head.addView(ImageView(ctx).apply { setImageResource(icon); setColorFilter(Ui.CYAN); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+    head.addView(ImageView(ctx).apply {
+        if (iconDrawable != null) setImageDrawable(iconDrawable) else { setImageResource(icon); setColorFilter(Ui.CYAN) }
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    },
         LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(12) })
     val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     texts.addView(tv(title, Type.BODY_L, Ui.TEXT, true).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })

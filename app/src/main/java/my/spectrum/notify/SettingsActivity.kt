@@ -244,7 +244,7 @@ class SettingsActivity : BaseActivity() {
         heading("Remind me before a deadline",
             "Tap every time you want a reminder, for example 24h and 3h: one a day before, another 3 hours before. None selected = no deadline reminders.")
         val dlHours = listOf(1, 3, 6, 12, 24, 48, 72)
-        target.chips(dlHours.map { "${it}h" }, dlHours.indices.filter { dlHours[it] in p.deadlineList }.toSet(), true) { sel ->
+        target.chips(dlHours.map { "${it}h" }, dlHours.indices.filter { dlHours[it] in p.deadlineList }.toSet(), true, perRow = 4) { sel ->
             p.deadlineHours = sel.sorted().joinToString(",") { dlHours[it].toString() }
         }
         hiddenTaskList(target)

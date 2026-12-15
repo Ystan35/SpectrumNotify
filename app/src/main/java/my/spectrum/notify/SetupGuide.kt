@@ -299,7 +299,9 @@ internal fun MainActivity.renderSetup(loggedIn: Boolean) {
     val next = steps.firstOrNull { !it.done && it.go != null }
     val doneCount = required.count { it.done }
     // folds like Due soon and Your events (R2): the header and "3 of 7 done" always show; open, every step
-    val fold = foldCard("Get set up", R.drawable.ic_check, "setup") { }
+    // a ring that fills as steps are done (a tick read as "finished" with 1 of 7 done)
+    val ring = ProgressRing(doneCount.toFloat() / maxOf(1, required.size), Ui.tint(Ui.DIM, 0x44), Ui.GREEN, dp(3).toFloat())
+    val fold = foldCard("Get set up", R.drawable.ic_check, "setup", ring) { }
     fold.summary("$doneCount of ${required.size} done")
     setupFold = fold
     val card = fold.body
