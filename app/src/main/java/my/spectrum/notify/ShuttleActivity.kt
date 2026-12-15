@@ -76,7 +76,11 @@ class ShuttleActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // the walking paths, for walks drawn along the footpaths (read once, off the main thread)
-        if (WalkRouter.loaded() == null) Thread { WalkRouter.graph(applicationContext); runOnUiThread { if (!isFinishing && ::map.isInitialized) map.redraw() } }.start()
+        // (walk times then go along the footpaths: the trips are worked out again)
+        if (WalkRouter.loaded() == null) Thread { WalkRouter.graph(applicationContext); runOnUiThread {
+            if (isFinishing) return@runOnUiThread
+            if (editing.isEmpty()) { planKey = ""; render() } else if (::map.isInitialized) map.redraw()
+        } }.start()
         val col = screen("UM Shuttle")
         val d = Shuttle.data(this)
         fromId = intent.getStringExtra(EXTRA_FROM)?.takeIf { it in d.places }

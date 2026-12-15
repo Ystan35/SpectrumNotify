@@ -322,10 +322,31 @@ object ShuttleModel {
         return (2 * r * asin(sqrt(h))).roundToInt()
     }
 
-    /** Walking estimate: straight line × [WALK_DETOUR] at [WALK_M_PER_MIN]. Returns (metres, minutes) or null. */
+    /**
+     * The walk along the footpaths in metres, where the walking map knows them (set by [WalkRouter] once it has read
+     * them; null in tests and before): a fence or a single gate can make 200 m in a straight line 600 on foot.
+     */
+    @Volatile var paths: ((Place, Place) -> Int?)? = null
+    /** Footpath walks already worked out (the planner asks for the same few many times). */
+    private val pathMemo = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** Walks longer than this in a straight line are not worked out along the paths (no one walks them). */
+    private const val PATH_MAX_M = 3000
+
+    /** Forget the footpath walks worked out (the paths were read again). */
+    fun clearPaths() = pathMemo.clear()
+
+    /**
+     * Walking distance and time: along the footpaths where they are known ([paths]), else the straight line ×
+     * [WALK_DETOUR]; at [WALK_M_PER_MIN]. Returns (metres, minutes) or null.
+     */
     fun walkEstimate(a: Place, b: Place): Pair<Int, Int>? {
         val m = meters(a, b) ?: return null
-        val walked = (m * WALK_DETOUR).roundToInt()
+        val real = paths?.takeIf { m <= PATH_MAX_M }?.let { f ->
+            val key = "${a.lat},${a.lng}>${b.lat},${b.lng}"
+            pathMemo[key]?.takeIf { it >= 0 } ?: if (pathMemo[key] == -1) null else (f(a, b).also { pathMemo[key] = it ?: -1 })
+        }
+        // never shorter than the straight line (a path's snapped ends can cut a corner)
+        val walked = real?.let { maxOf(it, m) } ?: (m * WALK_DETOUR).roundToInt()
         return Pair(walked, maxOf(1, Math.ceil(walked / WALK_M_PER_MIN).toInt()))
     }
 
@@ -463,6 +484,7 @@ object ShuttleModel {
         }
         for (s in d.places.values) {
             if (!s.isStop || s.id in out) continue
+            if ((meters(p, s) ?: continue) > ACCESS_M * WALK_DETOUR) continue
             val w = walkEstimate(p, s) ?: continue
             if (w.first <= ACCESS_M * WALK_DETOUR) out[s.id] = Pair(w.second, w.first)
         }
@@ -475,6 +497,7 @@ object ShuttleModel {
         val out = arrayListOf(Pair(stop, 0))
         for (s in d.places.values) {
             if (!s.isStop || s.id == stop) continue
+            if ((meters(a, s) ?: continue) > CHANGE_M * WALK_DETOUR) continue
             val w = walkEstimate(a, s) ?: continue
             if (w.first <= CHANGE_M * WALK_DETOUR) out.add(Pair(s.id, w.second))
         }

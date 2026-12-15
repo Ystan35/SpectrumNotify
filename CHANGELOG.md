@@ -17,6 +17,7 @@ Walk me there: turn-by-turn walking around UM, along the real footpaths, offline
   - Follow me shows only once your location is known; a place too far to walk says "Too far to walk" and points to Google Maps;
   - steps read "Turn left · after 40 m";
   - From and To are easier to tap (the whole 48 dp row), and the blue links on tinted cards are a shade darker so they are easier to read.
+- **Walk times along the footpaths:** the planner now times walks along the real paths where the walking map covers them, not the straight line × 1.7. From KK13 the walk to Lembaga Farmasi is 586 m and 9 minutes (it said 381 m and 6), so the planner now picks the nearer-on-foot UIA PJ (Selatan) stop instead. Outside the map, the estimate stays as before.
 - **Behind the scenes:** tools/osm_paths.py turns OpenStreetMap data into assets/walk.json (14,288 junctions, 18,523 paths). The router finds a walk across campus in a few milliseconds. Tests check real walks (KK13 to UM Central, UM Central to LRT Universiti, FSKTM to UM Central) against the straight-line distance, the turn steps, speed, and no route outside the area.
 
 ## 0.42.1 (versionCode 112)

@@ -354,8 +354,8 @@ class WalkActivity : BaseActivity() {
                 nextText.text = if (showFirst && i == 1) r.steps[0].text else next.text
                 nextIn.text = if (showFirst && i == 1) "then ${next.text.replaceFirstChar { it.lowercase() }} in ${far(toNext)}" else if (toNext < 8) "now" else "in ${far(toNext)}"
                 if (f != null && toNext <= SAY_M && i !in said) { said.add(i); say(next.text, buzz = true) }
-                val arrive = java.time.LocalTime.now(zone()).plusMinutes(Math.round(left / 75.0))
-                summary.text = "${far(left)} · about ${maxOf(1, Math.round(left / 75.0))} min · arrive ${ShuttleModel.fmt(arrive.hour * 60 + arrive.minute)}"
+                val arrive = java.time.LocalTime.now(zone()).plusMinutes(Math.round(left / ShuttleModel.WALK_M_PER_MIN))
+                summary.text = "${far(left)} · about ${maxOf(1, Math.round(left / ShuttleModel.WALK_M_PER_MIN))} min · arrive ${ShuttleModel.fmt(arrive.hour * 60 + arrive.minute)}"
                 markStep(i)
             }
         }
@@ -363,7 +363,7 @@ class WalkActivity : BaseActivity() {
         val busAt = intent.getLongExtra(EXTRA_BUS_AT, 0L)
         if (busAt > 0 && !arrived) {
             val busIn = ((busAt - now) / 60_000.0)
-            val walkMin = left / 75.0
+            val walkMin = left / ShuttleModel.WALK_M_PER_MIN
             val name = intent.getStringExtra(EXTRA_BUS_NAME).orEmpty().ifEmpty { "The bus" }
             hurry.visibility = View.VISIBLE
             when {

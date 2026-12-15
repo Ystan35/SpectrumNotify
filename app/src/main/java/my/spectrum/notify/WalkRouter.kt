@@ -51,7 +51,15 @@ object WalkRouter {
     /** The network, read once (about a quarter of a second: call off the main thread the first time). */
     fun graph(ctx: Context): Graph? = graph ?: synchronized(this) {
         graph ?: try {
-            parse(ctx.assets.open("walk.json").bufferedReader().use { it.readText() }).also { graph = it }
+            parse(ctx.assets.open("walk.json").bufferedReader().use { it.readText() }).also { g ->
+                graph = g
+                // the planner's walks from now on go along the footpaths
+                ShuttleModel.clearPaths()
+                ShuttleModel.paths = { a, b ->
+                    if (a.lat == null || a.lng == null || b.lat == null || b.lng == null || !g.covers(a.lat, a.lng) || !g.covers(b.lat, b.lng)) null
+                    else route(g, a.lat, a.lng, b.lat, b.lng)?.meters?.let { Math.round(it).toInt() }
+                }
+            }
         } catch (_: Exception) { null }
     }
 
@@ -164,7 +172,7 @@ object WalkRouter {
     class Route(val lat: DoubleArray, val lng: DoubleArray, val cum: DoubleArray, val steps: List<Step>) {
         val meters: Double get() = cum.last()
         /** Minutes at an easy pace (about 4.5 km/h). */
-        val minutes: Int get() = maxOf(1, Math.round(meters / 75.0).toInt())
+        val minutes: Int get() = maxOf(1, Math.ceil(meters / ShuttleModel.WALK_M_PER_MIN).toInt())
     }
 
     /** The walk from a to b along the paths; null when either end is not near a path or they are not joined. */
