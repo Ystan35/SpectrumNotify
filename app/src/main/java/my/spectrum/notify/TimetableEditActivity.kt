@@ -49,6 +49,26 @@ class TimetableEditActivity : BaseActivity() {
 
     private fun kindIndex(k: SlotKind) = maxOf(0, kinds.indexOf(k))
 
+    /** Something typed or picked that is not saved yet (Add / Edit class); back asks before throwing it away. */
+    private var unsaved: () -> Boolean = { false }
+    private var leaving = false
+
+    override fun finish() {
+        if (!leaving && unsaved()) {
+            android.app.AlertDialog.Builder(this, Ui.dialogTheme)
+                .setTitle("Discard your changes?")
+                .setMessage("What you entered for this class is not saved.")
+                .setPositiveButton("Keep editing", null)
+                .setNegativeButton("Discard") { _, _ -> leaving = true; finish() }
+                .show()
+            return
+        }
+        super.finish()
+    }
+
+    /** Leaves without asking (saved, deleted, or on to another screen). */
+    private fun done() { leaving = true; finish() }
+
     // ------------------------------------------------------------ own entries
     private fun buildOwn(grp: String, own: List<Slot>) {
         val editing = own.isNotEmpty()
@@ -59,7 +79,7 @@ class TimetableEditActivity : BaseActivity() {
             col.label("Studying at UM? Choose your course and your Lecture / Tutorial Occ from the UM timetable.", Type.CAPTION, Ui.DIM, 6)
             col.btn("Pick from UM timetable") {
                 startActivity(Intent(this, CatalogActivity::class.java))
-                finish()
+                done()
             }
             col.label("Or add a class by hand:", Type.CAPTION, Ui.DIM, 14)
         }
@@ -186,13 +206,36 @@ class TimetableEditActivity : BaseActivity() {
         col.label("One colour per course, so every class of the same course looks the same.", Type.CAPTION, Ui.DIM, 2)
         setSwatch = col.swatches(colourIdx) { colourIdx = it; colourTouched = true }
 
-        col.btn("Save") {
+        // what the form holds, to tell an untouched form from one with changes
+        val state = { listOf(courseField.text.toString().trim(), kindIdx, days.sorted(), start, end, titleField.text.toString().trim(),
+            noteField.text.toString().trim(), attMode, attLinksField.text.toString().trim(), modePicked(), stopPicked(), colourIdx).toString() }
+        val initial = state()
+        unsaved = { state() != initial }
+
+        lateinit var save: () -> Unit
+        col.btn("Save", Emphasis.PRIMARY) {
             val code = normCourse(courseField.text.toString())
             when {
                 code.isEmpty() -> toast("Enter a course code, for example WIA2010")
                 days.isEmpty() -> toast("Choose at least one day")
                 end <= start -> toast("The end time must be after the start time")
                 else -> {
+                    // another class at the same time: say which, and let you save anyway
+                    val hit = Timetable.clashes(Timetable.all(this), days, start, end, if (editing) grp else "")
+                    if (hit.isEmpty()) save()
+                    else android.app.AlertDialog.Builder(this, Ui.dialogTheme)
+                        .setTitle("Clashes with another class")
+                        .setMessage("At the same time as " + hit.take(3).joinToString("; ") { Timetable.clashText(it) } + ".")
+                        .setPositiveButton("Change time", null)
+                        .setNegativeButton("Save anyway") { _, _ -> save() }
+                        .show()
+                }
+            }
+        }
+        save = {
+            val code = normCourse(courseField.text.toString())
+            run {
+                run {
                     val g = if (editing) grp else Timetable.newGroup()
                     Timetable.saveManual(
                         this, g, code, titleField.text.toString().trim(),
@@ -208,7 +251,7 @@ class TimetableEditActivity : BaseActivity() {
                         Timetable.setColourIndex(this, code, colourIdx)
                     }
                     Timetable.changed(this)
-                    finish()
+                    done()
                 }
             }
         }
@@ -220,7 +263,7 @@ class TimetableEditActivity : BaseActivity() {
                     .setPositiveButton("Delete") { _, _ ->
                         Timetable.deleteManual(this, grp)
                         Timetable.changed(this)
-                        finish()
+                        done()
                     }
                     .setNegativeButton("Keep", null)
                     .show()

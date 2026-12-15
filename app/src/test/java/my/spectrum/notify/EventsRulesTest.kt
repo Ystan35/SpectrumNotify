@@ -62,3 +62,31 @@ class EventPastTest {
         org.junit.Assert.assertFalse(EventsUi.isOver(today.plusDays(1), today.plusDays(1), 600, now))
     }
 }
+
+/** Weekly events with a last week, and classes at the same time. */
+class EventUntilAndClashTest {
+    private val mon = java.time.LocalDate.of(2026, 10, 5)
+
+    @org.junit.Test fun weeklyStopsAfterUntil() {
+        val e = Events.Event(1, "Study group", "", mon, 600, 660, Events.REPEAT_WEEKLY, emptyList(), until = mon.plusWeeks(2))
+        org.junit.Assert.assertTrue(e.occursOn(mon.plusWeeks(2)))
+        org.junit.Assert.assertFalse(e.occursOn(mon.plusWeeks(3)))
+        org.junit.Assert.assertEquals(3, e.upcoming(mon, 60).size)
+        org.junit.Assert.assertEquals("FREQ=WEEKLY;UNTIL=20261019T235959Z", CalendarSync.rrule(e))
+        // no end: every week
+        val open = e.copy(until = null)
+        org.junit.Assert.assertTrue(open.occursOn(mon.plusWeeks(10)))
+        org.junit.Assert.assertEquals("FREQ=WEEKLY", CalendarSync.rrule(open))
+    }
+
+    @org.junit.Test fun clashes() {
+        fun slot(c: String, day: Int, s: Int, e: Int, grp: String = "") = Slot("k$c$day$s", c, "", day, s, e, SlotKind.LECTURE, grp.isNotEmpty(), grp = grp)
+        val all = listOf(slot("WIA2001", 2, 600, 720), slot("WIX1002", 2, 720, 840, "g1"), slot("GIG1003", 3, 600, 720))
+        // Tue 11:00-12:30 hits both Tuesday classes; touching ends do not clash
+        org.junit.Assert.assertEquals(listOf("WIA2001", "WIX1002"), Timetable.clashes(all, setOf(2), 660, 750).map { it.course })
+        org.junit.Assert.assertTrue(Timetable.clashes(all, setOf(2), 840, 900).isEmpty())
+        // editing WIX1002 itself does not clash with itself
+        org.junit.Assert.assertEquals(listOf("WIA2001"), Timetable.clashes(all, setOf(2), 660, 750, "g1").map { it.course })
+        org.junit.Assert.assertEquals("WIA2001 lecture, Tue 10:00–12:00", Timetable.clashText(all[0]))
+    }
+}

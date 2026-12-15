@@ -835,6 +835,18 @@ object Timetable {
      * Learned slots (minus hidden / ignored ones, with your type overrides) plus your own entries, by day and time.
      * One-offs (date set) are kept from this week on; use [on] for what happens on a given date.
      */
+    /**
+     * Classes at the same time as [start]–[end] on any of [days] (weekly), leaving out the entry being edited
+     * ([exceptGrp]); for "Clashes with …" before saving.
+     */
+    fun clashes(slots: List<Slot>, days: Set<Int>, start: Int, end: Int, exceptGrp: String = ""): List<Slot> =
+        slots.filter { it.day in days && it.start < end && start < it.end && (exceptGrp.isEmpty() || it.grp != exceptGrp) }
+            .distinctBy { "${it.course}|${it.kind}|${it.day}|${it.start}" }.sortedWith(compareBy({ it.day }, { it.start }))
+
+    /** "WIA2001 lecture, Tue 10:00–12:00". */
+    fun clashText(s: Slot): String =
+        "${s.course}" + (if (s.kind != SlotKind.CLASS) " " + s.kind.label.lowercase(Locale.ROOT) else "") + ", ${DAYS[s.day - 1]} ${fmtMin(s.start)}–${fmtMin(s.end)}"
+
     fun all(ctx: Context, sem: String? = AcademicCalendar.planningLabel(ctx)): List<Slot> {
         return DataStamp.get("tt:$sem", ctx) { computeAll(ctx, sem) }
     }
