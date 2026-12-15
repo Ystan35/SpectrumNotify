@@ -30,3 +30,17 @@ class PlaceShortNamesTest {
         assertTrue(rankPlaces(d.places.values, "fsktm").any { it.id == "FSKTM" })
     }
 }
+
+/** Names written apart or together find the same place, in the planner and in Oli. */
+class PlaceJoinedNamesTest {
+    private val d = ShuttleModel.parse(listOf("src/main/assets/bus.json", "app/src/main/assets/bus.json").map { java.io.File(it) }.first { it.exists() }.readText())
+
+    @org.junit.Test fun apartOrTogether() {
+        val mv = rankPlaces(d.places.values, "mid valley").map { it.name }
+        org.junit.Assert.assertTrue(mv.toString(), mv.any { it.startsWith("Midvalley") })
+        val bs = rankPlaces(d.places.values, "bangsarsouth").map { it.name }
+        println("bangsarsouth → ${bs.take(3)}")
+        // a short word alone is matched as before (by the start of a word), never across names
+        org.junit.Assert.assertTrue(rankPlaces(d.places.values, "um").none { it.name.startsWith("Midvalley") })
+    }
+}

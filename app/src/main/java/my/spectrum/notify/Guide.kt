@@ -79,8 +79,12 @@ object Guide {
     /** Installed fresh, not updated from an older version (people updating already know the app). */
     internal fun freshInstall(ctx: Context): Boolean = try {
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-        pi.firstInstallTime == pi.lastUpdateTime
+        // just installed, or the app's data was cleared (App marks that: no version was stored)
+        pi.firstInstallTime == pi.lastUpdateTime || ctx.getSharedPreferences(FRESH, Context.MODE_PRIVATE).getBoolean("fresh", false)
     } catch (_: Exception) { false }
+
+    /** Where App notes "no data from before": the tour starts as on a new install. */
+    internal const val FRESH = "guide_fresh"
 
     /** The tour is not running and will not start: other cards on Home (What's new) may show. */
     fun idle(ctx: Context): Boolean = stage(ctx).let { it == "done" || (it == "" && !freshInstall(ctx)) }

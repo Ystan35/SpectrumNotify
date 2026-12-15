@@ -19,6 +19,8 @@ class App : Application() {
             }
             keepLightOnUpdate(this, p.buildVersionCode, code)
             if (p.buildVersionCode != code) {
+                // nothing stored from before (the data was cleared): start as a new install, with the tour
+                if (p.buildVersionCode == 0) getSharedPreferences(Guide.FRESH, MODE_PRIVATE).edit().putBoolean("fresh", true).apply()
                 p.buildVersionCode = code
                 p.updateSeenCode = 0   // new install/update: allow one update notification for newer versions
                 WhatsNew.onVersionChange(this, code, Guide.freshInstall(this))

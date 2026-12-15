@@ -397,7 +397,10 @@ class SettingsActivity : BaseActivity() {
             contents = listOf("Check now", "What's new", "Update", "Test notification", "Alarms", "Battery", "Diagnostic lines", "Phone calendar"),
             summary = "Version " + packageManager.getPackageInfo(packageName, 0).versionName)
         // tapping the version opens the AI key dialog as a shortcut
-        target.label("Version " + packageManager.getPackageInfo(packageName, 0).versionName, Type.CAPTION, Ui.DIM, 4).setOnClickListener { showAiDialog() }
+        target.label("Version " + packageManager.getPackageInfo(packageName, 0).versionName, Type.CAPTION, Ui.DIM, 4).apply {
+            minHeight = dp(Ui.touch(48)); gravity = android.view.Gravity.CENTER_VERTICAL
+            setOnClickListener { showAiDialog() }
+        }
         target.addView(android.widget.Switch(this).apply {
             text = "Sync my events to the phone calendar"
             textSize = Type.BODY * Ui.fontScale
@@ -699,7 +702,7 @@ class SettingsActivity : BaseActivity() {
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            minimumHeight = dp(54)
+            minimumHeight = dp(maxOf(54, Ui.touch(48)))
             setPadding(dp(14), 0, dp(14), 0)
             isClickable = true
             contentDescription = "$title: " + summary.ifEmpty { contents.joinToString(", ") }

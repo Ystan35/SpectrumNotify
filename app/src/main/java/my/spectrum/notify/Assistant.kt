@@ -746,6 +746,8 @@ object Assistant {
         val all = Shuttle.data(ctx).places.values
         fun names(p: ShuttleModel.Place) = (listOf(p.name) + p.aka).map { it.lowercase(Locale.ROOT) }
         all.firstOrNull { p -> names(p).any { it == t } }?.let { return it }
+        // the planner's search: short names (KK8), parts of names, "mid valley" for "Midvalley"
+        rankPlaces(all, t).firstOrNull()?.let { return it }
         val words = t.split(Regex("\\W+")).filter { it.length > 1 }.toSet()
         return all.map { p -> p to names(p).maxOf { n -> n.split(Regex("\\W+")).count { it in words } } }
             .filter { it.second > 0 }.maxByOrNull { it.second }?.first

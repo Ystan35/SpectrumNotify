@@ -209,7 +209,9 @@ class NotificationsActivity : BaseActivity() {
                 minWidth = dp(16)
                 setPadding(dp(3), 0, dp(3), 0)
                 background = roundBg(if (sel) onFill(Ui.SIGNAL) else Ui.CYAN, 0, this@NotificationsActivity, Radius.PILL)
-            }, FrameLayout.LayoutParams(WRAP, dp(16), Gravity.TOP or Gravity.END))
+                // grows with large text (a fixed 16 dp cut the number off)
+                minHeight = dp(16)
+            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END))
             item.addView(holder, lp(dp(40), dp(26)))
             item.addView(tv(f.second, Type.CAPTION, fg, sel).apply {
                 gravity = Gravity.CENTER

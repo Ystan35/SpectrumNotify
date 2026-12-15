@@ -172,8 +172,18 @@ fun placeMatches(p: ShuttleModel.Place, words: List<String>): Boolean {
     val parts = p.name.lowercase(Locale.ROOT).split(Regex("[^a-z0-9']+")).filter { it.isNotEmpty() }
     val akas = p.aka.flatMap { it.lowercase(Locale.ROOT).split(" ") }
     val line = p.line.lowercase(Locale.ROOT).split(" ")
-    return words.all { w -> parts.any { it.startsWith(w) } || akas.any { it.startsWith(w) } || line.any { it.startsWith(w) } ||
-        p.id.lowercase(Locale.ROOT).startsWith(w) }
+    if (words.all { w -> parts.any { it.startsWith(w) } || akas.any { it.startsWith(w) } || line.any { it.startsWith(w) } ||
+        p.id.lowercase(Locale.ROOT).startsWith(w) }) return true
+    // written apart or together: "mid valley" finds "Midvalley", "bangsarsouth" finds "Bangsar South"
+    if (words.size < 2 && words.none { it.length >= 6 }) return false
+    val joined = words.joinToString("")
+    val names = (listOf(p.name) + p.aka).map { it.lowercase(Locale.ROOT) }
+    return names.any { n ->
+        val flat = n.replace(Regex("[^a-z0-9]"), "")
+        val wordsOf = n.split(Regex("[^a-z0-9']+")).filter { it.isNotEmpty() }
+        // from the start of a word of the name, ignoring the spaces
+        wordsOf.indices.any { i -> wordsOf.drop(i).joinToString("").startsWith(joined) } || (words.size == 1 && flat.startsWith(joined))
+    }
 }
 
 /**

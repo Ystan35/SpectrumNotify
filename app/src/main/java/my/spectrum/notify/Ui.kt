@@ -730,7 +730,7 @@ fun LinearLayout.swatches(selected: Int, onPick: (Int) -> Unit): (Int) -> Unit {
                 isClickable = true
                 setOnClickListener { cur = i; draw(); onPick(i) }
             }
-            row!!.addView(sw, LinearLayout.LayoutParams(ctx.dp(44), ctx.dp(44)).apply {
+            row!!.addView(sw, LinearLayout.LayoutParams(ctx.dp(Ui.touch(48)), ctx.dp(Ui.touch(48))).apply {
                 if (i % perRow > 0) leftMargin = ctx.dp(8)
             })
         }
