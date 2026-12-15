@@ -2,6 +2,14 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.42.1 (versionCode 112)
+The trip follows you: your own dot on the trip map, and steps that move on as you walk and ride, not by the clock.
+- **You on the map:** a started trip's map shows you as a blue dot (in a faint circle as wide as the phone is unsure), moving every few seconds as you walk and as the bus drives. "Follow me" keeps you in the middle; dragging the map stops it.
+- **Steps from where you are:** walking, it says how far and which way ("350 m north-east"); at the stop, "You're at the stop"; once you move along the bus's line it knows you are on ("On T789 · 3 stops to KL Gateway"), then "Get off at the next stop" with a sound and a pop-up, and after you get off it goes on to the next step. Catching an earlier or later bus is noticed too. When you reach the end it says "You're at …" and the trip ends.
+- **In your pocket too:** the notification follows the same steps with the screen off. Start trip asks for location once (with notifications); Android shows its location sign while a trip runs, and the app stops reading your location when the trip ends. Your location stays on the phone.
+- **Without location:** if location is off or refused, the trip follows the timetable as before, and the trip screen says so. A timed bus that should have left with no sign of you on it says it may have gone.
+- **Behind the scenes:** the trip service also has Android's "location" foreground type. Tests walk a trip stop by stop (walk, wait, ride, get off, arrive), check that it never goes back, and that old locations are not used. The live-time check in tests no longer depends on today's date.
+
 ## 0.42.0 (versionCode 111)
 Follow your bus: start a trip and the bus you are waiting for stays on your screen, live where Rapid KL reports it.
 - **Start trip:** in Directions, the chosen way has a Start trip button. A notification then stays at the top while the trip runs: the next bus with a countdown ("T789 at UM Central in 4 min · live"), when to leave and what comes next, updated every 30 seconds. It pops up with a sound once each at "leave now", "the bus is 2 minutes away" and "get off soon", has Open map and End trip, and ends by itself after you arrive.

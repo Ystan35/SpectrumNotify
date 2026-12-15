@@ -65,12 +65,16 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (pendingFit != null) view.post { applyFit() } }
     }
 
+    /** Told when a finger drags the map (a trip's "follow me" stops following then). */
+    var onDrag: (() -> Unit)? = null
+
     /** Inside a scroll view: while a finger is on the map, the map pans and the page does not scroll. */
     @SuppressLint("ClickableViewAccessibility")
     private fun keepTouches(v: MapView) {
         v.setOnTouchListener { m, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> m.parent?.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_DOWN -> m.parent?.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_MOVE -> { m.parent?.requestDisallowInterceptTouchEvent(true); onDrag?.invoke() }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> m.parent?.requestDisallowInterceptTouchEvent(false)
             }
             false
@@ -255,6 +259,36 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
             setOnMarkerClickListener { _, _ -> true }
         })
         view.invalidate()
+    }
+
+    /** Where you are (a started trip): a blue dot in a faint circle as wide as the fix is unsure; on top of the rest. */
+    fun setMe(g: GeoPoint?, accM: Float) {
+        view.overlays.removeAll { (it is Marker && it.id == "me") || (it is org.osmdroid.views.overlay.Polygon && it.id == "me") }
+        if (g != null) {
+            view.overlays.add(org.osmdroid.views.overlay.Polygon(view).apply {
+                id = "me"
+                points = org.osmdroid.views.overlay.Polygon.pointsAsCircle(g, accM.coerceIn(8f, 150f).toDouble())
+                fillPaint.color = 0x334285F4; outlinePaint.color = 0x664285F4; outlinePaint.strokeWidth = ctx.dp(1).toFloat()
+                infoWindow = null
+                setOnClickListener { _, _, _ -> false }
+            })
+            view.overlays.add(Marker(view).apply {
+                id = "me"
+                position = g
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                setIcon(dotIcon(0xFF4285F4.toInt(), 0xFFFFFFFF.toInt(), 20))
+                title = "You"
+                infoWindow = null
+                setOnMarkerClickListener { _, _ -> true }
+            })
+        }
+        view.invalidate()
+    }
+
+    /** Keeps [g] in the middle of the map (zoomed in to street level the first time). */
+    fun centreOn(g: GeoPoint) {
+        if (view.zoomLevelDouble < 16.0) view.controller.setZoom(17.0)
+        view.controller.animateTo(g)
     }
 
     /** A bus: a rounded badge with its route number. */

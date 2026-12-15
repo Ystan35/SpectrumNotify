@@ -31,10 +31,11 @@ object TripTracker {
                 .put("f", l.ride.fromIdx).put("t", l.ride.toIdx).put("s", l.ride.depart).put("e", l.ride.arrive).put("w", l.ride.wait)
         })
         sp(ctx).edit().putString(KEY, JSONObject().put("day", day.toEpochDay()).put("from", place(from)).put("to", place(to))
-            .put("legs", legs).put("started", System.currentTimeMillis()).put("data", d.generatedAt).toString()).apply()
+            .put("legs", legs).put("started", System.currentTimeMillis()).put("data", d.generatedAt).toString()).remove("tripAlerts").apply()
+        TripGps.reset(ctx)
     }
 
-    fun end(ctx: Context) { sp(ctx).edit().remove(KEY).remove("tripAlerts").apply() }
+    fun end(ctx: Context) { sp(ctx).edit().remove(KEY).remove("tripAlerts").apply(); TripGps.reset(ctx) }
 
     fun active(ctx: Context): Boolean = sp(ctx).getString(KEY, null) != null
 
@@ -79,27 +80,28 @@ object TripTracker {
      */
     class Status(val title: String, val text: String, val countdownTo: Long?, val live: Boolean, val leg: Int, val alert: String?, val done: Boolean)
 
-    private fun stopName(d: ShuttleModel.Data, r: ShuttleModel.Route, i: Int) = d.places[r.stops[i]]?.name ?: r.stops[i]
+    /** A stop's name without Rapid KL's code ("Flat PKNS Kerinchi/KL Gateway", not "… (KL1397)"). */
+    private fun stopName(d: ShuttleModel.Data, r: ShuttleModel.Route, i: Int) =
+        (d.places[r.stops[i]]?.name ?: r.stops[i]).replace(Regex("""\s*\([A-Z]{2}\d+\)$"""), "")
 
-    fun status(ctx: Context, d: ShuttleModel.Data, t: Trip, nowMs: Long = System.currentTimeMillis()): Status {
+    /**
+     * What to show now. With a fresh location ([fix]) the step is where you are (at the stop, on the bus, N stops to
+     * go); without one it follows the timetable clock.
+     */
+    fun status(ctx: Context, d: ShuttleModel.Data, t: Trip, nowMs: Long = System.currentTimeMillis(),
+               fix: TripGps.Fix? = TripGps.fix(ctx, nowMs)): Status {
         val zone = zone()
         val now = java.time.Instant.ofEpochMilli(nowMs).atZone(zone)
         // minutes since midnight of the trip's day (a trip after midnight counts on)
         val nowMin = ((now.toLocalDate().toEpochDay() - t.day.toEpochDay()) * 24 * 60 + now.hour * 60 + now.minute).toInt()
         fun at(min: Int): Long = t.day.atTime(LocalTime.MIDNIGHT).atZone(zone).toInstant().toEpochMilli() + min * 60_000L
         val legs = t.journey.legs
-        if (nowMin > legs.last().end + AFTER_MIN) return Status("Trip over", "You should be at ${t.to.name}.", null, false, legs.size - 1, null, true)
+        // well past the arrival: over (a slow trip with location gets longer)
+        val late = if (fix != null) 60 else AFTER_MIN
+        if (nowMin > legs.last().end + late) return Status("Trip over", "You should be at ${t.to.name}.", null, false, legs.size - 1, null, true)
 
-        // the next bus to catch: its leg, and when it reaches your stop (live where Rapid KL reports it)
-        fun busComes(b: ShuttleModel.Leg.Bus): Pair<Int, Boolean>? {
-            val r = b.ride
-            val live = if (r.route.operator == "rapid") LiveBuses.minutesTo(d, r.route, r.fromIdx) else null
-            return when {
-                live != null -> Pair(nowMin + live, true)
-                r.route.frequent -> null   // "every ~N min": no time to count down to
-                else -> Pair(r.depart, false)
-            }
-        }
+        fun busComes(b: ShuttleModel.Leg.Bus) = busComes(d, b, nowMin, nowMs / 1000)
+        if (fix != null) return located(ctx, d, t, fix, nowMin, nowMs / 1000, ::at)
         // the step you are on: the first that has not ended; a bus you are still waiting for (live, coming) counts as not boarded
         val i = legs.indexOfFirst { it.end > nowMin }.let { if (it < 0) legs.size - 1 else it }
         val cur = legs[i]
@@ -133,6 +135,73 @@ object TripTracker {
         val busLine = busLine(nb, c, nowMin, stop)
         return Status(busLine, (if (leaveIn <= 0) "Leave now: walk $walkMin min to $stop" else "Leave in $leaveIn min: walk $walkMin min to $stop"),
             if (c != null) at(c.first) else null, c?.second == true, i, if (leaveIn <= 0) "leave$i" else null, false)
+    }
+
+    /** The next bus to catch: when it reaches your stop (live where Rapid KL reports it); null for "every ~N min". */
+    private fun busComes(d: ShuttleModel.Data, b: ShuttleModel.Leg.Bus, nowMin: Int, nowS: Long): Pair<Int, Boolean>? {
+        val r = b.ride
+        val live = if (r.route.operator == "rapid") LiveBuses.minutesTo(d, r.route, r.fromIdx, nowS) else null
+        return when {
+            live != null -> Pair(nowMin + live, true)
+            r.route.frequent -> null   // "every ~N min": no time to count down to
+            else -> Pair(r.depart, false)
+        }
+    }
+
+    private fun far(m: Double) = if (m >= 950) "%.1f km".format(m / 1000) else "${(m / 10).toInt() * 10} m"
+
+    /** The status from where you are ([TripGps]): walking (how far, which way), at the stop, on the bus, arrived. */
+    private fun located(ctx: Context, d: ShuttleModel.Data, t: Trip, f: TripGps.Fix, nowMin: Int, nowS: Long, at: (Int) -> Long): Status {
+        val legs = t.journey.legs
+        val p = TripGps.update(ctx, d, t, f)
+        if (p.leg >= legs.size) return Status("You're at ${t.to.name}", "You have arrived. The trip is over.", null, false, legs.size - 1, "arrived", true)
+        val i = p.leg
+        fun toward(pl: ShuttleModel.Place?): String? {
+            if (pl?.lat == null || pl.lng == null) return null
+            val m = TripGps.meters(f.lat, f.lng, pl.lat, pl.lng)
+            return "${far(m)} ${TripGps.direction(f.lat, f.lng, pl.lat, pl.lng)}"
+        }
+        when (val cur = legs[i]) {
+            is ShuttleModel.Leg.Bus -> {
+                val r = cur.ride
+                val stop = stopName(d, r.route, r.fromIdx)
+                val off = stopName(d, r.route, r.toIdx)
+                val next = legs.getOrNull(i + 1)?.let { " · then " + stepText(d, it) } ?: ""
+                if (p.boarded) {
+                    val left = TripGps.rideStops(r).size - 1 - p.pos
+                    val name = r.route.label.removePrefix("Route ")
+                    val title = when {
+                        left <= 0 -> "Get off now at $off"
+                        left == 1 -> "Get off at the next stop: $off"
+                        else -> "On $name · $left stops to $off"
+                    }
+                    return Status(title, "Arrive about ${ShuttleModel.fmt(r.arrive)}$next", at(r.arrive).takeIf { r.arrive > nowMin }, false, i,
+                        if (left <= 1) "off$i" else null, false)
+                }
+                val c = busComes(d, cur, nowMin, nowS)
+                val s = waiting(d, cur, c, nowMin, at, i)
+                val board = d.places[r.route.stops[r.fromIdx]]
+                val atStop = board?.lat != null && board.lng != null && TripGps.meters(f.lat, f.lng, board.lat, board.lng) <= TripGps.THERE_M + 40
+                // a timed bus that should have left and no live sign of it: it may have gone
+                if (c != null && !c.second && c.first < nowMin - 2)
+                    return Status("Waiting for ${r.route.label.removePrefix("Route ")} at $stop", "It was due ${ShuttleModel.fmt(r.depart)}. If it has gone, end the trip and plan again from here.",
+                        null, false, i, null, false)
+                val where = if (atStop) "You're at the stop. " else toward(board)?.let { "Go to the stop: $it. " } ?: ""
+                return Status(s.title, where + s.text, s.countdownTo, s.live, i, s.alert, false)
+            }
+            is ShuttleModel.Leg.Walk -> {
+                val nb = legs.getOrNull(i + 1) as? ShuttleModel.Leg.Bus
+                val way = toward(cur.to)
+                if (nb == null) return Status("Walk to ${cur.to.name}", (way?.let { "$it to go. " } ?: "") + "Arrive about ${ShuttleModel.fmt(legs.last().end)}.",
+                    at(legs.last().end).takeIf { legs.last().end > nowMin }, false, i, null, false)
+                val c = busComes(d, nb, nowMin, nowS)
+                val stop = stopName(d, nb.ride.route, nb.ride.fromIdx)
+                val walkMin = cur.end - cur.start
+                val leaveIn = (c?.first ?: nb.ride.depart) - walkMin - nowMin
+                return Status(busLine(nb, c, nowMin, stop), (if (leaveIn <= 0) "Walk to $stop now" else "Leave in $leaveIn min for $stop") + (way?.let { ": $it" } ?: ""),
+                    c?.let { at(it.first) }, c?.second == true, i, if (leaveIn <= 0) "leave$i" else null, false)
+            }
+        }
     }
 
     /** "T789 at UM Central in 4 min · live", or "every ~15 min" when Rapid KL gives no time. */

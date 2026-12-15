@@ -13,8 +13,8 @@ import org.osmdroid.util.GeoPoint
 
 /**
  * The trip you started: what to do now (a countdown to the bus, live where Rapid KL reports it), the steps with the
- * one you are on marked, and the map with your way and the live buses on it, moving as they report. End trip stops
- * the notification too.
+ * one you are on marked, and the map with your way, you (a blue dot that moves as you walk and ride) and the live
+ * buses on it, moving as they report. Follow me keeps you in the middle. End trip stops the notification too.
  */
 class TripActivity : BaseActivity() {
     private lateinit var col: LinearLayout
@@ -23,6 +23,11 @@ class TripActivity : BaseActivity() {
     private lateinit var map: ShuttleMap
     /** The step the map was last zoomed to. */
     private var fittedLeg = -1
+    /** Keep you in the middle of the map (off once you drag it). */
+    private var follow = false
+    private lateinit var followBtn: android.widget.TextView
+    private lateinit var note: android.widget.TextView
+    private var lastRender = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -37,9 +42,20 @@ class TripActivity : BaseActivity() {
         top = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         stepsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         map = ShuttleMap(this) { }
+        map.onDrag = { if (follow) { follow = false; showFollow() } }
         col.addView(top)
-        col.addView(map.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300)).apply { topMargin = dp(12) })
-        col.label("Buses with a number badge are where Rapid KL reports them now. The UM shuttle has no live feed.", Type.CAPTION, Ui.DIM, 4)
+        // the map, with Follow me on it
+        val frame = android.widget.FrameLayout(this)
+        frame.addView(map.view, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        followBtn = chip("Follow me", false, size = Type.LABEL, padH = 14) {
+            follow = !follow; showFollow()
+            TripGps.fix(this)?.let { if (follow) map.centreOn(GeoPoint(it.lat, it.lng)) }
+            if (!follow) { fittedLeg = -1; render() }
+        }
+        frame.addView(followBtn, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END).apply { setMargins(dp(10), dp(10), dp(10), dp(30)) })
+        col.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(340)).apply { topMargin = dp(12) })
+        note = col.label("", Type.CAPTION, Ui.DIM, 4)
         col.addView(stepsBox)
         col.btn("End trip", Emphasis.SECONDARY) {
             TripService.stop(this)
@@ -48,18 +64,41 @@ class TripActivity : BaseActivity() {
         render()
     }
 
-    override fun onResume() { super.onResume(); recreateIfLookChanged(); map.onResume(); handler.post(tick) }
-    override fun onPause() { super.onPause(); map.onPause(); handler.removeCallbacks(tick) }
+    override fun onResume() {
+        super.onResume(); recreateIfLookChanged(); map.onResume(); handler.post(tick)
+        // each new location: move the dot now; the words and steps at most every 8 seconds
+        TripGps.listener = { f -> handler.post { onFix(f) } }
+    }
+    override fun onPause() { super.onPause(); map.onPause(); handler.removeCallbacks(tick); TripGps.listener = null }
+
+    private fun onFix(f: TripGps.Fix) {
+        if (isFinishing) return
+        val g = GeoPoint(f.lat, f.lng)
+        map.setMe(g, f.acc)
+        if (follow) map.centreOn(g)
+        if (System.currentTimeMillis() - lastRender > 8_000) render()
+    }
+
+    private fun showFollow() {
+        followBtn.text = if (follow) "Following you" else "Follow me"
+        followBtn.background = roundBg(if (follow) Ui.CYAN else Ui.RAISED, Ui.CYAN, this, Radius.LG)
+        followBtn.setTextColor(if (follow) onFill(Ui.CYAN) else Ui.TEXT)
+        followBtn.contentDescription = if (follow) "Following you on the map. Tap to stop." else "Follow me on the map"
+    }
+
+    private fun canLocate() = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+        checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
     override fun onDestroy() { map.onDestroy(); super.onDestroy() }
 
     private fun render() {
         if (isFinishing) return
+        lastRender = System.currentTimeMillis()
         val d = Shuttle.data(this)
         val t = TripTracker.trip(this, d)
         top.removeAllViews(); stepsBox.removeAllViews()
         if (t == null) {
             top.label("No trip running. Start one from the Shuttle screen: pick where to go, choose a way, then Start trip.", Type.BODY, Ui.DIM, 12)
-            map.view.visibility = View.GONE
+            map.view.visibility = View.GONE; followBtn.visibility = View.GONE; note.visibility = View.GONE
             return
         }
         val s = TripTracker.status(this, d, t)
@@ -84,10 +123,22 @@ class TripActivity : BaseActivity() {
                 .map { b -> Triple(GeoPoint(b.lat, b.lng), r.label.removePrefix("Rapid ").removePrefix("Route "), r.color) }
         }
         map.addBuses(live)
+        val me = TripGps.fix(this)
+        map.setMe(me?.let { GeoPoint(it.lat, it.lng) }, me?.acc ?: 0f)
+        followBtn.visibility = if (me != null) View.VISIBLE else View.GONE
+        showFollow()
+        note.text = when {
+            !canLocate() -> "Location is off for this app, so the steps follow the timetable. Allow location in the phone's settings to see yourself on the map and get told when to get off."
+            me == null -> "Finding where you are… Until then the steps follow the timetable."
+            else -> "The blue dot is you. Buses with a number badge are where Rapid KL reports them now. The UM shuttle has no live feed."
+        }
+        if (follow && me != null) map.centreOn(GeoPoint(me.lat, me.lng))
         // zoomed to the step you are on (your stop and the buses coming to it), once per step so your own panning stays
-        if (s.leg != fittedLeg) {
+        if (s.leg != fittedLeg && !follow) {
             fittedLeg = s.leg
             val pts = ArrayList<GeoPoint>()
+            // you too
+            if (me != null) pts.add(GeoPoint(me.lat, me.lng))
             fun add(p: ShuttleModel.Place?) { if (p?.lat != null && p.lng != null) pts.add(GeoPoint(p.lat, p.lng)) }
             when (val leg = t.journey.legs[s.leg]) {
                 is ShuttleModel.Leg.Walk -> { add(leg.from); add(leg.to) }

@@ -190,9 +190,19 @@ class ShuttleActivity : BaseActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_NOTIFY) {
-            // without notifications the trip still runs on its screen
-            if (grantResults.none { it == android.content.pm.PackageManager.PERMISSION_GRANTED })
-                Toast.makeText(this, "Notifications are off: the trip shows on its screen only.", Toast.LENGTH_LONG).show()
+            // without notifications the trip still runs on its screen; without location it follows the timetable
+            val ok = android.content.pm.PackageManager.PERMISSION_GRANTED
+            val granted = permissions.indices.filter { grantResults.getOrNull(it) == ok }.map { permissions[it] }.toSet()
+            val notif = android.Manifest.permission.POST_NOTIFICATIONS
+            val noNotif = notif in permissions && notif !in granted
+            val noLoc = android.Manifest.permission.ACCESS_FINE_LOCATION in permissions && granted.none { it.endsWith("_LOCATION") }
+            val msg = when {
+                noNotif && noLoc -> "Notifications and location are off: the trip shows on its screen and follows the timetable."
+                noNotif -> "Notifications are off: the trip shows on its screen only."
+                noLoc -> "Location is off: the trip follows the timetable, not where you are."
+                else -> null
+            }
+            if (msg != null) Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             pendingTrip?.invoke(); pendingTrip = null
             return
         }
@@ -593,9 +603,16 @@ class ShuttleActivity : BaseActivity() {
             TripService.start(this)
             startActivity(Intent(this, TripActivity::class.java))
         }
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        // notifications for the trip, and location so the steps follow where you are (both asked once, both optional)
+        val ok = android.content.pm.PackageManager.PERMISSION_GRANTED
+        val ask = ArrayList<String>()
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != ok) ask.add(android.Manifest.permission.POST_NOTIFICATIONS)
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != ok && checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != ok) {
+            ask.add(android.Manifest.permission.ACCESS_FINE_LOCATION); ask.add(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        if (ask.isNotEmpty()) {
             pendingTrip = go
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+            requestPermissions(ask.toTypedArray(), REQ_NOTIFY)
         } else go()
     }
 

@@ -15,8 +15,9 @@ import android.os.Looper
 /**
  * Keeps a started trip on the screen as a notification that stays until you arrive (or tap End trip): the next bus
  * with a countdown (live where Rapid KL reports it), when to leave, and what comes next. Every 30 seconds it reads the
- * live feed and updates; at "leave now", "the bus is 2 minutes away" and "get off soon" it pops up with a sound, once
- * each. It stops itself when the trip is over.
+ * live feed and updates; at "leave now", "the bus is 2 minutes away" and "get off at the next stop" it pops up with a
+ * sound, once each. With location allowed it also follows where you are ([TripGps]), so the steps move on as you walk
+ * and ride, with the screen off too; it stops reading the location, and itself, when the trip is over.
  */
 class TripService : Service() {
     companion object {
@@ -74,6 +75,35 @@ class TripService : Service() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private var lm: android.location.LocationManager? = null
+    private var lastShown = 0L
+    private val onLoc = object : android.location.LocationListener {
+        override fun onLocationChanged(loc: android.location.Location) {
+            // the network's guess is only used while GPS has nothing better
+            val cur = TripGps.fix(this@TripService)
+            if (loc.provider != android.location.LocationManager.GPS_PROVIDER && cur != null && cur.acc < loc.accuracy && System.currentTimeMillis() - cur.at < 30_000) return
+            TripGps.save(this@TripService, TripGps.Fix(loc.latitude, loc.longitude, if (loc.hasAccuracy()) loc.accuracy else 50f, System.currentTimeMillis()))
+            // the notification at most every 5 seconds
+            if (System.currentTimeMillis() - lastShown > 5_000) update()
+        }
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {}
+        override fun onProviderEnabled(p: String) {}
+        override fun onProviderDisabled(p: String) {}
+    }
+
+    private fun canLocate() = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+        checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun follow() {
+        if (lm != null || !canLocate()) return
+        val m = getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+        lm = m
+        for ((p, ms, metres) in listOf(Triple(android.location.LocationManager.GPS_PROVIDER, 4_000L, 5f), Triple(android.location.LocationManager.NETWORK_PROVIDER, 10_000L, 15f))) {
+            try { if (m.isProviderEnabled(p)) m.requestLocationUpdates(p, ms, metres, onLoc, Looper.getMainLooper()) } catch (_: Exception) { }
+        }
+    }
     private val tick = object : Runnable {
         override fun run() {
             Thread {
@@ -93,8 +123,11 @@ class TripService : Service() {
         if (t == null) { stopSelf(); return START_NOT_STICKY }
         // the first time: pop up, so you see the trip has started
         val n = build(this, TripTracker.status(this, d, t), loud = true)
-        if (android.os.Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        else startForeground(ID, n)
+        val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or (if (canLocate()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            try { startForeground(ID, n, type) } catch (_: SecurityException) { startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
+        } else startForeground(ID, n)
+        follow()
         handler.removeCallbacks(tick)
         handler.post(tick)
         return START_STICKY
@@ -105,13 +138,24 @@ class TripService : Service() {
         val t = TripTracker.trip(this, d)
         if (t == null) { stopSelf(); return }
         val s = TripTracker.status(this, d, t)
-        if (s.done) { stop(this); stopSelf(); return }
+        lastShown = System.currentTimeMillis()
+        if (s.done) {
+            val arrived = s.alert == "arrived"
+            stop(this); stopSelf()
+            // arrived (seen from where you are): say so once, then the notification goes by itself
+            if (arrived) getSystemService(NotificationManager::class.java).notify(ID + 1, Notification.Builder(this, CHANNEL_ALERT)
+                .setSmallIcon(R.drawable.lk_bus).setContentTitle(s.title).setContentText("Trip over.").setAutoCancel(true)
+                .setTimeoutAfter(10 * 60_000L).build())
+            return
+        }
         val loud = s.alert != null && TripTracker.firstTime(this, s.alert)
         getSystemService(NotificationManager::class.java).notify(ID, build(this, s, loud))
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        try { lm?.removeUpdates(onLoc) } catch (_: Exception) { }
+        lm = null
         super.onDestroy()
     }
 }
