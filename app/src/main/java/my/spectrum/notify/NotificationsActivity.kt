@@ -172,7 +172,9 @@ class NotificationsActivity : BaseActivity() {
 
     private fun renderChips() {
         val notifs = entries.filter { it.kind == "notif" }
-        val counts = filters.map { (k, _) -> if (k.isEmpty()) notifs.size else notifs.count { catOf(it) == k } }
+        // the bubbles count what is new since you last looked, not everything in the list
+        val fresh = notifs.filter { NotifyLog.atOf(it) > seenBefore }
+        val counts = filters.map { (k, _) -> if (k.isEmpty()) fresh.size else fresh.count { catOf(it) == k } }
         val sig = "$filter:${counts.joinToString(",")}"
         if (sig == chipSig) return
         chipSig = sig
