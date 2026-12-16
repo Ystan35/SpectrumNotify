@@ -36,12 +36,15 @@ class ViewerActivity : BaseActivity() {
         /** Kinds with a page view; the others have the reading view only. */
         val PAGE_VIEW = setOf("pptx", "ppt", "xlsx", "xls", "docx", "doc")
 
+        /** Pictures, shown as one page (a photo added to an assignment, say). */
+        val IMAGES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+
         const val EXTRA_PATH = "path"
         const val EXTRA_MIME = "mime"
         const val EXTRA_SUB = "sub"
 
         /** Kinds the viewer shows; anything else goes to another app as before. */
-        fun reads(file: File) = file.extension.lowercase().let { it == "pdf" || it in OfficeReader.READS }
+        fun reads(file: File) = file.extension.lowercase().let { it == "pdf" || it in IMAGES || it in OfficeReader.READS }
 
         fun open(ctx: Context, file: File, mime: String, sub: String = "") = ctx.startActivity(Intent(ctx, ViewerActivity::class.java)
             .putExtra(EXTRA_PATH, file.absolutePath).putExtra(EXTRA_MIME, mime).putExtra(EXTRA_SUB, sub))
@@ -95,6 +98,7 @@ class ViewerActivity : BaseActivity() {
         (fitBtn as? TextView)?.let { it.text = "Fit"; it.contentDescription = "Fit width" }
         when {
             ext == "pdf" -> showPdf()
+            ext in IMAGES -> showImage()
             hasPageView() && !reading && !fallback -> showPageView()
             else -> showOffice()
         }
@@ -140,6 +144,7 @@ class ViewerActivity : BaseActivity() {
 
     private fun kindName() = when (file.extension.lowercase()) {
         "pdf" -> "PDF"
+        "jpg", "jpeg" -> "JPEG picture"; "png" -> "PNG picture"
         "doc" -> "Word 97–2003"; "docx" -> "Word"
         "xls" -> "Excel 97–2003"; "xlsx" -> "Excel"
         "ppt" -> "PowerPoint 97–2003"; "pptx" -> "PowerPoint"
@@ -210,6 +215,14 @@ class ViewerActivity : BaseActivity() {
     private lateinit var pageLabel: TextView
     private var src: PageSource? = null
     private val drawer = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    private fun showImage() {
+        val s = try { ImagePages(file) } catch (e: Exception) {
+            message("This picture can't be shown here (it may be damaged). Try \"Open in…\".")
+            return
+        }
+        showPages(s)
+    }
 
     private fun showPdf() {
         val s = try { PdfPages(file) } catch (e: Exception) {

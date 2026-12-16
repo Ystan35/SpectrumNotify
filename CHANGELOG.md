@@ -2,6 +2,17 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.45.0 (versionCode 115)
+Hand in assignment files from the app.
+- **Submit files:** a deadline that is an assignment has Submit files in its sheet. It shows what Spectrum has now (not handed in, draft, submitted), its limits (how many files, the size limit, the file types) and the files you add.
+- **Add files or scan pages:** add any file from the phone, or Scan pages to PDF with Google's document scanner (finds the page edges and crops, several pages to one PDF, on the phone; needs Google Play services).
+- **Save as:** rename each file before it goes; the extension stays, and characters Spectrum can't take are removed.
+- **Preview:** PDFs, Office files and now pictures open in the app's viewer.
+- **Author:** Spectrum sets each file's author from your Spectrum name, as on its own upload form, and the licence stays its default (All rights reserved). After sending, the app shows the author Spectrum stored.
+- **Send to Spectrum:** Submit uploads the files, saves them in your submission (they replace what was there) and submits for grading when the assignment has a Submit button. An assignment that asks you to confirm the work is your own is saved as a draft for you to confirm on Spectrum; the app never confirms it for you. If Spectrum doesn't take uploads from apps, the files are saved and Spectrum's page opens.
+- **Backup in sn doc:** every file you send is also kept in Documents/sn doc/<course code> (e.g. sn doc/WIX1003), where the Files app shows it. Save to sn doc only keeps them without sending. The app never deletes these copies.
+- **Behind the scenes:** tests check the names, the limits, the routes and a whole send against a stand-in Spectrum (upload, save, submit, author read back). Nothing was sent to the real Spectrum.
+
 ## 0.43.0 (versionCode 113)
 Walk me there: turn-by-turn walking around UM, along the real footpaths, offline.
 - **Walk me there:** every walking step in Directions, and the walking step of a started trip, has a Walk me there button. It opens a screen with the way along the footpaths on the map (blue), you on it as you walk, and the next turn in large type ("Turn left onto the footpath · in 40 m"), with the distance left, the minutes and when you arrive. The steps are listed underneath, the next one marked.

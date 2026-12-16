@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="materials" path="materials/" />
+    <!-- an assignment's files before they are sent, for "Open in…" from the viewer -->
+    <files-path name="submit" path="submit/" />
 </paths>

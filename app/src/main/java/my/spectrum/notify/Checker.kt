@@ -179,7 +179,11 @@ object Checker {
         /** The class's attendance page (Spectrum's event link, or the one found for your own entry); "" = none. */
         val attUrl: String = "",
     )
-    data class DueItem(val name: String, val course: String, val ts: Long, val url: String, val eventId: Long = 0L)
+    /** [mod] = the activity kind ("assign", "quiz"…), [instance] its id there, [courseId] Spectrum's course id. */
+    data class DueItem(
+        val name: String, val course: String, val ts: Long, val url: String, val eventId: Long = 0L,
+        val mod: String = "", val instance: Long = 0L, val courseId: Long = 0L,
+    )
     class Overview(val classes: List<ClassItem>, val due: List<DueItem>)
 
     /** Classes (not yet finished) and deadlines from the cached data, for the main screen. */
@@ -200,6 +204,9 @@ object Checker {
                 ts,
                 e.str("url").ifEmpty { act?.str("url") ?: "" },
                 e.optLong("id"),
+                e.str("modulename"),
+                e.optLong("instance"),
+                e.optJSONObject("course")?.optLong("id") ?: 0L,
             )
         }.sortedBy { it.ts }
         return Overview(classes, due)

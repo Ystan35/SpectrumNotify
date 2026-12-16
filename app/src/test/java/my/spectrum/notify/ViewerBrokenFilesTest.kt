@@ -51,7 +51,7 @@ class ViewerBrokenFilesTest {
     }
 
     @Test fun emptyFiles() {
-        for (ext in listOf("pdf", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "txt", "csv")) opens(file("empty.$ext", ByteArray(0)), "")
+        for (ext in listOf("pdf", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "txt", "csv", "jpg", "png")) opens(file("empty.$ext", ByteArray(0)), "")
     }
 
     @Test fun textRenamedAsOffice() {

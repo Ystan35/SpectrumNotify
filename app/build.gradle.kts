@@ -12,8 +12,8 @@ android {
         applicationId = "my.spectrum.notify"
         minSdk = 26
         targetSdk = 34
-        versionCode = 113
-        versionName = "0.43.0"
+        versionCode = 115
+        versionName = "0.45.0"
     }
 
     signingConfigs {
@@ -85,6 +85,9 @@ dependencies {
     // phone first (app/src/debug, PoiTrialActivity)
     implementation("org.apache.poi:poi:5.2.5")
     implementation("org.apache.poi:poi-scratchpad:5.2.5")
+    // Scan pages to PDF for an assignment: Google's document scanner, run by Google Play services on the phone
+    // (edges, crop, several pages; no camera permission; the scanner itself is not inside the APK)
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     testImplementation("junit:junit:4.13.2")
     // android.jar only has stubs of org.json; the AI reply parser is tested on the JVM
     testImplementation("org.json:json:20240303")
