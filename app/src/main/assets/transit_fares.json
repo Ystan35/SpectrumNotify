@@ -1,0 +1,10 @@
+{
+ "source": "",
+ "notes": [
+  "Fares are on hold (16 Dec 2026): this list stays empty and the app shows no fare.",
+  "To switch them on: fill legs (one per paid stretch, station ids from bus.json), and the fare row shows by itself.",
+  "Fares are in sen. concession only from an official table or a PULSE check, never worked out as half.",
+  "Each leg: from, to (station ids), operator (rapid / ktm), tng, concession, ticket, student (sen or null), checked (date), source."
+ ],
+ "legs": []
+}

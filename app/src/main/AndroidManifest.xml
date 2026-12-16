@@ -29,6 +29,9 @@
     <queries>
         <intent><action android:name="android.intent.action.SET_ALARM" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <!-- Open Grab / Open Bolt under a train trip (RideHailLinks): is each app installed -->
+        <package android:name="com.grabtaxi.passenger" />
+        <package android:name="ee.mtakso.client" />
     </queries>
 
     <application

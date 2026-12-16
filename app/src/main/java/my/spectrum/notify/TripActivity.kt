@@ -27,6 +27,7 @@ class TripActivity : BaseActivity() {
     private var follow = false
     private lateinit var followBtn: android.widget.TextView
     private lateinit var note: android.widget.TextView
+    private lateinit var endBtn: android.widget.Button
     private var lastRender = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
@@ -57,7 +58,7 @@ class TripActivity : BaseActivity() {
         col.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(340)).apply { topMargin = dp(12) })
         note = col.label("", Type.CAPTION, Ui.DIM, 4)
         col.addView(stepsBox)
-        col.btn("End trip", Emphasis.SECONDARY) {
+        endBtn = col.btn("End trip", Emphasis.SECONDARY) {
             TripService.stop(this)
             finish()
         }
@@ -99,8 +100,10 @@ class TripActivity : BaseActivity() {
         if (t == null) {
             top.label("No trip running. Start one from the Shuttle screen: pick where to go, choose a way, then Start trip.", Type.BODY, Ui.DIM, 12)
             map.view.visibility = View.GONE; followBtn.visibility = View.GONE; note.visibility = View.GONE
+            endBtn.visibility = View.GONE   // nothing to end
             return
         }
+        endBtn.visibility = View.VISIBLE
         val s = TripTracker.status(this, d, t)
         // what to do now, big
         val card = LinearLayout(this).apply {
@@ -114,6 +117,8 @@ class TripActivity : BaseActivity() {
         card.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         top.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         top.label("${t.from.name} → ${t.to.name}", Type.LABEL, Ui.DIM, 8)
+        // the fare, only once fares are loaded (on hold: none ship), as on the Directions card
+        ShuttleModel.fare(d, t.journey).takeIf { it.shown }?.let { top.label("Fare: " + ShuttleModel.fareSummary(it), Type.LABEL, Ui.TEXT, 2) }
 
         // the map: your way, and the live buses of the routes you take
         map.view.visibility = View.VISIBLE
@@ -168,9 +173,13 @@ class TripActivity : BaseActivity() {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (on) Ui.CYAN else Ui.RAISED); setStroke(dp(1), Ui.BORDER_STRONG) }
                 if (on) setTextColor(onFill(Ui.CYAN))
             }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(12) })
+            val legs = t.journey.legs
             val text = when (leg) {
-                is ShuttleModel.Leg.Walk -> "Walk ${leg.end - leg.start} min to ${leg.to.name}"
-                is ShuttleModel.Leg.Bus -> "${leg.ride.route.label}" + (leg.ride.route.towards.takeIf { it.isNotEmpty() }?.let { " towards $it" } ?: "") +
+                // a change between two stations says so ("Change to the Kajang line inside the station"), as on the Directions card
+                is ShuttleModel.Leg.Walk -> ShuttleModel.changeStep(d, leg, (legs.getOrNull(i - 1) as? ShuttleModel.Leg.Bus)?.ride?.route,
+                    (legs.getOrNull(i + 1) as? ShuttleModel.Leg.Bus)?.ride?.route) ?: "Walk ${leg.end - leg.start} min to ${leg.to.name}"
+                is ShuttleModel.Leg.Bus -> (if (leg.ride.route.isRail) ShuttleModel.railStep(d, leg.ride)
+                    else "${leg.ride.route.label}" + (leg.ride.route.towards.takeIf { it.isNotEmpty() }?.let { " towards $it" } ?: "")) +
                     " from ${d.places[leg.ride.route.stops[leg.ride.fromIdx]]?.name}, get off at ${d.places[leg.ride.route.stops[leg.ride.toIdx]]?.name}"
             } + "  ·  " + ShuttleModel.fmt(leg.start)
             row.addView(tv(text, Type.BODY, if (i < s.leg) Ui.DIM else Ui.TEXT, on), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
