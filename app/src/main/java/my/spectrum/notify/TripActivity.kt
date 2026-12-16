@@ -27,6 +27,7 @@ class TripActivity : BaseActivity() {
     private var follow = false
     private lateinit var followBtn: android.widget.TextView
     private lateinit var note: android.widget.TextView
+    private lateinit var endBtn: android.widget.Button
     private var lastRender = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
@@ -57,7 +58,7 @@ class TripActivity : BaseActivity() {
         col.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(340)).apply { topMargin = dp(12) })
         note = col.label("", Type.CAPTION, Ui.DIM, 4)
         col.addView(stepsBox)
-        col.btn("End trip", Emphasis.SECONDARY) {
+        endBtn = col.btn("End trip", Emphasis.SECONDARY) {
             TripService.stop(this)
             finish()
         }
@@ -99,8 +100,10 @@ class TripActivity : BaseActivity() {
         if (t == null) {
             top.label("No trip running. Start one from the Shuttle screen: pick where to go, choose a way, then Start trip.", Type.BODY, Ui.DIM, 12)
             map.view.visibility = View.GONE; followBtn.visibility = View.GONE; note.visibility = View.GONE
+            endBtn.visibility = View.GONE   // nothing to end
             return
         }
+        endBtn.visibility = View.VISIBLE
         val s = TripTracker.status(this, d, t)
         // what to do now, big
         val card = LinearLayout(this).apply {

@@ -37,6 +37,8 @@ class ShuttleActivity : BaseActivity() {
         /** fromId / toId of your current location (not a place in bus.json). */
         const val ME = "@me"
         private const val REQ_LOCATION = 41
+        /** How long a trip stays on screen before it goes into Recent trips. */
+        private const val RECENT_AFTER_MS = 8_000L
         private const val REQ_WHERE_FROM = 42
         private const val REQ_NOTIFY = 45
         private const val REQ_WHERE_TO = 44
@@ -255,8 +257,18 @@ class ShuttleActivity : BaseActivity() {
         fromId = from
         toId = to
         chosenJ = 0
-        if (from.isNotEmpty() && to.isNotEmpty() && from != to) Shuttle.addRecentTrip(this, from, to)
+        // a trip goes into Recent trips once it has stayed on screen a while (or you leave with it), so changing one
+        // end and then the other does not save the half-way pair ("Universiti → USJ7")
+        handler.removeCallbacks(saveRecent)
+        recentPending = from.isNotEmpty() && to.isNotEmpty() && from != to
+        if (recentPending) handler.postDelayed(saveRecent, RECENT_AFTER_MS)
         render()
+    }
+
+    private var recentPending = false
+    private val saveRecent = Runnable {
+        recentPending = false
+        if (fromId.isNotEmpty() && toId.isNotEmpty() && fromId != toId) Shuttle.addRecentTrip(this, fromId, toId)
     }
 
     override fun onResume() {
@@ -272,6 +284,8 @@ class ShuttleActivity : BaseActivity() {
     override fun onPause() {
         super.onPause()
         map.onPause()
+        // leaving with a trip on screen (Start trip, Walk me there, another app): it counts as planned
+        if (recentPending) { handler.removeCallbacks(saveRecent); saveRecent.run() }
         handler.removeCallbacks(tick)
         handler.removeCallbacks(live)
     }
@@ -631,8 +645,7 @@ class ShuttleActivity : BaseActivity() {
     /** A train line's chip: its number on the official map in the line's colour ("5" on red). */
     private fun lineChip(r: ShuttleModel.Route): TextView {
         val c = r.color
-        val lum = (0.299 * ((c shr 16) and 0xFF) + 0.587 * ((c shr 8) and 0xFF) + 0.114 * (c and 0xFF)) / 255
-        return tv(r.mapNo, Type.CAPTION, if (lum > 0.6) 0xFF1A1A1A.toInt() else 0xFFFFFFFF.toInt(), true).apply {
+        return tv(r.mapNo, Type.CAPTION, ShuttleModel.chipText(c), true).apply {
             gravity = Gravity.CENTER
             minWidth = dp(22)
             setPadding(dp(5), dp(1), dp(5), dp(1))
@@ -659,7 +672,7 @@ class ShuttleActivity : BaseActivity() {
                     val r = leg.ride
                     val a = place(d, r.route.stops[r.fromIdx]); val b = place(d, r.route.stops[r.toIdx])
                     if (r.route.isRail) {
-                        out.add(Step(ShuttleModel.railStep(d, r), "From $a: be there by ${ShuttleModel.fmt(r.depart)} (a train every ~${r.wait} min)", r.route))
+                        out.add(Step(ShuttleModel.railStep(d, r), "From $a: be there by ${ShuttleModel.fmt(r.depart)} (a ${ShuttleModel.vehicle(r.route)} every ~${r.wait} min)", r.route))
                         out.add(Step("Get off at $b", "~${ShuttleModel.fmt(r.arrive)}"))
                         return@forEachIndexed
                     }

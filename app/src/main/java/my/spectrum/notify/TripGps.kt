@@ -72,11 +72,19 @@ object TripGps {
         return if (r.toIdx > r.fromIdx) (r.fromIdx..r.toIdx).toList() else (r.fromIdx until n).toList() + (1..r.toIdx).toList()
     }
 
-    /** Metres between two points (flat: fine for the few km of a trip). */
+    /** [bLng] − [aLng] the short way round, -180..180 (a phone abroad is west of KL, not 23,000 km east). */
+    fun dLng(aLng: Double, bLng: Double): Double = ((bLng - aLng) % 360 + 540) % 360 - 180
+
+    /** Metres between two points: flat for the few km of a trip; great-circle once that is too rough (far away). */
     fun meters(aLat: Double, aLng: Double, bLat: Double, bLng: Double): Double {
         val k = cos(Math.toRadians((aLat + bLat) / 2))
-        val dy = (aLat - bLat) * 110_574.0; val dx = (aLng - bLng) * 111_320.0 * k
-        return sqrt(dx * dx + dy * dy)
+        val dy = (aLat - bLat) * 110_574.0; val dx = dLng(aLng, bLng) * 111_320.0 * k
+        val flat = sqrt(dx * dx + dy * dy)
+        if (flat < 50_000) return flat
+        val p1 = Math.toRadians(aLat); val p2 = Math.toRadians(bLat)
+        val h = Math.pow(kotlin.math.sin((p2 - p1) / 2), 2.0) +
+            cos(p1) * cos(p2) * Math.pow(kotlin.math.sin(Math.toRadians(dLng(aLng, bLng)) / 2), 2.0)
+        return 2 * 6_371_000.0 * kotlin.math.asin(sqrt(h.coerceIn(0.0, 1.0)))
     }
 
     /**
@@ -159,7 +167,7 @@ object TripGps {
 
     /** "north-east" from a to b, for "walk north-east". */
     fun direction(aLat: Double, aLng: Double, bLat: Double, bLng: Double): String {
-        val dy = bLat - aLat; val dx = (bLng - aLng) * cos(Math.toRadians(aLat))
+        val dy = bLat - aLat; val dx = dLng(aLng, bLng) * cos(Math.toRadians(aLat))
         val deg = (Math.toDegrees(kotlin.math.atan2(dx, dy)) + 360) % 360
         return listOf("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")[((deg + 22.5) / 45).toInt() % 8]
     }

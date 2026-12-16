@@ -141,16 +141,27 @@ fun placeWords(q: String): List<String> =
     q.lowercase(Locale.ROOT).replace(Regex("""\b(?:kk|kolej(?:\s+kediaman)?)[\s\-]*(\d{1,2})\b"""), "kk$1")
         .split(Regex("\\s+")).filter { it.isNotBlank() }
 
+/** A station's name without the mode in front ("MRT Putrajaya Sentral" → "putrajaya sentral"), lower case. */
+private val MODE = Regex("""^(?:lrt|mrt|monorail|brt|ktm)\s+""")
+private fun bareName(p: ShuttleModel.Place) = p.name.lowercase(Locale.ROOT).replace(MODE, "")
+
 /**
- * How well a place answers [words]: 0 = a short name or id is exactly what was typed ("kk1" is TAR, before KK10–KK13),
- * 1 = the name or a short name starts with it, 2 = any other match.
+ * How well a place answers [words]: 0 = its name, its name without "LRT"/"MRT"/…, a short name or its id is exactly
+ * what was typed ("kk1" is TAR, before KK10–KK13; "LRT Ampang" before LRT Ampang Park), 1 = the name (with or
+ * without the mode) or a short name starts with it, 2 = every word starts a word of the name, 3 = a match only
+ * through the line or a short name ("Putrajaya Sentral" finds Sri Damansara Sentral on the Putrajaya line last).
  */
 fun placeRank(p: ShuttleModel.Place, words: List<String>): Int {
     val q = words.joinToString(" ")
+    val name = p.name.lowercase(Locale.ROOT)
+    val bare = bareName(p)
+    val akas = p.aka.map { it.lowercase(Locale.ROOT) }
+    val parts = name.split(Regex("[^a-z0-9']+")).filter { it.isNotEmpty() }
     return when {
-        p.aka.any { it.lowercase(Locale.ROOT) == q } || p.id.lowercase(Locale.ROOT) == q -> 0
-        p.name.lowercase(Locale.ROOT).startsWith(q) || p.aka.any { it.lowercase(Locale.ROOT).startsWith(q) } -> 1
-        else -> 2
+        name == q || bare == q || akas.any { it == q } || p.id.lowercase(Locale.ROOT) == q -> 0
+        name.startsWith(q) || bare.startsWith(q) || akas.any { it.startsWith(q) } -> 1
+        words.all { w -> parts.any { it.startsWith(w) } } -> 2
+        else -> 3
     }
 }
 
@@ -291,14 +302,18 @@ fun Activity.placeField(
         // the matches, by kind; an exact short name ("kk1") or a name that starts with what you typed first
         val hits = rankPlaces(all, q)
         firstHit = hits.firstOrNull()?.id
-        for (k in PlaceKind.entries) {
+        // the group with the best match first ("KL Sentral": the stations, not UM Central's Rapid KL code KL1109);
+        // groups that match as well keep their usual order
+        val wordsQ = placeWords(q)
+        val kinds = PlaceKind.entries.sortedBy { k -> hits.filter { PlaceKind.of(it) == k }.minOfOrNull { placeRank(it, wordsQ) } ?: 9 }
+        for (k in kinds) {
             val inK = hits.filter { PlaceKind.of(it) == k }
             if (inK.isEmpty()) continue
             head(k.head)
             // long groups (Rapid KL has many stops) show a few, then the rest on request
             val cap = if (k == PlaceKind.RAPID || k == PlaceKind.UM_STOP) 4 else 6
             inK.take(cap).forEach { placeRow(it) }
-            if (inK.size > cap) row(null, "Show ${inK.size - cap} more ${k.head.lowercase(Locale.ROOT)}", "", null) {
+            if (inK.size > cap) row(null, "Show ${inK.size - cap} more: ${k.head}", "", null) {
                 val at = list.indexOfChild(list.getChildAt(list.childCount - 1))
                 list.removeViewAt(at)
                 inK.drop(cap).forEachIndexed { i, p -> placeRow(p); list.addView(list.getChildAt(list.childCount - 1).also { list.removeViewAt(list.childCount - 1) }, at + i) }

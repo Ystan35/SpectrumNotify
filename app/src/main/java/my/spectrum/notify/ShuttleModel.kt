@@ -835,6 +835,23 @@ object ShuttleModel {
         return "Go out through the gates and walk about ${w.end - w.start} min$via to ${w.to.name}" + (if (newFare) " (you pay a new fare here)" else "")
     }
 
+    /** "train", or "bus" for the BRT Sunway line (electric buses on their own track), for "a train every ~5 min". */
+    fun vehicle(r: Route): String = if (r.id.startsWith("BRT")) "bus" else "train"
+
+    /**
+     * The text colour on a line chip of colour [c]: near-black or white, whichever has the higher contrast
+     * (WCAG), so "8" on the Monorail's lime and "12" on the Putrajaya line's yellow are both dark.
+     */
+    fun chipText(c: Int): Int {
+        fun lin(v: Int): Double { val x = v / 255.0; return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4) }
+        val l = 0.2126 * lin((c shr 16) and 0xFF) + 0.7152 * lin((c shr 8) and 0xFF) + 0.0722 * lin(c and 0xFF)
+        val dark = 0xFF1A1A1A.toInt()
+        val ld = 0.2126 * lin(0x1A) + 0.7152 * lin(0x1A) + 0.0722 * lin(0x1A)
+        val onWhite = 1.05 / (l + 0.05)
+        val onDark = (l + 0.05) / (ld + 0.05)
+        return if (onDark > onWhite) dark else 0xFFFFFFFF.toInt()
+    }
+
     /** The line chip for a train: its number on the official map ("5"), or "" for a bus. */
     fun mapNo(r: Route): String = if (r.isRail) r.mapNo else ""
 

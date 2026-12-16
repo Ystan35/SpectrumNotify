@@ -150,7 +150,11 @@ object TripTracker {
         }
     }
 
-    private fun far(m: Double) = if (m >= 950) "%.1f km".format(m / 1000) else "${(m / 10).toInt() * 10} m"
+    private fun far(m: Double) = when {
+        m >= 100_000 -> "%,d km".format(java.util.Locale.ROOT, (m / 1000).toInt())
+        m >= 950 -> "%.1f km".format(java.util.Locale.ROOT, m / 1000)
+        else -> "${(m / 10).toInt() * 10} m"
+    }
 
     /** The status from where you are ([TripGps]): walking (how far, which way), at the stop, on the bus, arrived. */
     private fun located(ctx: Context, d: ShuttleModel.Data, t: Trip, f: TripGps.Fix, nowMin: Int, nowS: Long, at: (Int) -> Long): Status {
