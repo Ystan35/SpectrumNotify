@@ -55,12 +55,12 @@ class ShuttleRapidTest {
         val t0 = System.nanoTime()
         val js = ShuttleModel.journeys(d, from, lrt, weekday, 8 * 60, false)
         val ms = (System.nanoTime() - t0) / 1_000_000
-        println("UMC -> LRT Universiti: ${js.size} options in $ms ms; rides/day ${ShuttleModel.allRides(d, weekday).size}")
+        println("UMC -> LRT Universiti: ${js.size} options in $ms ms; rides from UMC ${ShuttleModel.ridesFrom(d, weekday, "UMC").size}")
         assertTrue(js.isNotEmpty())
         // a wide bound (CI machines vary a lot): it catches a planner gone slow, not a busy machine
         assertTrue("took $ms ms", ms < 3000)
         // the next plan the same day reuses the day's rides (the same list, not built again)
-        assertTrue(ShuttleModel.allRides(d, weekday) === ShuttleModel.allRides(d, weekday))
+        assertTrue(ShuttleModel.ridesFrom(d, weekday, "UMC") === ShuttleModel.ridesFrom(d, weekday, "UMC"))
         val t1 = System.nanoTime()
         ShuttleModel.journeys(d, d.places.getValue("KK13"), lrt, weekday, 9 * 60, false)
         println("again: ${(System.nanoTime() - t1) / 1_000_000} ms")

@@ -1,0 +1,324 @@
+{
+ "source": "Klang Valley Integrated Transit Map (APAD / Rapid KL), read 16 Dec 2026",
+ "notes": [
+  "interchange: change inside the station; connecting: go out through the gates and walk to the other station.",
+  "walk: minutes, estimated from the straight distance between the stations x 1.3 at 70 m a minute (not timed on site).",
+  "K ids are KTM Komuter stations: they come in when bus.json is made with --ktm."
+ ],
+ "links": [
+  {
+   "a": "SAG1",
+   "b": "SSP1",
+   "type": "interchange",
+   "walk": 1
+  },
+  {
+   "a": "SAG2",
+   "b": "SSP2",
+   "type": "interchange",
+   "walk": 1
+  },
+  {
+   "a": "SAG3",
+   "b": "SSP3",
+   "type": "interchange",
+   "walk": 1
+  },
+  {
+   "a": "SAG3",
+   "b": "SMR11",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SAG3",
+   "b": "SPY17",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SSP3",
+   "b": "SMR11",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SSP3",
+   "b": "SPY17",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SMR11",
+   "b": "SPY17",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SAG4",
+   "b": "SSP4",
+   "type": "interchange",
+   "walk": 1
+  },
+  {
+   "a": "SAG5",
+   "b": "SSP5",
+   "type": "interchange",
+   "walk": 1
+  },
+  {
+   "a": "SAG6",
+   "b": "SSP6",
+   "type": "interchange",
+   "walk": 1
+  },
+  {
+   "a": "SAG7",
+   "b": "SSP7",
+   "type": "interchange",
+   "walk": 1
+  },
+  {
+   "a": "SAG7",
+   "b": "SKJ13",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SSP7",
+   "b": "SKJ13",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SAG8",
+   "b": "SSP8",
+   "type": "interchange",
+   "walk": 1
+  },
+  {
+   "a": "SAG8",
+   "b": "SKG17",
+   "type": "interchange",
+   "walk": 5
+  },
+  {
+   "a": "SSP8",
+   "b": "SKG17",
+   "type": "interchange",
+   "walk": 5
+  },
+  {
+   "a": "SAG9",
+   "b": "SSP9",
+   "type": "interchange",
+   "walk": 1
+  },
+  {
+   "a": "SAG9",
+   "b": "SMR4",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SSP9",
+   "b": "SMR4",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SAG10",
+   "b": "SSP10",
+   "type": "interchange",
+   "walk": 1
+  },
+  {
+   "a": "SAG11",
+   "b": "SSP11",
+   "type": "interchange",
+   "walk": 1
+  },
+  {
+   "a": "SAG11",
+   "b": "SPY24",
+   "type": "interchange",
+   "walk": 3
+  },
+  {
+   "a": "SSP11",
+   "b": "SPY24",
+   "type": "interchange",
+   "walk": 3
+  },
+  {
+   "a": "SKJ14",
+   "b": "SKG16",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SKG20",
+   "b": "SPY23",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SKG22",
+   "b": "SAG13",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SSP16",
+   "b": "SPY29",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SKG04",
+   "b": "SPY01",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SKJ37",
+   "b": "SSP31",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "SKJ31",
+   "b": "SBRT7",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "K19100",
+   "b": "SKJ15",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "K19600",
+   "b": "SSP15",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "K20400",
+   "b": "SKG35",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "K53700",
+   "b": "SKJ28",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "K50400",
+   "b": "SPY13",
+   "type": "interchange",
+   "walk": 2
+  },
+  {
+   "a": "K18500",
+   "b": "SPY04",
+   "type": "interchange",
+   "walk": 4
+  },
+  {
+   "a": "SKJ15",
+   "b": "SMR1",
+   "type": "connecting",
+   "walk": 5,
+   "via": "through NU Sentral"
+  },
+  {
+   "a": "K19100",
+   "b": "SMR1",
+   "type": "connecting",
+   "walk": 5,
+   "via": "through NU Sentral"
+  },
+  {
+   "a": "SKJ15",
+   "b": "SKG15",
+   "type": "connecting",
+   "walk": 7
+  },
+  {
+   "a": "K19100",
+   "b": "SKG15",
+   "type": "connecting",
+   "walk": 7
+  },
+  {
+   "a": "K19000",
+   "b": "SKJ14",
+   "type": "connecting",
+   "walk": 8
+  },
+  {
+   "a": "K19000",
+   "b": "SKG16",
+   "type": "connecting",
+   "walk": 8
+  },
+  {
+   "a": "SMR6",
+   "b": "SKG18A",
+   "type": "connecting",
+   "walk": 2
+  },
+  {
+   "a": "SKJ12",
+   "b": "SMR8",
+   "type": "connecting",
+   "walk": 7
+  },
+  {
+   "a": "SAG5",
+   "b": "SMR9",
+   "type": "connecting",
+   "walk": 11
+  },
+  {
+   "a": "SSP5",
+   "b": "SMR9",
+   "type": "connecting",
+   "walk": 11
+  },
+  {
+   "a": "SKJ9",
+   "b": "SPY20",
+   "type": "connecting",
+   "walk": 6
+  },
+  {
+   "a": "K18900",
+   "b": "SAG6",
+   "type": "connecting",
+   "walk": 3
+  },
+  {
+   "a": "K18900",
+   "b": "SSP6",
+   "type": "connecting",
+   "walk": 3
+  },
+  {
+   "a": "K18800",
+   "b": "SAG4",
+   "type": "connecting",
+   "walk": 6
+  },
+  {
+   "a": "K18800",
+   "b": "SSP4",
+   "type": "connecting",
+   "walk": 6
+  }
+ ]
+}

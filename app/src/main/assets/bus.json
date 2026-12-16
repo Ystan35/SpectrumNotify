@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-11",
+ "generatedAt": "2026-12-16",
  "source": "JPPHB Shuttle Bus Operation Schedule (Oct 2024), times as in the PDF, confirmed 30 Oct 2026, stops from the UM shuttle app; Rapid KL routes from Prasarana GTFS (api.data.gov.my)",
  "officialUrl": "https://jpphb.um.edu.my/transport",
  "phone": "03-7967 3311",
@@ -4422,6 +4422,915 @@
    "kind": "rapid",
    "lat": 3.123638,
    "lng": 101.640228
+  },
+  {
+   "id": "SAG18",
+   "name": "LRT Ampang",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.150318,
+   "lng": 101.760049
+  },
+  {
+   "id": "SAG17",
+   "name": "LRT Cahaya",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.140575,
+   "lng": 101.756677
+  },
+  {
+   "id": "SAG16",
+   "name": "LRT Cempaka",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.138324,
+   "lng": 101.752979
+  },
+  {
+   "id": "SAG15",
+   "name": "LRT Pandan Indah",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.134581,
+   "lng": 101.746509
+  },
+  {
+   "id": "SAG14",
+   "name": "LRT Pandan Jaya",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.130141,
+   "lng": 101.739122
+  },
+  {
+   "id": "SAG13",
+   "name": "LRT Maluri",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.12329,
+   "lng": 101.727283
+  },
+  {
+   "id": "SAG12",
+   "name": "LRT Miharja",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.120973,
+   "lng": 101.717922
+  },
+  {
+   "id": "SAG11",
+   "name": "LRT Chan Sow Lin",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.128105,
+   "lng": 101.715637
+  },
+  {
+   "id": "SAG10",
+   "name": "LRT Pudu",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.134879,
+   "lng": 101.711957
+  },
+  {
+   "id": "SAG9",
+   "name": "LRT Hang Tuah",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.140012,
+   "lng": 101.705984
+  },
+  {
+   "id": "SAG8",
+   "name": "LRT Plaza Rakyat",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.144049,
+   "lng": 101.702105
+  },
+  {
+   "id": "SAG7",
+   "name": "LRT Masjid Jamek",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.14927,
+   "lng": 101.696377
+  },
+  {
+   "id": "SAG6",
+   "name": "LRT Bandaraya - UOB",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.155567,
+   "lng": 101.694485
+  },
+  {
+   "id": "SAG5",
+   "name": "LRT Sultan Ismail",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.161245,
+   "lng": 101.694109
+  },
+  {
+   "id": "SAG4",
+   "name": "LRT PWTC",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.166333,
+   "lng": 101.693586
+  },
+  {
+   "id": "SAG3",
+   "name": "LRT Titiwangsa",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.173497,
+   "lng": 101.695367
+  },
+  {
+   "id": "SAG2",
+   "name": "LRT Sentul",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.178484,
+   "lng": 101.695542
+  },
+  {
+   "id": "SAG1",
+   "name": "LRT Sentul Timur",
+   "stop": true,
+   "kind": "rail",
+   "line": "Ampang line",
+   "lat": 3.185897,
+   "lng": 101.695217
+  },
+  {
+   "id": "SSP31",
+   "name": "LRT Putra Heights",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 2.996016,
+   "lng": 101.575521
+  },
+  {
+   "id": "SSP29",
+   "name": "LRT Puchong Prima",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 2.999808,
+   "lng": 101.596692
+  },
+  {
+   "id": "SSP28",
+   "name": "LRT Puchong Perdana",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.007913,
+   "lng": 101.605021
+  },
+  {
+   "id": "SSP27",
+   "name": "LRT Bandar Puteri",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.017111,
+   "lng": 101.612855
+  },
+  {
+   "id": "SSP26",
+   "name": "LRT Taman Perindustrian Puchong",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.022814,
+   "lng": 101.613514
+  },
+  {
+   "id": "SSP25",
+   "name": "LRT Pusat Bandar Puchong",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.033194,
+   "lng": 101.616057
+  },
+  {
+   "id": "SSP24",
+   "name": "LRT IOI Puchong Jaya",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.048101,
+   "lng": 101.62095
+  },
+  {
+   "id": "SSP22",
+   "name": "LRT Kinrara",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.050506,
+   "lng": 101.644294
+  },
+  {
+   "id": "SSP21",
+   "name": "LRT Alam Sutera",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.0547,
+   "lng": 101.656468
+  },
+  {
+   "id": "SSP20",
+   "name": "LRT Muhibbah",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.062229,
+   "lng": 101.662552
+  },
+  {
+   "id": "SSP19",
+   "name": "LRT Awan Besar",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.062131,
+   "lng": 101.670555
+  },
+  {
+   "id": "SSP18",
+   "name": "LRT Sri Petaling",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.061445,
+   "lng": 101.687074
+  },
+  {
+   "id": "SSP17",
+   "name": "LRT Bukit Jalil",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.058196,
+   "lng": 101.692125
+  },
+  {
+   "id": "SSP16",
+   "name": "LRT Sungai Besi",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.063842,
+   "lng": 101.708062
+  },
+  {
+   "id": "SSP15",
+   "name": "LRT Bandar Tasik Selatan",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.076058,
+   "lng": 101.711107
+  },
+  {
+   "id": "SSP14",
+   "name": "LRT Bandar Tun Razak",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.089576,
+   "lng": 101.712466
+  },
+  {
+   "id": "SSP13",
+   "name": "LRT Salak Selatan",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.102201,
+   "lng": 101.706179
+  },
+  {
+   "id": "SSP12",
+   "name": "LRT Cheras",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.112609,
+   "lng": 101.714178
+  },
+  {
+   "id": "SSP11",
+   "name": "LRT Chan Sow Lin",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.128105,
+   "lng": 101.715637
+  },
+  {
+   "id": "SSP10",
+   "name": "LRT Pudu",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.134879,
+   "lng": 101.711957
+  },
+  {
+   "id": "SSP9",
+   "name": "LRT Hang Tuah",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.140012,
+   "lng": 101.705984
+  },
+  {
+   "id": "SSP8",
+   "name": "LRT Plaza Rakyat",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.144049,
+   "lng": 101.702105
+  },
+  {
+   "id": "SSP7",
+   "name": "LRT Masjid Jamek",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.14927,
+   "lng": 101.696377
+  },
+  {
+   "id": "SSP6",
+   "name": "LRT Bandaraya - UOB",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.155567,
+   "lng": 101.694485
+  },
+  {
+   "id": "SSP5",
+   "name": "LRT Sultan Ismail",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.161245,
+   "lng": 101.694109
+  },
+  {
+   "id": "SSP4",
+   "name": "LRT PWTC",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.166333,
+   "lng": 101.693586
+  },
+  {
+   "id": "SSP3",
+   "name": "LRT Titiwangsa",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.173497,
+   "lng": 101.695367
+  },
+  {
+   "id": "SSP2",
+   "name": "LRT Sentul",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.178484,
+   "lng": 101.695542
+  },
+  {
+   "id": "SSP1",
+   "name": "LRT Sentul Timur",
+   "stop": true,
+   "kind": "rail",
+   "line": "Sri Petaling line",
+   "lat": 3.185897,
+   "lng": 101.695217
+  },
+  {
+   "id": "SPY01",
+   "name": "MRT Kwasa Damansara",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.176332,
+   "lng": 101.572146
+  },
+  {
+   "id": "SPY03",
+   "name": "MRT Kampung Selamat",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.197266,
+   "lng": 101.578499
+  },
+  {
+   "id": "SPY04",
+   "name": "MRT Sungai Buloh",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.206429,
+   "lng": 101.581779
+  },
+  {
+   "id": "SPY05",
+   "name": "MRT Damansara Damai",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.199892,
+   "lng": 101.592623
+  },
+  {
+   "id": "SPY06",
+   "name": "MRT Sri Damansara Barat",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.198197,
+   "lng": 101.608302
+  },
+  {
+   "id": "SPY07",
+   "name": "MRT Sri Damansara Sentral",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.198815,
+   "lng": 101.621396
+  },
+  {
+   "id": "SPY08",
+   "name": "MRT Sri Damansara Timur",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.207832,
+   "lng": 101.628716
+  },
+  {
+   "id": "SPY09",
+   "name": "MRT Metro Prima",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.214438,
+   "lng": 101.639402
+  },
+  {
+   "id": "SPY10",
+   "name": "MRT Kepong Baru",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.211663,
+   "lng": 101.648193
+  },
+  {
+   "id": "SPY11",
+   "name": "MRT Jinjang",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.209544,
+   "lng": 101.655829
+  },
+  {
+   "id": "SPY12",
+   "name": "MRT Sri Delima",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.207108,
+   "lng": 101.665749
+  },
+  {
+   "id": "SPY13",
+   "name": "MRT Kampung Batu",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.205521,
+   "lng": 101.675473
+  },
+  {
+   "id": "SPY14",
+   "name": "MRT Kentonmen",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.19563,
+   "lng": 101.6797
+  },
+  {
+   "id": "SPY15",
+   "name": "MRT Jalan Ipoh",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.189319,
+   "lng": 101.681145
+  },
+  {
+   "id": "SPY16",
+   "name": "MRT Sentul Barat",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.179369,
+   "lng": 101.684742
+  },
+  {
+   "id": "SPY17",
+   "name": "MRT Titiwangsa",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.17408,
+   "lng": 101.69581
+  },
+  {
+   "id": "SPY18",
+   "name": "MRT Hospital Kuala Lumpur",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.17405,
+   "lng": 101.70239
+  },
+  {
+   "id": "SPY19",
+   "name": "MRT Raja Uda",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.16794,
+   "lng": 101.71017
+  },
+  {
+   "id": "SPY20",
+   "name": "MRT Ampang Park",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.16225,
+   "lng": 101.71781
+  },
+  {
+   "id": "SPY21",
+   "name": "MRT Persiaran KLCC",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.15712,
+   "lng": 101.71834
+  },
+  {
+   "id": "SPY22",
+   "name": "MRT Conlay",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.15145,
+   "lng": 101.71801
+  },
+  {
+   "id": "SPY23",
+   "name": "MRT Tun Razak Exchange",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.14289,
+   "lng": 101.72034
+  },
+  {
+   "id": "SPY24",
+   "name": "MRT Chan Sow Lin",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.12839,
+   "lng": 101.71663
+  },
+  {
+   "id": "SPY27",
+   "name": "MRT Kuchai",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.089546,
+   "lng": 101.694124
+  },
+  {
+   "id": "SPY28",
+   "name": "MRT Taman Naga Emas",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.077688,
+   "lng": 101.699867
+  },
+  {
+   "id": "SPY29",
+   "name": "MRT Sungai Besi",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.063737,
+   "lng": 101.7084
+  },
+  {
+   "id": "SPY31",
+   "name": "MRT Serdang Raya Utara",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.041674,
+   "lng": 101.704928
+  },
+  {
+   "id": "SPY32",
+   "name": "MRT Serdang Raya Selatan",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.028463,
+   "lng": 101.707514
+  },
+  {
+   "id": "SPY33",
+   "name": "MRT Serdang Jaya",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.0216,
+   "lng": 101.709
+  },
+  {
+   "id": "SPY34",
+   "name": "MRT UPM",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 3.008489,
+   "lng": 101.705396
+  },
+  {
+   "id": "SPY36",
+   "name": "MRT Taman Equine",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 2.98942,
+   "lng": 101.67244
+  },
+  {
+   "id": "SPY37",
+   "name": "MRT Putra Permai",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 2.98339,
+   "lng": 101.66099
+  },
+  {
+   "id": "SPY38",
+   "name": "MRT 16 Sierra",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 2.964974,
+   "lng": 101.654812
+  },
+  {
+   "id": "SPY39",
+   "name": "MRT Cyberjaya Utara",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 2.95,
+   "lng": 101.6573
+  },
+  {
+   "id": "SPY40",
+   "name": "MRT Cyberjaya City Centre",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 2.9384,
+   "lng": 101.6659
+  },
+  {
+   "id": "SPY41",
+   "name": "MRT Putrajaya Sentral",
+   "stop": true,
+   "kind": "rail",
+   "line": "Putrajaya line",
+   "lat": 2.9313,
+   "lng": 101.6715
+  },
+  {
+   "id": "SMR1",
+   "name": "Monorail KL Sentral",
+   "stop": true,
+   "kind": "rail",
+   "line": "KL Monorail",
+   "lat": 3.132852,
+   "lng": 101.687817
+  },
+  {
+   "id": "SMR2",
+   "name": "Monorail Tun Sambanthan",
+   "stop": true,
+   "kind": "rail",
+   "line": "KL Monorail",
+   "lat": 3.13132,
+   "lng": 101.69085
+  },
+  {
+   "id": "SMR3",
+   "name": "Monorail Maharajalela",
+   "stop": true,
+   "kind": "rail",
+   "line": "KL Monorail",
+   "lat": 3.138743,
+   "lng": 101.699268
+  },
+  {
+   "id": "SMR4",
+   "name": "Monorail Hang Tuah",
+   "stop": true,
+   "kind": "rail",
+   "line": "KL Monorail",
+   "lat": 3.140511,
+   "lng": 101.706029
+  },
+  {
+   "id": "SMR5",
+   "name": "Monorail Imbi",
+   "stop": true,
+   "kind": "rail",
+   "line": "KL Monorail",
+   "lat": 3.14283,
+   "lng": 101.70945
+  },
+  {
+   "id": "SMR6",
+   "name": "Monorail Bukit Bintang",
+   "stop": true,
+   "kind": "rail",
+   "line": "KL Monorail",
+   "lat": 3.146022,
+   "lng": 101.7115
+  },
+  {
+   "id": "SMR7",
+   "name": "Monorail Raja Chulan",
+   "stop": true,
+   "kind": "rail",
+   "line": "KL Monorail",
+   "lat": 3.150878,
+   "lng": 101.710432
+  },
+  {
+   "id": "SMR8",
+   "name": "Monorail Bukit Nanas",
+   "stop": true,
+   "kind": "rail",
+   "line": "KL Monorail",
+   "lat": 3.156214,
+   "lng": 101.704809
+  },
+  {
+   "id": "SMR9",
+   "name": "Monorail Medan Tuanku",
+   "stop": true,
+   "kind": "rail",
+   "line": "KL Monorail",
+   "lat": 3.15935,
+   "lng": 101.69888
+  },
+  {
+   "id": "SMR10",
+   "name": "Monorail Chow Kit",
+   "stop": true,
+   "kind": "rail",
+   "line": "KL Monorail",
+   "lat": 3.167358,
+   "lng": 101.698379
+  },
+  {
+   "id": "SMR11",
+   "name": "Monorail Titiwangsa",
+   "stop": true,
+   "kind": "rail",
+   "line": "KL Monorail",
+   "lat": 3.173192,
+   "lng": 101.696022
+  },
+  {
+   "id": "SBRT1",
+   "name": "BRT Sunway-Setia Jaya",
+   "stop": true,
+   "kind": "rail",
+   "line": "BRT Sunway line",
+   "lat": 3.0828,
+   "lng": 101.6123
+  },
+  {
+   "id": "SBRT2",
+   "name": "BRT Mentari",
+   "stop": true,
+   "kind": "rail",
+   "line": "BRT Sunway line",
+   "lat": 3.0761,
+   "lng": 101.6101
+  },
+  {
+   "id": "SBRT3",
+   "name": "BRT Sunway Lagoon",
+   "stop": true,
+   "kind": "rail",
+   "line": "BRT Sunway line",
+   "lat": 3.0706,
+   "lng": 101.6107
+  },
+  {
+   "id": "SBRT4",
+   "name": "BRT SunMed",
+   "stop": true,
+   "kind": "rail",
+   "line": "BRT Sunway line",
+   "lat": 3.0656,
+   "lng": 101.6087
+  },
+  {
+   "id": "SBRT5",
+   "name": "BRT SunU-Monash",
+   "stop": true,
+   "kind": "rail",
+   "line": "BRT Sunway line",
+   "lat": 3.0654,
+   "lng": 101.6016
+  },
+  {
+   "id": "SBRT6",
+   "name": "BRT South Quay-USJ 1",
+   "stop": true,
+   "kind": "rail",
+   "line": "BRT Sunway line",
+   "lat": 3.0617,
+   "lng": 101.5969
+  },
+  {
+   "id": "SBRT7",
+   "name": "BRT USJ7",
+   "stop": true,
+   "kind": "rail",
+   "line": "BRT Sunway line",
+   "lat": 3.0553,
+   "lng": 101.5919
   }
  ],
  "faculties": {
@@ -16304,610 +17213,6 @@
    "towards": "Stesen LRT Paramount"
   },
   {
-   "id": "KJL",
-   "operator": "rail",
-   "title": "LRT Kelana Jaya line",
-   "name": "Kelana Jaya line",
-   "color": "#D50032",
-   "loop": false,
-   "stops": [
-    "SKJ37",
-    "SKJ36",
-    "SKJ35",
-    "SKJ34",
-    "SKJ33",
-    "SKJ32",
-    "SKJ31",
-    "SKJ30",
-    "SKJ29",
-    "SKJ28",
-    "SKJ27",
-    "SKJ26",
-    "SKJ25",
-    "SKJ24",
-    "SKJ23",
-    "SKJ22",
-    "SKJ21",
-    "SKJ20",
-    "SKJ19",
-    "SKJ18",
-    "SKJ17",
-    "SKJ16",
-    "SKJ15",
-    "SKJ14",
-    "SKJ13",
-    "SKJ12",
-    "SKJ11",
-    "SKJ10",
-    "SKJ9",
-    "SKJ8",
-    "SKJ7",
-    "SKJ6",
-    "SKJ5",
-    "SKJ4",
-    "SKJ3",
-    "SKJ2",
-    "SKJ1"
-   ],
-   "offsets": [
-    0,
-    3,
-    6,
-    10,
-    12,
-    15,
-    17,
-    21,
-    24,
-    27,
-    30,
-    33,
-    35,
-    38,
-    40,
-    43,
-    45,
-    47,
-    51,
-    53,
-    55,
-    58,
-    61,
-    64,
-    67,
-    70,
-    72,
-    74,
-    77,
-    79,
-    81,
-    83,
-    85,
-    90,
-    92,
-    95,
-    98
-   ],
-   "bands": [
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "06:00",
-     "to": "07:00",
-     "every": 7
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "07:00",
-     "to": "09:00",
-     "every": 4
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "09:00",
-     "to": "17:00",
-     "every": 7
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "17:00",
-     "to": "19:00",
-     "every": 4
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "19:00",
-     "to": "23:15",
-     "every": 7
-    },
-    {
-     "days": [
-      6
-     ],
-     "from": "06:00",
-     "to": "23:15",
-     "every": 7
-    },
-    {
-     "days": [
-      7
-     ],
-     "from": "06:00",
-     "to": "23:15",
-     "every": 7
-    }
-   ],
-   "towards": "Gombak"
-  },
-  {
-   "id": "KJL",
-   "operator": "rail",
-   "title": "LRT Kelana Jaya line",
-   "name": "Kelana Jaya line",
-   "color": "#D50032",
-   "loop": false,
-   "stops": [
-    "SKJ1",
-    "SKJ2",
-    "SKJ3",
-    "SKJ4",
-    "SKJ5",
-    "SKJ6",
-    "SKJ7",
-    "SKJ8",
-    "SKJ9",
-    "SKJ10",
-    "SKJ11",
-    "SKJ12",
-    "SKJ13",
-    "SKJ14",
-    "SKJ15",
-    "SKJ16",
-    "SKJ17",
-    "SKJ18",
-    "SKJ19",
-    "SKJ20",
-    "SKJ21",
-    "SKJ22",
-    "SKJ23",
-    "SKJ24",
-    "SKJ25",
-    "SKJ26",
-    "SKJ27",
-    "SKJ28",
-    "SKJ29",
-    "SKJ30",
-    "SKJ31",
-    "SKJ32",
-    "SKJ33",
-    "SKJ34",
-    "SKJ35",
-    "SKJ36",
-    "SKJ37"
-   ],
-   "offsets": [
-    0,
-    3,
-    6,
-    8,
-    12,
-    14,
-    16,
-    18,
-    21,
-    24,
-    26,
-    28,
-    31,
-    34,
-    37,
-    39,
-    42,
-    44,
-    46,
-    50,
-    52,
-    54,
-    57,
-    60,
-    63,
-    65,
-    67,
-    70,
-    74,
-    76,
-    80,
-    83,
-    85,
-    88,
-    92,
-    95,
-    98
-   ],
-   "bands": [
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "06:00",
-     "to": "07:00",
-     "every": 7
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "07:00",
-     "to": "09:00",
-     "every": 4
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "09:00",
-     "to": "17:00",
-     "every": 7
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "17:00",
-     "to": "19:00",
-     "every": 4
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "19:00",
-     "to": "23:15",
-     "every": 7
-    },
-    {
-     "days": [
-      6
-     ],
-     "from": "06:00",
-     "to": "23:15",
-     "every": 7
-    },
-    {
-     "days": [
-      7
-     ],
-     "from": "06:00",
-     "to": "23:15",
-     "every": 7
-    }
-   ],
-   "towards": "Putra Heights"
-  },
-  {
-   "id": "KGL",
-   "operator": "rail",
-   "title": "MRT Kajang line",
-   "name": "Kajang line",
-   "color": "#047940",
-   "loop": false,
-   "stops": [
-    "SKG04",
-    "SKG05",
-    "SKG06",
-    "SKG07",
-    "SKG08",
-    "SKG09",
-    "SKG10",
-    "SKG12",
-    "SKG13",
-    "SKG14",
-    "SKG15",
-    "SKG16",
-    "SKG17",
-    "SKG18A",
-    "SKG20",
-    "SKG21",
-    "SKG22",
-    "SKG23",
-    "SKG24",
-    "SKG25",
-    "SKG26",
-    "SKG27",
-    "SKG28",
-    "SKG29",
-    "SKG30",
-    "SKG31",
-    "SKG33",
-    "SKG34",
-    "SKG35"
-   ],
-   "offsets": [
-    0,
-    2,
-    5,
-    8,
-    10,
-    14,
-    17,
-    20,
-    24,
-    28,
-    32,
-    36,
-    38,
-    42,
-    46,
-    48,
-    50,
-    54,
-    57,
-    60,
-    63,
-    67,
-    69,
-    73,
-    75,
-    79,
-    83,
-    86,
-    88
-   ],
-   "bands": [
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "06:00",
-     "to": "09:00",
-     "every": 6
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "09:00",
-     "to": "17:00",
-     "every": 10
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "17:00",
-     "to": "19:00",
-     "every": 6
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "19:00",
-     "to": "24:00",
-     "every": 10
-    },
-    {
-     "days": [
-      6
-     ],
-     "from": "06:00",
-     "to": "22:55",
-     "every": 10
-    },
-    {
-     "days": [
-      7
-     ],
-     "from": "06:00",
-     "to": "22:55",
-     "every": 10
-    }
-   ],
-   "towards": "Kajang"
-  },
-  {
-   "id": "KGL",
-   "operator": "rail",
-   "title": "MRT Kajang line",
-   "name": "Kajang line",
-   "color": "#047940",
-   "loop": false,
-   "stops": [
-    "SKG35",
-    "SKG34",
-    "SKG33",
-    "SKG31",
-    "SKG30",
-    "SKG29",
-    "SKG28",
-    "SKG27",
-    "SKG26",
-    "SKG25",
-    "SKG24",
-    "SKG23",
-    "SKG22",
-    "SKG21",
-    "SKG20",
-    "SKG18A",
-    "SKG17",
-    "SKG16",
-    "SKG15",
-    "SKG14",
-    "SKG13",
-    "SKG12",
-    "SKG10",
-    "SKG09",
-    "SKG08",
-    "SKG07",
-    "SKG06",
-    "SKG05",
-    "SKG04"
-   ],
-   "offsets": [
-    0,
-    2,
-    4,
-    9,
-    12,
-    15,
-    18,
-    21,
-    24,
-    27,
-    31,
-    33,
-    37,
-    39,
-    42,
-    45,
-    49,
-    52,
-    55,
-    60,
-    63,
-    68,
-    70,
-    74,
-    77,
-    80,
-    82,
-    86,
-    88
-   ],
-   "bands": [
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "06:00",
-     "to": "09:00",
-     "every": 6
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "09:00",
-     "to": "17:00",
-     "every": 10
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "17:00",
-     "to": "19:00",
-     "every": 6
-    },
-    {
-     "days": [
-      1,
-      2,
-      3,
-      4,
-      5
-     ],
-     "from": "19:00",
-     "to": "24:00",
-     "every": 10
-    },
-    {
-     "days": [
-      6
-     ],
-     "from": "06:00",
-     "to": "22:55",
-     "every": 10
-    },
-    {
-     "days": [
-      7
-     ],
-     "from": "06:00",
-     "to": "22:55",
-     "every": 10
-    }
-   ],
-   "towards": "Kwasa Damansara"
-  },
-  {
    "gtfsId": "30000016",
    "shapes": [
     "1000000306"
@@ -17363,6 +17668,1890 @@
     ],
     "fridayBreak": []
    }
+  },
+  {
+   "id": "AGL",
+   "operator": "rail",
+   "title": "LRT Ampang line",
+   "name": "Ampang line",
+   "mapNo": "3",
+   "color": "#E57200",
+   "loop": false,
+   "stops": [
+    "SAG18",
+    "SAG17",
+    "SAG16",
+    "SAG15",
+    "SAG14",
+    "SAG13",
+    "SAG12",
+    "SAG11",
+    "SAG10",
+    "SAG9",
+    "SAG8",
+    "SAG7",
+    "SAG6",
+    "SAG5",
+    "SAG4",
+    "SAG3",
+    "SAG2",
+    "SAG1"
+   ],
+   "offsets": [
+    0,
+    2,
+    3,
+    4,
+    6,
+    8,
+    10,
+    12,
+    13,
+    15,
+    16,
+    18,
+    20,
+    21,
+    23,
+    25,
+    26,
+    27
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 3
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 5
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 3
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "23:25",
+     "every": 5
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "23:25",
+     "every": 5
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "23:25",
+     "every": 5
+    }
+   ],
+   "towards": "Sentul Timur"
+  },
+  {
+   "id": "AGL",
+   "operator": "rail",
+   "title": "LRT Ampang line",
+   "name": "Ampang line",
+   "mapNo": "3",
+   "color": "#E57200",
+   "loop": false,
+   "stops": [
+    "SAG1",
+    "SAG2",
+    "SAG3",
+    "SAG4",
+    "SAG5",
+    "SAG6",
+    "SAG7",
+    "SAG8",
+    "SAG9",
+    "SAG10",
+    "SAG11",
+    "SAG12",
+    "SAG13",
+    "SAG14",
+    "SAG15",
+    "SAG16",
+    "SAG17",
+    "SAG18"
+   ],
+   "offsets": [
+    0,
+    1,
+    3,
+    4,
+    6,
+    7,
+    9,
+    11,
+    12,
+    14,
+    16,
+    17,
+    19,
+    21,
+    23,
+    24,
+    25,
+    28
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 3
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 5
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 3
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "23:25",
+     "every": 5
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "23:25",
+     "every": 5
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "23:25",
+     "every": 5
+    }
+   ],
+   "towards": "Ampang"
+  },
+  {
+   "id": "KJL",
+   "operator": "rail",
+   "title": "LRT Kelana Jaya line",
+   "name": "Kelana Jaya line",
+   "mapNo": "5",
+   "color": "#D50032",
+   "loop": false,
+   "stops": [
+    "SKJ37",
+    "SKJ36",
+    "SKJ35",
+    "SKJ34",
+    "SKJ33",
+    "SKJ32",
+    "SKJ31",
+    "SKJ30",
+    "SKJ29",
+    "SKJ28",
+    "SKJ27",
+    "SKJ26",
+    "SKJ25",
+    "SKJ24",
+    "SKJ23",
+    "SKJ22",
+    "SKJ21",
+    "SKJ20",
+    "SKJ19",
+    "SKJ18",
+    "SKJ17",
+    "SKJ16",
+    "SKJ15",
+    "SKJ14",
+    "SKJ13",
+    "SKJ12",
+    "SKJ11",
+    "SKJ10",
+    "SKJ9",
+    "SKJ8",
+    "SKJ7",
+    "SKJ6",
+    "SKJ5",
+    "SKJ4",
+    "SKJ3",
+    "SKJ2",
+    "SKJ1"
+   ],
+   "offsets": [
+    0,
+    3,
+    6,
+    10,
+    12,
+    15,
+    17,
+    21,
+    24,
+    27,
+    30,
+    33,
+    35,
+    38,
+    40,
+    43,
+    45,
+    47,
+    51,
+    53,
+    55,
+    58,
+    61,
+    64,
+    67,
+    70,
+    72,
+    74,
+    77,
+    79,
+    81,
+    83,
+    85,
+    90,
+    92,
+    95,
+    98
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "07:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "09:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "23:15",
+     "every": 7
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "23:15",
+     "every": 7
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "23:15",
+     "every": 7
+    }
+   ],
+   "towards": "Gombak"
+  },
+  {
+   "id": "KJL",
+   "operator": "rail",
+   "title": "LRT Kelana Jaya line",
+   "name": "Kelana Jaya line",
+   "mapNo": "5",
+   "color": "#D50032",
+   "loop": false,
+   "stops": [
+    "SKJ1",
+    "SKJ2",
+    "SKJ3",
+    "SKJ4",
+    "SKJ5",
+    "SKJ6",
+    "SKJ7",
+    "SKJ8",
+    "SKJ9",
+    "SKJ10",
+    "SKJ11",
+    "SKJ12",
+    "SKJ13",
+    "SKJ14",
+    "SKJ15",
+    "SKJ16",
+    "SKJ17",
+    "SKJ18",
+    "SKJ19",
+    "SKJ20",
+    "SKJ21",
+    "SKJ22",
+    "SKJ23",
+    "SKJ24",
+    "SKJ25",
+    "SKJ26",
+    "SKJ27",
+    "SKJ28",
+    "SKJ29",
+    "SKJ30",
+    "SKJ31",
+    "SKJ32",
+    "SKJ33",
+    "SKJ34",
+    "SKJ35",
+    "SKJ36",
+    "SKJ37"
+   ],
+   "offsets": [
+    0,
+    3,
+    6,
+    8,
+    12,
+    14,
+    16,
+    18,
+    21,
+    24,
+    26,
+    28,
+    31,
+    34,
+    37,
+    39,
+    42,
+    44,
+    46,
+    50,
+    52,
+    54,
+    57,
+    60,
+    63,
+    65,
+    67,
+    70,
+    74,
+    76,
+    80,
+    83,
+    85,
+    88,
+    92,
+    95,
+    98
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "07:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "09:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "23:15",
+     "every": 7
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "23:15",
+     "every": 7
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "23:15",
+     "every": 7
+    }
+   ],
+   "towards": "Putra Heights"
+  },
+  {
+   "id": "SPL",
+   "operator": "rail",
+   "title": "LRT Sri Petaling line",
+   "name": "Sri Petaling line",
+   "mapNo": "4",
+   "color": "#76232F",
+   "loop": false,
+   "stops": [
+    "SSP31",
+    "SSP29",
+    "SSP28",
+    "SSP27",
+    "SSP26",
+    "SSP25",
+    "SSP24",
+    "SSP22",
+    "SSP21",
+    "SSP20",
+    "SSP19",
+    "SSP18",
+    "SSP17",
+    "SSP16",
+    "SSP15",
+    "SSP14",
+    "SSP13",
+    "SSP12",
+    "SSP11",
+    "SSP10",
+    "SSP9",
+    "SSP8",
+    "SSP7",
+    "SSP6",
+    "SSP5",
+    "SSP4",
+    "SSP3",
+    "SSP2",
+    "SSP1"
+   ],
+   "offsets": [
+    0,
+    4,
+    6,
+    8,
+    10,
+    12,
+    14,
+    17,
+    21,
+    23,
+    26,
+    27,
+    29,
+    32,
+    34,
+    36,
+    39,
+    41,
+    43,
+    45,
+    47,
+    48,
+    50,
+    52,
+    53,
+    55,
+    56,
+    58,
+    59
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 3
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 5
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 3
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "24:00",
+     "every": 5
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "24:00",
+     "every": 5
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "24:00",
+     "every": 5
+    }
+   ],
+   "towards": "Sentul Timur"
+  },
+  {
+   "id": "SPL",
+   "operator": "rail",
+   "title": "LRT Sri Petaling line",
+   "name": "Sri Petaling line",
+   "mapNo": "4",
+   "color": "#76232F",
+   "loop": false,
+   "stops": [
+    "SSP1",
+    "SSP2",
+    "SSP3",
+    "SSP4",
+    "SSP5",
+    "SSP6",
+    "SSP7",
+    "SSP8",
+    "SSP9",
+    "SSP10",
+    "SSP11",
+    "SSP12",
+    "SSP13",
+    "SSP14",
+    "SSP15",
+    "SSP16",
+    "SSP17",
+    "SSP18",
+    "SSP19",
+    "SSP20",
+    "SSP21",
+    "SSP22",
+    "SSP24",
+    "SSP25",
+    "SSP26",
+    "SSP27",
+    "SSP28",
+    "SSP29",
+    "SSP31"
+   ],
+   "offsets": [
+    0,
+    1,
+    3,
+    4,
+    6,
+    7,
+    9,
+    11,
+    12,
+    14,
+    16,
+    18,
+    20,
+    23,
+    25,
+    27,
+    30,
+    32,
+    34,
+    36,
+    38,
+    42,
+    46,
+    47,
+    49,
+    51,
+    53,
+    56,
+    60
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 3
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 5
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 3
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "24:00",
+     "every": 5
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "24:00",
+     "every": 5
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "24:00",
+     "every": 5
+    }
+   ],
+   "towards": "Putra Heights"
+  },
+  {
+   "id": "KGL",
+   "operator": "rail",
+   "title": "MRT Kajang line",
+   "name": "Kajang line",
+   "mapNo": "9",
+   "color": "#047940",
+   "loop": false,
+   "stops": [
+    "SKG04",
+    "SKG05",
+    "SKG06",
+    "SKG07",
+    "SKG08",
+    "SKG09",
+    "SKG10",
+    "SKG12",
+    "SKG13",
+    "SKG14",
+    "SKG15",
+    "SKG16",
+    "SKG17",
+    "SKG18A",
+    "SKG20",
+    "SKG21",
+    "SKG22",
+    "SKG23",
+    "SKG24",
+    "SKG25",
+    "SKG26",
+    "SKG27",
+    "SKG28",
+    "SKG29",
+    "SKG30",
+    "SKG31",
+    "SKG33",
+    "SKG34",
+    "SKG35"
+   ],
+   "offsets": [
+    0,
+    2,
+    5,
+    8,
+    10,
+    14,
+    17,
+    20,
+    24,
+    28,
+    32,
+    36,
+    38,
+    42,
+    46,
+    48,
+    50,
+    54,
+    57,
+    60,
+    63,
+    67,
+    69,
+    73,
+    75,
+    79,
+    83,
+    86,
+    88
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 6
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 10
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 6
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "24:00",
+     "every": 10
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    }
+   ],
+   "towards": "Kajang"
+  },
+  {
+   "id": "KGL",
+   "operator": "rail",
+   "title": "MRT Kajang line",
+   "name": "Kajang line",
+   "mapNo": "9",
+   "color": "#047940",
+   "loop": false,
+   "stops": [
+    "SKG35",
+    "SKG34",
+    "SKG33",
+    "SKG31",
+    "SKG30",
+    "SKG29",
+    "SKG28",
+    "SKG27",
+    "SKG26",
+    "SKG25",
+    "SKG24",
+    "SKG23",
+    "SKG22",
+    "SKG21",
+    "SKG20",
+    "SKG18A",
+    "SKG17",
+    "SKG16",
+    "SKG15",
+    "SKG14",
+    "SKG13",
+    "SKG12",
+    "SKG10",
+    "SKG09",
+    "SKG08",
+    "SKG07",
+    "SKG06",
+    "SKG05",
+    "SKG04"
+   ],
+   "offsets": [
+    0,
+    2,
+    4,
+    9,
+    12,
+    15,
+    18,
+    21,
+    24,
+    27,
+    31,
+    33,
+    37,
+    39,
+    42,
+    45,
+    49,
+    52,
+    55,
+    60,
+    63,
+    68,
+    70,
+    74,
+    77,
+    80,
+    82,
+    86,
+    88
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 6
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 10
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 6
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "24:00",
+     "every": 10
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    }
+   ],
+   "towards": "Kwasa Damansara"
+  },
+  {
+   "id": "PYL",
+   "operator": "rail",
+   "title": "MRT Putrajaya line",
+   "name": "Putrajaya line",
+   "mapNo": "12",
+   "color": "#FFCD00",
+   "loop": false,
+   "stops": [
+    "SPY01",
+    "SPY03",
+    "SPY04",
+    "SPY05",
+    "SPY06",
+    "SPY07",
+    "SPY08",
+    "SPY09",
+    "SPY10",
+    "SPY11",
+    "SPY12",
+    "SPY13",
+    "SPY14",
+    "SPY15",
+    "SPY16",
+    "SPY17",
+    "SPY18",
+    "SPY19",
+    "SPY20",
+    "SPY21",
+    "SPY22",
+    "SPY23",
+    "SPY24",
+    "SPY27",
+    "SPY28",
+    "SPY29",
+    "SPY31",
+    "SPY32",
+    "SPY33",
+    "SPY34",
+    "SPY36",
+    "SPY37",
+    "SPY38",
+    "SPY39",
+    "SPY40",
+    "SPY41"
+   ],
+   "offsets": [
+    0,
+    3,
+    5,
+    7,
+    9,
+    11,
+    12,
+    14,
+    15,
+    17,
+    18,
+    20,
+    21,
+    23,
+    24,
+    26,
+    27,
+    29,
+    31,
+    32,
+    33,
+    34,
+    37,
+    42,
+    44,
+    46,
+    49,
+    51,
+    52,
+    54,
+    58,
+    60,
+    62,
+    65,
+    67,
+    68
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "07:00",
+     "every": 10
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "09:00",
+     "every": 5
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 10
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 5
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "22:00",
+     "every": 10
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "22:00",
+     "to": "24:00",
+     "every": 12
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    }
+   ],
+   "towards": "Putrajaya Sentral"
+  },
+  {
+   "id": "PYL",
+   "operator": "rail",
+   "title": "MRT Putrajaya line",
+   "name": "Putrajaya line",
+   "mapNo": "12",
+   "color": "#FFCD00",
+   "loop": false,
+   "stops": [
+    "SPY41",
+    "SPY40",
+    "SPY39",
+    "SPY38",
+    "SPY37",
+    "SPY36",
+    "SPY34",
+    "SPY33",
+    "SPY32",
+    "SPY31",
+    "SPY29",
+    "SPY28",
+    "SPY27",
+    "SPY24",
+    "SPY23",
+    "SPY22",
+    "SPY21",
+    "SPY20",
+    "SPY19",
+    "SPY18",
+    "SPY17",
+    "SPY16",
+    "SPY15",
+    "SPY14",
+    "SPY13",
+    "SPY12",
+    "SPY11",
+    "SPY10",
+    "SPY09",
+    "SPY08",
+    "SPY07",
+    "SPY06",
+    "SPY05",
+    "SPY04",
+    "SPY03",
+    "SPY01"
+   ],
+   "offsets": [
+    0,
+    1,
+    3,
+    6,
+    8,
+    10,
+    14,
+    16,
+    17,
+    19,
+    22,
+    24,
+    26,
+    31,
+    34,
+    35,
+    36,
+    37,
+    39,
+    41,
+    42,
+    43,
+    45,
+    47,
+    48,
+    50,
+    51,
+    52,
+    54,
+    56,
+    57,
+    59,
+    61,
+    63,
+    65,
+    68
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "07:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "09:30",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:30",
+     "to": "17:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:30",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:30",
+     "to": "22:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "22:00",
+     "to": "24:00",
+     "every": 14
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "22:55",
+     "every": 10
+    }
+   ],
+   "towards": "Kwasa Damansara"
+  },
+  {
+   "id": "MRL",
+   "operator": "rail",
+   "title": "KL Monorail",
+   "name": "KL Monorail",
+   "mapNo": "8",
+   "color": "#84BD00",
+   "loop": false,
+   "stops": [
+    "SMR1",
+    "SMR2",
+    "SMR3",
+    "SMR4",
+    "SMR5",
+    "SMR6",
+    "SMR7",
+    "SMR8",
+    "SMR9",
+    "SMR10",
+    "SMR11"
+   ],
+   "offsets": [
+    0,
+    2,
+    6,
+    9,
+    11,
+    13,
+    16,
+    18,
+    20,
+    23,
+    26
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 10
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "23:30",
+     "every": 10
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "23:30",
+     "every": 12
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "23:30",
+     "every": 12
+    }
+   ],
+   "towards": "Titiwangsa"
+  },
+  {
+   "id": "MRL",
+   "operator": "rail",
+   "title": "KL Monorail",
+   "name": "KL Monorail",
+   "mapNo": "8",
+   "color": "#84BD00",
+   "loop": false,
+   "stops": [
+    "SMR11",
+    "SMR10",
+    "SMR9",
+    "SMR8",
+    "SMR7",
+    "SMR6",
+    "SMR5",
+    "SMR4",
+    "SMR3",
+    "SMR2",
+    "SMR1"
+   ],
+   "offsets": [
+    0,
+    2,
+    5,
+    8,
+    10,
+    12,
+    14,
+    16,
+    19,
+    23,
+    26
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "09:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 10
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 7
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "23:30",
+     "every": 10
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "23:30",
+     "every": 12
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "23:30",
+     "every": 12
+    }
+   ],
+   "towards": "KL Sentral"
+  },
+  {
+   "id": "BRT",
+   "operator": "rail",
+   "title": "BRT Sunway line",
+   "name": "BRT Sunway line",
+   "mapNo": "B1",
+   "color": "#115740",
+   "loop": false,
+   "stops": [
+    "SBRT1",
+    "SBRT2",
+    "SBRT3",
+    "SBRT4",
+    "SBRT5",
+    "SBRT6",
+    "SBRT7"
+   ],
+   "offsets": [
+    0,
+    2,
+    5,
+    8,
+    10,
+    13,
+    15
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "07:00",
+     "every": 8
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "09:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 8
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "24:00",
+     "every": 8
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "24:00",
+     "every": 6
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "24:00",
+     "every": 6
+    }
+   ],
+   "towards": "USJ7"
+  },
+  {
+   "id": "BRT",
+   "operator": "rail",
+   "title": "BRT Sunway line",
+   "name": "BRT Sunway line",
+   "mapNo": "B1",
+   "color": "#115740",
+   "loop": false,
+   "stops": [
+    "SBRT7",
+    "SBRT6",
+    "SBRT5",
+    "SBRT4",
+    "SBRT3",
+    "SBRT2",
+    "SBRT1"
+   ],
+   "offsets": [
+    0,
+    2,
+    5,
+    8,
+    10,
+    13,
+    15
+   ],
+   "bands": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "06:00",
+     "to": "07:00",
+     "every": 8
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "07:00",
+     "to": "09:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "09:00",
+     "to": "17:00",
+     "every": 8
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "17:00",
+     "to": "19:00",
+     "every": 4
+    },
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "from": "19:00",
+     "to": "24:00",
+     "every": 8
+    },
+    {
+     "days": [
+      6
+     ],
+     "from": "06:00",
+     "to": "24:00",
+     "every": 6
+    },
+    {
+     "days": [
+      7
+     ],
+     "from": "06:00",
+     "to": "24:00",
+     "every": 6
+    }
+   ],
+   "towards": "Sunway-Setia Jaya"
   }
  ],
  "schedule": {

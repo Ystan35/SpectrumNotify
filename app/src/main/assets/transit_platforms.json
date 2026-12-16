@@ -1,0 +1,7 @@
+{
+ "notes": [
+  "Platforms checked on site: a step shows a platform only when it is listed here.",
+  "station: a station id from bus.json; line: the route id (KJL); towards: where the train goes; checked: when."
+ ],
+ "platforms": []
+}

@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -70,6 +71,8 @@ object ShuttleModel {
         /** Rapid KL's id for the route in its feeds (live positions), and the shapes of this direction's trips. */
         val gtfsId: String = "",
         val shapes: List<String> = emptyList(),
+        /** The line's number on the official Klang Valley transit map ("5" Kelana Jaya, "B1" BRT Sunway); "" for a bus. */
+        val mapNo: String = "",
     ) {
         val frequent: Boolean get() = bands.isNotEmpty()
         val isRail: Boolean get() = operator == "rail"
@@ -88,9 +91,15 @@ object ShuttleModel {
         val faculties: Map<String, String>,
         /** Old place id → the place it is now part of (a Rapid KL stop merged into the UM shuttle stop at the same spot). */
         val merged: Map<String, String> = emptyMap(),
+        /** Train changes, platforms and fares kept by hand ([Transit]); none when only bus.json is loaded. */
+        val transit: Transit = Transit.NONE,
     ) {
         /** [id], or the place it was merged into. */
         fun resolve(id: String): String = merged[id] ?: id
+
+        /** The same data with other [places] or [transit]. */
+        fun with(places: Map<String, Place> = this.places, transit: Transit = this.transit): Data =
+            Data(generatedAt, source, officialUrl, phone, email, notes, places, routes, faculties, merged, transit)
     }
 
     /**
@@ -173,7 +182,7 @@ object ShuttleModel {
         }
     }
 
-    fun parse(text: String): Data {
+    fun parse(text: String, transit: Transit = Transit.NONE): Data {
         val root = JSONObject(text)
         val places = LinkedHashMap<String, Place>()
         val pa = root.optJSONArray("places") ?: JSONArray()
@@ -222,6 +231,7 @@ object ShuttleModel {
                 o.optString("title", ""),
                 o.optString("gtfsId", ""),
                 strs(o.optJSONArray("shapes")),
+                o.optString("mapNo", ""),
             ))
         }
         val fac = LinkedHashMap<String, String>()
@@ -231,6 +241,7 @@ object ShuttleModel {
             root.optString("phone"), root.optString("email"), strs(root.optJSONArray("notes")),
             places, routes, fac,
             root.optJSONObject("merged")?.let { m -> m.keys().asSequence().associateWith { m.optString(it) } }.orEmpty(),
+            transit,
         )
     }
 
@@ -398,60 +409,117 @@ object ShuttleModel {
     /** Walking all the way is offered up to this long. */
     private const val WALK_MAX_MIN = 45
 
-    /** The last day's rides, kept: the Shuttle screen plans again at every change and each minute (R5 made the day's
-     *  rides about ten times as many, with Rapid KL's routes near UM). */
-    private class DayRides(val d: Data, val date: LocalDate, val all: List<Ride>) {
-        /** By the stop you get on at, and by the stop you get off at. */
-        val byFrom: Map<String, List<Ride>> = all.groupBy { it.route.stops[it.fromIdx] }
-        val byTo: Map<String, List<Ride>> = all.groupBy { it.route.stops[it.toIdx] }
-        /** By the stop you get on at, soonest first (for the middle bus of a trip with two changes). */
-        val byFromSorted: Map<String, List<Ride>> by lazy { byFrom.mapValues { (_, v) -> v.sortedBy { it.depart } } }
+    /** One train or bus leaving a stop: route [ri] (index in [Data.routes]), its run [k] that day, at stop index [i]. */
+    private class Boarding(val ri: Int, val k: Int, val i: Int, val depart: Int)
+
+    /**
+     * The day's rides, worked out stop by stop when a trip first needs them and kept: the Shuttle screen plans again
+     * at every change and each minute. Train lines run all day every few minutes and reach far from UM, so the
+     * whole day's rides at once would be about a million; by stop it is a few thousand.
+     */
+    private class DayRides(val d: Data, val date: LocalDate) {
+        private val runsOf = ConcurrentHashMap<Int, List<Run>>()
+        private val far = ConcurrentHashMap<String, Boolean>()
+        private val fromMemo = ConcurrentHashMap<String, List<Ride>>()
+        private val toMemo = ConcurrentHashMap<String, List<Ride>>()
+        private val boardMemo = ConcurrentHashMap<String, List<Boarding>>()
+        /** Stop id → (route index, stop index) for each time a route passes it. */
+        private val at: Map<String, List<Pair<Int, Int>>> by lazy {
+            val m = HashMap<String, MutableList<Pair<Int, Int>>>()
+            d.routes.forEachIndexed { ri, r -> r.stops.forEachIndexed { i, s -> m.getOrPut(s) { ArrayList() }.add(Pair(ri, i)) } }
+            m
+        }
+
+        fun runs(ri: Int): List<Run> = runsOf.getOrPut(ri) { runs(d.routes[ri], date) }
+        private fun isFar(id: String) = far.getOrPut(id) { d.places[id]?.let { p -> (meters(UM_CENTRE, p) ?: 0) > FAR_M } ?: false }
+
+        /** Every ride from stop index [i] of route [ri]'s run [k]: on to each later stop (and the loop cases [ride] allows). */
+        fun ridesAt(ri: Int, k: Int, i: Int): List<Ride> {
+            val r = d.routes[ri]
+            val rs = runs(ri)
+            val run = rs[k]
+            if (i < run.first || i >= r.stops.size - 1) return emptyList()
+            val out = ArrayList<Ride>()
+            val reached = HashSet<String>()
+            reached.add(r.stops[i])
+            // a bus ride between two stops far from UM is left out (no trip from or to UM needs it); a train ride is not
+            val farFrom = !r.isRail && isFar(r.stops[i])
+            for (j in i + 1 until r.stops.size) if (reached.add(r.stops[j])) {
+                if (farFrom && isFar(r.stops[j])) continue
+                out.add(Ride(r, i, j, run.at(i), run.at(j) + run.wait, run.wait))
+            }
+            if (r.frequent && r.loop) {
+                for (j in 1 until i) if (reached.add(r.stops[j])) {
+                    out.add(Ride(r, i, j, run.at(i), run.end + r.offsets[j] - r.offsets[0] + run.wait, run.wait))
+                }
+            } else {
+                val next = rs.getOrNull(k + 1)
+                if (r.loop && next != null && next.first == 0 && next.start - run.end in 0..STAY_ON_MAX_WAIT) {
+                    for (j in 1 until r.stops.size) if (reached.add(r.stops[j])) out.add(Ride(r, i, j, run.at(i), next.at(j)))
+                }
+            }
+            out.removeAll { it.arrive < it.depart }
+            return out
+        }
+
+        fun ridesAt(b: Boarding): List<Ride> = ridesAt(b.ri, b.k, b.i)
+
+        /** Everything leaving [stop], soonest first. */
+        fun boardings(stop: String): List<Boarding> = boardMemo.getOrPut(stop) {
+            val out = ArrayList<Boarding>()
+            for ((ri, i) in at[stop].orEmpty()) {
+                val r = d.routes[ri]
+                if (i >= r.stops.size - 1) continue
+                runs(ri).forEachIndexed { k, run -> if (i >= run.first) out.add(Boarding(ri, k, i, run.at(i))) }
+            }
+            out.sortBy { it.depart }
+            out
+        }
+
+        /** Every ride that starts at [stop], soonest first. */
+        fun from(stop: String): List<Ride> = fromMemo.getOrPut(stop) { boardings(stop).flatMap { ridesAt(it) } }
+
+        /** Every ride that ends at [stop]. */
+        fun to(stop: String): List<Ride> = toMemo.getOrPut(stop) {
+            val out = ArrayList<Ride>()
+            for (ri in at[stop].orEmpty().map { it.first }.distinct()) {
+                val r = d.routes[ri]
+                val rs = runs(ri)
+                if (r.loop) {
+                    // loops: the general rule (staying on into the next trip), kept to this stop
+                    for (k in rs.indices) for (i in 0 until r.stops.size - 1) ridesAt(ri, k, i).filterTo(out) { r.stops[it.toIdx] == stop }
+                    continue
+                }
+                for (j in r.stops.indices) {
+                    if (r.stops[j] != stop) continue
+                    for (i in 0 until j) {
+                        // a ride i → j exists when j is the first time this stop comes after i (as in [ridesAt])
+                        if ((i until j).any { r.stops[it] == stop }) continue
+                        if (!r.isRail && isFar(r.stops[i]) && isFar(stop)) continue
+                        for (run in rs) if (i >= run.first) {
+                            val ride = Ride(r, i, j, run.at(i), run.at(j) + run.wait, run.wait)
+                            if (ride.arrive >= ride.depart) out.add(ride)
+                        }
+                    }
+                }
+            }
+            out
+        }
     }
     @Volatile private var ridesCache: DayRides? = null
 
     private fun day(d: Data, date: LocalDate): DayRides {
         ridesCache?.let { if (it.d === d && it.date == date) return it }
-        return DayRides(d, date, computeRides(d, date)).also { ridesCache = it }
+        return DayRides(d, date).also { ridesCache = it }
     }
 
-    /** Every ride on [date]: each trip, from each stop to each later stop (and the loop cases [ride] allows). */
-    fun allRides(d: Data, date: LocalDate): List<Ride> = day(d, date).all
+    /** Every ride from [stop] on [date], soonest first (kept for the day, like the rest of the planner's rides). */
+    fun ridesFrom(d: Data, date: LocalDate, stop: String): List<Ride> = day(d, date).from(stop)
 
-    /** A ride between two stops both this far from UM is left out: no trip from or to UM needs it (and it keeps the
-     *  day's rides few enough for a phone now that long Rapid KL routes keep all their stops). */
+    /** A bus ride between two stops both this far from UM is left out: no trip from or to UM needs it (and it keeps
+     *  the day's rides few enough for a phone now that long Rapid KL routes keep all their stops). Trains keep them. */
     private const val FAR_M = 5000
     private val UM_CENTRE = Place("", "", false, "", "", 3.121085, 101.653628)
-
-    private fun computeRides(d: Data, date: LocalDate): List<Ride> {
-        val far = HashMap<String, Boolean>()
-        fun isFar(id: String) = far.getOrPut(id) { d.places[id]?.let { p -> (meters(UM_CENTRE, p) ?: 0) > FAR_M } ?: false }
-        val out = ArrayList<Ride>()
-        for (r in d.routes) {
-            val rs = runs(r, date)
-            for ((k, run) in rs.withIndex()) {
-                for (i in run.first until r.stops.size - 1) {
-                    val reached = HashSet<String>()
-                    reached.add(r.stops[i])
-                    val farFrom = isFar(r.stops[i])
-                    for (j in i + 1 until r.stops.size) if (reached.add(r.stops[j])) {
-                        if (farFrom && isFar(r.stops[j])) continue
-                        out.add(Ride(r, i, j, run.at(i), run.at(j) + run.wait, run.wait))
-                    }
-                    if (r.frequent && r.loop) {
-                        for (j in 1 until i) if (reached.add(r.stops[j])) {
-                            out.add(Ride(r, i, j, run.at(i), run.end + r.offsets[j] - r.offsets[0] + run.wait, run.wait))
-                        }
-                        continue
-                    }
-                    val next = rs.getOrNull(k + 1)
-                    if (r.loop && next != null && next.first == 0 && next.start - run.end in 0..STAY_ON_MAX_WAIT) {
-                        for (j in 1 until r.stops.size) if (reached.add(r.stops[j])) out.add(Ride(r, i, j, run.at(i), next.at(j)))
-                    }
-                }
-            }
-        }
-        return out.filter { it.arrive >= it.depart }
-    }
 
     /** Stops to get on or off at for [p], with the walking minutes and metres between them (0 for the stop itself). */
     private fun access(d: Data, p: Place): Map<String, Pair<Int, Int?>> {
@@ -469,12 +537,20 @@ object ShuttleModel {
         return out
     }
 
-    /** Stops close enough to change buses on foot, with the walking minutes (a stop to itself: 0). */
+    /**
+     * Stops close enough to change on foot, with the walking minutes (a stop to itself: 0). Between two stations
+     * only the hand-checked changes count ([Transit.links], from the official map); a bus stop is still any stop
+     * within a short walk.
+     */
     private fun changes(d: Data, stop: String): List<Pair<String, Int>> {
         val a = d.places[stop] ?: return listOf(Pair(stop, 0))
         val out = arrayListOf(Pair(stop, 0))
+        for (l in d.transit.linksOf(stop)) {
+            val o = l.other(stop)
+            if (o in d.places && out.none { it.first == o }) out.add(Pair(o, l.walk))
+        }
         for (s in d.places.values) {
-            if (!s.isStop || s.id == stop) continue
+            if (!s.isStop || s.id == stop || (a.isRail && s.isRail) || out.any { it.first == s.id }) continue
             val w = walkEstimate(a, s) ?: continue
             if (w.first <= CHANGE_M * WALK_DETOUR) out.add(Pair(s.id, w.second))
         }
@@ -492,9 +568,9 @@ object ShuttleModel {
         val onAt = access(d, from)
         val offAt = access(d, to)
         // only rides that start near the origin (first buses), and that end near the destination (second buses)
-        val rides = onAt.keys.flatMap { day.byFrom[it].orEmpty() }
+        val rides = onAt.keys.flatMap { day.from(it) }
         // second buses: only rides that end near the destination, by the stop you get on
-        val byBoard = offAt.keys.flatMap { day.byTo[it].orEmpty() }.groupBy { it.route.stops[it.fromIdx] }
+        val byBoard = offAt.keys.flatMap { day.to(it) }.groupBy { it.route.stops[it.fromIdx] }
         // first buses worth trying: around the asked time (keeps the search small)
         fun near(r: Ride) = if (arriveBy) r.depart in time - 240..time else r.depart in time - 30..time + 240
         val cand = ArrayList<Journey>()
@@ -528,11 +604,14 @@ object ShuttleModel {
 
         val directs = rides.filter { it.route.stops[it.fromIdx] in onAt && it.route.stops[it.toIdx] in offAt }
         for (r in directs) cand.add(build(r, null, null))
+        // first buses for trips with a change: a train line gives thousands, so of those that leave within the same
+        // 10 minutes for the same stop, only the soonest to get there (a later one changes nothing)
+        val firsts = rides.filter { near(it) && it.route.stops[it.toIdx] !in offAt }
+            .groupBy { Triple(it.route.stops[it.fromIdx], it.route.stops[it.toIdx], Math.floorDiv(it.depart, 10)) }
+            .values.map { g -> g.minByOrNull { it.arrive }!! }
         // one change: first bus to x, walk to x' (or stay at x), second bus on to the destination
-        for (r1 in rides) {
-            if (r1.route.stops[r1.fromIdx] !in onAt || !near(r1)) continue
+        for (r1 in firsts) {
             val x = r1.route.stops[r1.toIdx]
-            if (x in offAt) continue   // that is a direct journey
             for ((x2, w) in changeMemo.getOrPut(x) { changes(d, x) }) {
                 val ready = r1.arrive + w + CHANGE_MIN
                 // the first second bus you can make (any route but the same one, which would just be staying on)
@@ -542,42 +621,58 @@ object ShuttleModel {
                 cand.add(build(r1, Pair(x2, w), r2))
             }
         }
-        // no bus with one change at most: try two (TAZ → UM Central → KK13 → T790 to Mid Valley). Only then, as it
-        // looks at many more rides: each first bus, the soonest middle buses after it, then the last bus.
-        if (cand.none { !it.walkOnly && (if (arriveBy) it.arrive <= time else it.depart >= time) }) {
+        // two changes (TAZ → UM Central → KK13 → T790 to Mid Valley; bus, Kelana Jaya line, Monorail): each first
+        // bus, the soonest middle buses after it, then the last bus. Always tried now: with trains, two changes are
+        // often quicker than one, and one first bus per stop and 20 minutes keeps it quick
+        run {
+            // only worth it when it beats the best trip so far: arrives sooner (leave at) or leaves later (arrive by)
+            val sofar = cand.filter { !it.walkOnly && (if (arriveBy) it.arrive <= time else it.depart >= time) }
+            val arriveBound = if (arriveBy) Int.MAX_VALUE else sofar.minOfOrNull { it.arrive } ?: Int.MAX_VALUE
+            val departBound = if (arriveBy) sofar.maxOfOrNull { it.depart } ?: Int.MIN_VALUE else Int.MIN_VALUE
             val lastBySorted = byBoard.mapValues { (_, v) -> v.sortedBy { it.depart } }
             fun firstAfter(list: List<Ride>, t: Int): Int {
                 var lo = 0; var hi = list.size
                 while (lo < hi) { val m = (lo + hi) / 2; if (list[m].depart < t) lo = m + 1 else hi = m }
                 return lo
             }
-            for (r1 in rides) {
-                if (!near(r1)) continue
+            fun firstBoardingAfter(list: List<Boarding>, t: Int): Int {
+                var lo = 0; var hi = list.size
+                while (lo < hi) { val m = (lo + hi) / 2; if (list[m].depart < t) lo = m + 1 else hi = m }
+                return lo
+            }
+            // the same first stop, stop to change at and 20 minutes: one first bus is enough
+            val firsts2 = firsts.groupBy { Triple(it.route.stops[it.fromIdx], it.route.stops[it.toIdx], Math.floorDiv(it.depart, 20)) }
+                .values.map { g -> g.minByOrNull { it.arrive }!! }
+            for (r1 in firsts2) {
+                if (r1.arrive >= arriveBound || r1.depart - onAt.getValue(r1.route.stops[r1.fromIdx]).first <= departBound) continue
                 val x = r1.route.stops[r1.toIdx]
-                if (x in offAt) continue
                 for ((x2, w1) in changeMemo.getOrPut(x) { changes(d, x) }) {
-                    val mids = day.byFromSorted[x2] ?: continue
+                    val mids = day.boardings(x2)
+                    if (mids.isEmpty()) continue
                     val ready1 = r1.arrive + w1 + CHANGE_MIN
                     var seen = 0
                     var best: Journey? = null
-                    for (k in firstAfter(mids, ready1) until mids.size) {
-                        val r2 = mids[k]
-                        if (r2.depart - ready1 > 60 || ++seen > 60) break
-                        if (r2.route.id == r1.route.id) continue
-                        val y = r2.route.stops[r2.toIdx]
-                        if (y in offAt) continue
-                        for ((y2, w2) in changeMemo.getOrPut(y) { changes(d, y) }) {
-                            val lasts = lastBySorted[y2] ?: continue
-                            val ready2 = r2.arrive + w2 + CHANGE_MIN
-                            var r3: Ride? = null
-                            for (m in firstAfter(lasts, ready2) until minOf(lasts.size, firstAfter(lasts, ready2) + 40)) {
-                                val c = lasts[m]
-                                if (c.route.id == r2.route.id || c.route.id == r1.route.id) continue
-                                if (r3 == null || c.arrive < r3.arrive) r3 = c
+                    for (k in firstBoardingAfter(mids, ready1) until mids.size) {
+                        val b = mids[k]
+                        if (b.depart - ready1 > 60 || ++seen > 60 || b.depart >= arriveBound) break
+                        if (d.routes[b.ri].id == r1.route.id) continue
+                        for (r2 in day.ridesAt(b)) {
+                            val y = r2.route.stops[r2.toIdx]
+                            if (y in offAt || r2.arrive >= arriveBound) continue
+                            for ((y2, w2) in changeMemo.getOrPut(y) { changes(d, y) }) {
+                                val lasts = lastBySorted[y2] ?: continue
+                                val ready2 = r2.arrive + w2 + CHANGE_MIN
+                                var r3: Ride? = null
+                                val s0 = firstAfter(lasts, ready2)
+                                for (m in s0 until minOf(lasts.size, s0 + 40)) {
+                                    val c = lasts[m]
+                                    if (c.route.id == r2.route.id || c.route.id == r1.route.id) continue
+                                    if (r3 == null || c.arrive < r3.arrive) r3 = c
+                                }
+                                if (r3 == null || r3.arrive >= arriveBound) continue
+                                if (best != null && r3.arrive >= best.arrive) continue
+                                best = build(r1, Pair(x2, w1), r2, Pair(y2, w2), r3)
                             }
-                            if (r3 == null) continue
-                            val j = build(r1, Pair(x2, w1), r2, Pair(y2, w2), r3)
-                            if (best == null || j.arrive < best.arrive) best = j
                         }
                     }
                     best?.let { cand.add(it) }
@@ -586,14 +681,17 @@ object ShuttleModel {
         }
         val inTime = cand.filter { if (arriveBy) it.arrive <= time else it.depart >= time }
         // drop journeys another one beats: leaves no earlier and arrives no later, with no more buses
-        val kept = inTime.filter { j ->
-            inTime.none { o -> o !== j && o.depart >= j.depart && o.arrive <= j.arrive && o.buses.size <= j.buses.size &&
-                (o.depart > j.depart || o.arrive < j.arrive || o.buses.size < j.buses.size) }
+        val dep = IntArray(inTime.size) { inTime[it].depart }
+        val arr = IntArray(inTime.size) { inTime[it].arrive }
+        val nb = IntArray(inTime.size) { inTime[it].buses.size }
+        val kept = inTime.filterIndexed { a, _ ->
+            (inTime.indices).none { o -> o != a && dep[o] >= dep[a] && arr[o] <= arr[a] && nb[o] <= nb[a] &&
+                (dep[o] > dep[a] || arr[o] < arr[a] || nb[o] < nb[a]) }
         }.distinctBy { it.key }
             // the same bus trips, boarded or left at a neighbouring stop: keep the one with the least walking
             .sortedWith(compareBy<Journey> { j -> j.legs.filterIsInstance<Leg.Walk>().sumOf { it.end - it.start } }.thenBy { it.arrive })
             .distinctBy { j -> j.buses.joinToString("|") { it.ride.trip } }
-        var out = kept.sortedWith(order(arriveBy)).take(max)
+        var out = kept.sortedWith(order(d, arriveBy)).take(max)
 
         val w = walkEstimate(from, to)
         if (w != null) {
@@ -607,10 +705,138 @@ object ShuttleModel {
         return out.filter { it.arrive - it.depart <= minOf(best * 2, best + 45).coerceAtLeast(best + 10) }
     }
 
-    /** Trips in the order they are listed: by arrival (leave at / now), or latest departure first (arrive by). */
-    private fun order(arriveBy: Boolean): Comparator<Journey> =
-        if (arriveBy) compareByDescending<Journey> { it.depart }.thenBy { it.arrive }
-        else compareBy<Journey> { it.arrive }.thenByDescending { it.depart }
+    /**
+     * Trips in the order they are listed: by arrival (leave at / now), or latest departure first (arrive by); then
+     * fewer changes, then the lower fare when fares are known (none are yet), then leaving later.
+     */
+    private fun order(d: Data, arriveBy: Boolean): Comparator<Journey> {
+        val fareOf = HashMap<String, Int>()
+        fun fare(j: Journey) = fareOf.getOrPut(j.key) { fare(d, j).total ?: Int.MAX_VALUE }
+        return if (arriveBy) compareByDescending<Journey> { it.depart }.thenBy { it.arrive }.thenBy { it.buses.size }.thenBy { fare(it) }
+        else compareBy<Journey> { it.arrive }.thenBy { it.buses.size }.thenBy { fare(it) }.thenByDescending { it.depart }
+    }
+
+    // ------------------------------------------------------------------ fares (on hold: the list ships empty)
+
+    /** One paid stretch of a journey: train from station [from] to [to] on one fare, and its fare when known. */
+    class PaidPart(val from: String, val to: String, val operator: String, val fare: Transit.FareLeg?) {
+        val known: Boolean get() = fare?.tng != null
+    }
+
+    /**
+     * A journey's fare as its paid parts, one per stretch on one fare: Rapid KL's lines are one fare, changes at
+     * connecting stations included; another operator (KTM) is a new fare. Empty when no fares are loaded: the fare
+     * row is then not shown.
+     */
+    class Fare(val parts: List<PaidPart>) {
+        val shown: Boolean get() = parts.isNotEmpty()
+        /** The Touch 'n Go total in sen, or null when any part is not known. */
+        val total: Int? get() = if (parts.isEmpty() || parts.any { !it.known }) null else parts.sumOf { it.fare!!.tng!! }
+        /** The student total, or null when any part has no student fare. */
+        val student: Int? get() = if (parts.isEmpty() || parts.any { it.fare?.student == null }) null else parts.sumOf { it.fare!!.student!! }
+    }
+
+    /** Which fare system a train line belongs to: Rapid KL ("rapid") or KTM ("ktm"). */
+    fun fareSystem(r: Route): String = if (r.id.startsWith("KTM")) "ktm" else "rapid"
+
+    fun fare(d: Data, j: Journey): Fare {
+        if (!d.transit.faresOn) return Fare(emptyList())
+        val parts = ArrayList<PaidPart>()
+        var start: String? = null
+        var end = ""
+        var sys = ""
+        fun close() {
+            val s = start ?: return
+            parts.add(PaidPart(s, end, sys, d.transit.fare(s, end)))
+            start = null
+        }
+        for (l in j.legs) {
+            when (l) {
+                is Leg.Bus -> {
+                    val r = l.ride.route
+                    if (!r.isRail) { close(); continue }
+                    val s = fareSystem(r)
+                    if (start != null && s != sys) close()
+                    if (start == null) { start = r.stops[l.ride.fromIdx]; sys = s }
+                    end = r.stops[l.ride.toIdx]
+                }
+                // a walk between two stations of the same system stays on the fare (connecting stations); any other walk ends it
+                is Leg.Walk -> if (start != null && !(l.from.isRail && l.to.isRail && d.transit.link(l.from.id, l.to.id) != null)) close()
+            }
+        }
+        close()
+        return Fare(parts)
+    }
+
+    fun rm(sen: Int): String = "RM %d.%02d".format(sen / 100, sen % 100)
+
+    /** The collapsed fare row: "RM 4.40 · student RM 2.20", "from RM 1.80", or "Fare shown at the gate". */
+    fun fareSummary(f: Fare): String {
+        val t = f.total
+        if (t != null) return rm(t) + (f.student?.let { " · student ${rm(it)}" } ?: "")
+        val known = f.parts.mapNotNull { it.fare?.tng }
+        return if (known.isEmpty()) "Fare shown at the gate" else "from ${rm(known.sum())}"
+    }
+
+    /** The breakdown shown on tap: a block per paid part ("New fare at <station>" from the second), then totals and the source. */
+    fun fareBreakdown(d: Data, f: Fare): List<String> {
+        fun name(id: String) = d.places[id]?.name ?: id
+        val out = ArrayList<String>()
+        f.parts.forEachIndexed { i, p ->
+            val head = (if (i > 0) "New fare at ${name(p.from)}: " else "") + "${name(p.from)} → ${name(p.to)}"
+            val fl = p.fare
+            out.add("$head  " + (fl?.tng?.let { rm(it) } ?: "Fare shown at the gate"))
+            if (fl?.tng != null) out.add(when {
+                fl.student != null -> "Student concession  −${rm(fl.tng - fl.student)}"
+                fl.concession == null -> "No student fare"
+                else -> "Student concession: check in PULSE"
+            })
+        }
+        if (f.parts.size == 1 && f.parts[0].known) {
+            f.student?.let { out.add("You pay (concession)  ${rm(it)}") }
+        } else if (f.parts.size > 1) {
+            out.add("Total (Touch 'n Go)  " + (f.total?.let { rm(it) } ?: fareSummary(f)))
+            f.student?.let { out.add("Total (concession)  ${rm(it)}") }
+        }
+        val src = f.parts.mapNotNull { it.fare }.map { listOf(it.source.ifEmpty { d.transit.fareSource }, it.checked).filter { s -> s.isNotEmpty() }.joinToString(", checked ") }
+            .filter { it.isNotEmpty() }.distinct()
+        if (src.isNotEmpty()) out.add(src.joinToString(" · "))
+        return out
+    }
+
+    // ------------------------------------------------------------------ step text for trains
+
+    /** "Kelana Jaya line towards Gombak · Platform 1 · 4 stops" (platform only when checked by hand). */
+    fun railStep(d: Data, r: Ride): String {
+        val route = r.route
+        val n = r.toIdx - r.fromIdx
+        val station = route.stops[r.fromIdx]
+        val platform = d.transit.platform(station, route.id, route.towards)
+        return route.name.ifEmpty { route.label } +
+            (route.towards.takeIf { it.isNotEmpty() }?.let { " towards $it" } ?: "") +
+            (platform?.let { " · Platform $it" } ?: "") +
+            (if (n > 0) " · $n stop${if (n == 1) "" else "s"}" else "")
+    }
+
+    /**
+     * A walk between two stations that is a change of line: "Change to the Kajang line inside the station", or for a
+     * connecting station "Go out through the gates and walk about 5 min through NU Sentral to Monorail KL Sentral"
+     * (and "(you pay a new fare here)" onto another operator's train, once fares are on).
+     * null when the walk is not a listed change.
+     */
+    fun changeStep(d: Data, w: Leg.Walk, prev: Route?, next: Route?): String? {
+        if (!w.from.isRail || !w.to.isRail) return null
+        val l = d.transit.link(w.from.id, w.to.id) ?: return null
+        val line = next?.let { it.name.ifEmpty { it.label } }
+        if (l.inside) return if (line != null) "Change to the $line inside the station" else "Change lines inside the station"
+        val via = l.via.takeIf { it.isNotEmpty() }?.let { " $it" } ?: ""
+        // another operator's train is a new fare (said only once fares are on)
+        val newFare = d.transit.faresOn && prev != null && next != null && fareSystem(prev) != fareSystem(next)
+        return "Go out through the gates and walk about ${w.end - w.start} min$via to ${w.to.name}" + (if (newFare) " (you pay a new fare here)" else "")
+    }
+
+    /** The line chip for a train: its number on the official map ("5"), or "" for a bus. */
+    fun mapNo(r: Route): String = if (r.isRail) r.mapNo else ""
 
     /** The walk sorted in among the buses, not always last (Q6); on a tie it goes first. */
     fun withWalk(buses: List<Journey>, walk: Journey, arriveBy: Boolean): List<Journey> {
