@@ -83,6 +83,8 @@ class ViewerActivity : BaseActivity() {
     private var fallback = false
 
     private fun show() {
+        // a file read in the background can finish after the screen went (rotated, or closed): nothing to show then
+        if (isDestroyed || drawer.isShutdown) return
         drawer.execute { }   // nothing pending from the other view
         try { src?.close() } catch (_: Exception) { }
         src = null; sheetView = null
@@ -106,7 +108,7 @@ class ViewerActivity : BaseActivity() {
             Thread {
                 val grids = try { Sheets.read(file) } catch (t: Throwable) { null }
                 runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     if (grids.isNullOrEmpty()) { fallback = true; show(); Toast.makeText(this, "Shown as values: the sheet view couldn't read this file.", Toast.LENGTH_LONG).show() }
                     else showGrids(grids)
                 }
@@ -123,7 +125,7 @@ class ViewerActivity : BaseActivity() {
                 }
             } catch (t: Throwable) { null }
             runOnUiThread {
-                if (isFinishing) return@runOnUiThread
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (pages == null || pages.count == 0) { fallback = true; show(); Toast.makeText(this, "Shown as text: the page view couldn't read this file.", Toast.LENGTH_LONG).show() }
                 else showPages(pages)
             }
@@ -168,8 +170,10 @@ class ViewerActivity : BaseActivity() {
         fun item(icon: Int, label: String, onTap: () -> Unit) = iconText(icon, label, Type.LABEL, Ui.CYAN, true).apply {
             val d = compoundDrawablesRelative[0]
             setCompoundDrawablesRelative(null, d, null, null); compoundDrawablePadding = dp(2)
-            gravity = Gravity.CENTER; minHeight = dp(Ui.touch(48)); setPadding(dp(4), dp(4), dp(4), dp(4))
+            gravity = Gravity.CENTER; setPadding(dp(4), dp(4), dp(4), dp(4))
             maxLines = 1; isSingleLine = true
+            // after isSingleLine, which sets the height in lines and would undo it
+            minHeight = dp(Ui.touch(48))
             androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this,
                 10, (Type.LABEL * Ui.fontScale).toInt().coerceAtLeast(11), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             background = rippleBg(Ui.BAR, 0, this@ViewerActivity, Radius.MD); isClickable = true
@@ -263,6 +267,7 @@ class ViewerActivity : BaseActivity() {
     /** Draws the pages on screen (and one either side), and frees the rest, so a long file stays light. */
     private fun renderVisible() {
         val s = src ?: return
+        if (drawer.isShutdown) return   // the screen has gone
         val top = vScroll.scrollY; val bottom = top + vScroll.height
         var first = -1
         for ((i, iv) in pages.withIndex()) {
@@ -286,10 +291,10 @@ class ViewerActivity : BaseActivity() {
         message("Opening…")
         Thread {
             val doc = try { OfficeReader.read(file) } catch (t: Throwable) {
-                runOnUiThread { message("This file can't be shown here (${t.javaClass.simpleName}). Try \"Open in…\" to use another app.") }
+                runOnUiThread { if (!isDestroyed) message("This file can't be shown here (${t.javaClass.simpleName}). Try \"Open in…\" to use another app.") }
                 return@Thread
             }
-            runOnUiThread { if (!isFinishing) { if (doc.sheets.isNotEmpty()) showSheets(doc.sheets) else showBlocks(doc) } }
+            runOnUiThread { if (!isFinishing && !isDestroyed) { if (doc.sheets.isNotEmpty()) showSheets(doc.sheets) else showBlocks(doc) } }
         }.start()
     }
 
