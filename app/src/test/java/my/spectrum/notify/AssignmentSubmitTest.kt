@@ -1,6 +1,5 @@
 package my.spectrum.notify
 
-import com.sun.net.httpserver.HttpServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -15,7 +14,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
-import java.net.InetSocketAddress
 import java.net.URLDecoder
 
 /**
@@ -30,7 +28,7 @@ class AssignmentSubmitTest {
 
     // ------------------------------------------------------------ a stand-in Spectrum
 
-    private lateinit var server: HttpServer
+    private lateinit var server: TinyHttp
     private lateinit var site: String
     /** wsfunction to its form fields, in the order they came. */
     private val calls = ArrayList<Pair<String, Map<String, String>>>()
@@ -40,30 +38,28 @@ class AssignmentSubmitTest {
     private var uploadReply: ((Int) -> String)? = null
 
     @Before fun start() {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/webservice/upload.php") { ex ->
-            val body = ex.requestBody.readBytes().toString(Charsets.ISO_8859_1)
+        server = TinyHttp()
+        server.route("/webservice/upload.php") { raw, target ->
+            val body = raw.toString(Charsets.ISO_8859_1)
             uploads += body
-            uploadUrls += ex.requestURI.toString()
-            val out = (uploadReply?.invoke(uploads.size) ?: """[{"component":"user","filearea":"draft","itemid":777,"filename":"x","license":"allrightsreserved","author":"TAN YONG SHENG ."}]""").toByteArray()
-            ex.sendResponseHeaders(200, out.size.toLong()); ex.responseBody.use { it.write(out) }
+            uploadUrls += target
+            (uploadReply?.invoke(uploads.size) ?: """[{"component":"user","filearea":"draft","itemid":777,"filename":"x","license":"allrightsreserved","author":"TAN YONG SHENG ."}]""").toByteArray()
         }
-        server.createContext("/webservice/rest/server.php") { ex ->
-            val form = ex.requestBody.readBytes().toString(Charsets.UTF_8).split('&').filter { it.contains('=') }.associate {
+        server.route("/webservice/rest/server.php") { raw, _ ->
+            val form = raw.toString(Charsets.UTF_8).split('&').filter { it.contains('=') }.associate {
                 URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8")
             }
             val fn = form["wsfunction"].orEmpty()
             calls += fn to form
-            val out = (replies[fn] ?: "[]").toByteArray()
-            ex.sendResponseHeaders(200, out.size.toLong()); ex.responseBody.use { it.write(out) }
+            (replies[fn] ?: "[]").toByteArray()
         }
         server.start()
-        site = "http://127.0.0.1:${server.address.port}"
+        site = "http://127.0.0.1:${server.port}"
         replies["mod_assign_get_submission_status"] =
             """{"lastattempt":{"canedit":true,"submission":{"status":"submitted","plugins":[{"type":"file","fileareas":[{"area":"submission_files","files":[{"filename":"Lab3.pdf"},{"filename":"Lab4.pdf"}]}]}]}}}"""
     }
 
-    @After fun stop() = server.stop(0)
+    @After fun stop() = server.stop()
 
     private fun cfg(drafts: Boolean = true, statement: Boolean = false, maxFiles: Int = 20, maxBytes: Long = 20L * 1024 * 1024, types: List<String> = emptyList()) =
         Assignments.Config(55, 1234, 9, "Lab 3, Lab 4, Lab 5 Submission", 0, true, maxFiles, maxBytes, types, drafts, statement)
@@ -87,7 +83,7 @@ class AssignmentSubmitTest {
         assertEquals(listOf("mod_assign_save_submission", "mod_assign_submit_for_grading", "mod_assign_get_submission_status"), calls.map { it.first })
         assertEquals("777", calls[0].second["plugindata[files_filemanager]"])
         assertEquals("55", calls[0].second["assignmentid"])
-        assertEquals("the app never accepts the statement for you", "0", calls[1].second["acceptsubmissionstatement"])
+        assertEquals("no statement asked, none accepted", "0", calls[1].second["acceptsubmissionstatement"])
         assertEquals("submitted", sent.status?.state)
         assertEquals(listOf("Lab3.pdf", "Lab4.pdf"), sent.status?.files)
         assertEquals("TAN YONG SHENG .", sent.authors["Lab3.pdf"])
@@ -98,11 +94,30 @@ class AssignmentSubmitTest {
         assertEquals(listOf("mod_assign_save_submission", "mod_assign_get_submission_status"), calls.map { it.first })
     }
 
-    @Test fun statementAssignmentStaysADraft() {
+    @Test fun statementWithoutWordingStaysADraft() {
         val c = cfg(statement = true)
         assertEquals(Assignments.Route.DRAFT_THEN_SPECTRUM, Assignments.route(c, true))
         Assignments.send(Moodle(site, "T"), c, Assignments.Route.DRAFT_THEN_SPECTRUM, listOf("a.pdf" to file("a.pdf")))
         assertFalse("no submit for grading", calls.any { it.first == "mod_assign_submit_for_grading" })
+    }
+
+    @Test fun statementSubmitsOnlyAfterYouTickIt() {
+        val c = cfg(statement = true).copy(statementText = "This submission is my own work.")
+        assertEquals(Assignments.Route.SUBMIT, Assignments.route(c, true))
+        try {
+            Assignments.send(Moodle(site, "T"), c, Assignments.Route.SUBMIT, listOf("a.pdf" to file("a.pdf")))
+            fail("sent without the tick")
+        } catch (_: IllegalArgumentException) {}
+        assertTrue("nothing uploaded before the tick", uploads.isEmpty() && calls.isEmpty())
+
+        Assignments.send(Moodle(site, "T"), c, Assignments.Route.SUBMIT, listOf("a.pdf" to file("a.pdf")), accepted = true)
+        val submit = calls.single { it.first == "mod_assign_submit_for_grading" }
+        assertEquals("your tick is sent", "1", submit.second["acceptsubmissionstatement"])
+    }
+
+    @Test fun tickIsNotSentWhenNoStatementIsAsked() {
+        Assignments.send(Moodle(site, "T"), cfg(), Assignments.Route.SUBMIT, listOf("a.pdf" to file("a.pdf")), accepted = true)
+        assertEquals("0", calls.single { it.first == "mod_assign_submit_for_grading" }.second["acceptsubmissionstatement"])
     }
 
     @Test fun refusedSaveIsAnError() {
@@ -143,6 +158,9 @@ class AssignmentSubmitTest {
         assertEquals(Assignments.Route.SUBMIT, Assignments.route(cfg(), true))
         assertEquals(Assignments.Route.SPECTRUM_ONLY, Assignments.route(cfg(), false))
         assertEquals(Assignments.Route.SPECTRUM_ONLY, Assignments.route(cfg(drafts = false, statement = true), true))
+        assertEquals("no Submit button: saving hands in, so the statement stays on Spectrum",
+            Assignments.Route.SPECTRUM_ONLY, Assignments.route(cfg(drafts = false, statement = true).copy(statementText = "Mine."), true))
+        assertEquals(Assignments.Route.SUBMIT, Assignments.route(cfg(statement = true).copy(statementText = "Mine."), true))
         assertEquals(Assignments.Route.SPECTRUM_ONLY, Assignments.route(cfg().copy(fileSubmissions = false), true))
     }
 
@@ -165,6 +183,15 @@ class AssignmentSubmitTest {
         assertEquals(listOf(".pdf", ".docx"), byInstance.types)
         assertEquals(55, Assignments.findAssignment(resp, 0, Assignments.cmidOf("https://spectrum.um.edu.my/mod/assign/view.php?id=1234"))!!.id)
         assertNull(Assignments.findAssignment(resp, 99, 99))
+    }
+
+    @Test fun readsStatementWording() {
+        val resp = JSONObject("""{"courses":[{"id":9,"assignments":[{"id":56,"cmid":1300,"name":"Essay","submissiondrafts":1,
+            "requiresubmissionstatement":1,"submissionstatement":"<p>This submission is my own work, except where I have acknowledged the use of the works of other people.</p><p>I&#39;ve read the rules.</p>"}]}]}""")
+        val c = Assignments.findAssignment(resp, 56, 0)!!
+        assertTrue(c.statement)
+        assertEquals("This submission is my own work, except where I have acknowledged the use of the works of other people.\nI've read the rules.", c.statementText)
+        assertEquals("", Assignments.plainText(""))
     }
 
     @Test fun readsStatus() {

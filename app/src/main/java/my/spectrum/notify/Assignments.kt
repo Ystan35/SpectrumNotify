@@ -11,8 +11,9 @@ import java.util.Locale
  * mod_assign_submit_for_grading sends it when the assignment has a Submit button. Spectrum sets each file's author
  * itself, from your Spectrum name, and the licence stays its default (All rights reserved).
  *
- * The app never accepts a "this is my own work" statement for you: an assignment that asks for one is saved as a
- * draft (or left to Spectrum's page) for you to confirm there.
+ * The app never accepts a "this is my own work" statement on its own: when an assignment asks for one, the app shows
+ * Spectrum's wording and sends acceptsubmissionstatement=1 only after you tick the box yourself. Without Spectrum's
+ * wording, the files are saved as a draft (or left to Spectrum's page) for you to confirm there.
  */
 object Assignments {
 
@@ -31,6 +32,8 @@ object Assignments {
         val drafts: Boolean,
         /** "Require that students accept the submission statement". */
         val statement: Boolean,
+        /** The statement's wording as Spectrum sends it (plain text); empty when Spectrum sent none. */
+        val statementText: String = "",
     )
 
     /** Your submission as Spectrum has it now, from mod_assign_get_submission_status. */
@@ -58,7 +61,8 @@ object Assignments {
         !uploadsAllowed || !cfg.fileSubmissions -> Route.SPECTRUM_ONLY
         // without a Submit button, saving IS handing in: Spectrum's form asks for the statement at that point
         cfg.statement && !cfg.drafts -> Route.SPECTRUM_ONLY
-        cfg.statement -> Route.DRAFT_THEN_SPECTRUM
+        // you can only confirm wording you can read, so without Spectrum's wording it stays a draft
+        cfg.statement && cfg.statementText.isBlank() -> Route.DRAFT_THEN_SPECTRUM
         else -> Route.SUBMIT
     }
 
@@ -81,6 +85,7 @@ object Assignments {
             a.optLong("id"), a.optLong("cmid"), a.optLong("course", courseId).takeIf { it != 0L } ?: courseId,
             unesc(a.str("name")), a.optLong("duedate"), enabled, maxFiles, maxBytes, types,
             a.optInt("submissiondrafts") == 1, a.optInt("requiresubmissionstatement") == 1,
+            plainText(a.str("submissionstatement")),
         )
     }
 
@@ -91,6 +96,11 @@ object Assignments {
         }
         return null
     }
+
+    /** Spectrum's formatted text (HTML) as plain text: paragraphs and line breaks kept, tags dropped. */
+    fun plainText(html: String): String = unesc(
+        html.replace(Regex("(?i)<br\\s*/?>|</p>|</div>|</li>"), "\n").replace(Regex("<[^>]*>"), ""),
+    ).lines().map { it.replace(Regex("\\s+"), " ").trim() }.filter { it.isNotEmpty() }.joinToString("\n")
 
     fun parseStatus(resp: JSONObject): Status {
         val last = resp.optJSONObject("lastattempt") ?: JSONObject()
@@ -179,9 +189,12 @@ object Assignments {
     /**
      * Sends [files] (name to file) for [cfg] along [route] (SUBMIT or DRAFT_THEN_SPECTRUM). Spectrum replaces the
      * files in your submission with these. Throws MoodleException with Spectrum's message when a step is refused.
+     * [accepted] is true only when you ticked the statement box yourself; an assignment that asks for the statement is
+     * not submitted without it (nothing is uploaded).
      */
-    fun send(api: Moodle, cfg: Config, route: Route, files: List<Pair<String, File>>, progress: (String) -> Unit = {}): Sent {
+    fun send(api: Moodle, cfg: Config, route: Route, files: List<Pair<String, File>>, accepted: Boolean = false, progress: (String) -> Unit = {}): Sent {
         require(route != Route.SPECTRUM_ONLY) { "nothing to send on this route" }
+        require(!(route == Route.SUBMIT && cfg.drafts && cfg.statement && !accepted)) { "tick the statement before submitting" }
         var itemid = 0L
         val authors = LinkedHashMap<String, String>()
         files.forEachIndexed { i, (name, f) ->
@@ -198,7 +211,7 @@ object Assignments {
         )))
         if (route == Route.SUBMIT && cfg.drafts) {
             progress("Submitting for grading")
-            warnings("submit", api.call("mod_assign_submit_for_grading", mapOf("assignmentid" to cfg.id, "acceptsubmissionstatement" to 0)))
+            warnings("submit", api.call("mod_assign_submit_for_grading", mapOf("assignmentid" to cfg.id, "acceptsubmissionstatement" to if (cfg.statement && accepted) 1 else 0)))
         }
         val status = try { parseStatus(api.obj("mod_assign_get_submission_status", mapOf("assignid" to cfg.id))) } catch (_: Exception) { null }
         return Sent(route, status, authors)

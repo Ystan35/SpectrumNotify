@@ -9,9 +9,9 @@ Hand in assignment files from the app.
 - **Save as:** rename each file before it goes; the extension stays, and characters Spectrum can't take are removed.
 - **Preview:** PDFs, Office files and now pictures open in the app's viewer.
 - **Author:** Spectrum sets each file's author from your Spectrum name, as on its own upload form, and the licence stays its default (All rights reserved). After sending, the app shows the author Spectrum stored.
-- **Send to Spectrum:** Submit uploads the files, saves them in your submission (they replace what was there) and submits for grading when the assignment has a Submit button. An assignment that asks you to confirm the work is your own is saved as a draft for you to confirm on Spectrum; the app never confirms it for you. If Spectrum doesn't take uploads from apps, the files are saved and Spectrum's page opens.
+- **Send to Spectrum:** Submit uploads the files, saves them in your submission (they replace what was there) and submits for grading when the assignment has a Submit button. An assignment that asks you to confirm the work is your own shows Spectrum's statement with an unticked box; Submit waits until you tick it yourself, and the box is never remembered. If Spectrum doesn't send the statement's wording, or the assignment has no Submit button, the files are saved as a draft or left for Spectrum's page so you confirm there. If Spectrum doesn't take uploads from apps, the files are saved and Spectrum's page opens.
 - **Backup in sn doc:** every file you send is also kept in Documents/sn doc/<course code> (e.g. sn doc/WIX1003), where the Files app shows it. Save to sn doc only keeps them without sending. The app never deletes these copies.
-- **Behind the scenes:** tests check the names, the limits, the routes and a whole send against a stand-in Spectrum (upload, save, submit, author read back). Nothing was sent to the real Spectrum.
+- **Behind the scenes:** tests check the names, the limits, the routes and a whole send against a stand-in Spectrum (upload, save, submit, author read back, the statement sent only after your tick). Nothing was sent to the real Spectrum.
 
 ## 0.43.0 (versionCode 113)
 Walk me there: turn-by-turn walking around UM, along the real footpaths, offline.

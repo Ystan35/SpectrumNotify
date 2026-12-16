@@ -46,6 +46,7 @@ class SubmitActivity : BaseActivity() {
     private lateinit var statusBox: LinearLayout
     private lateinit var filesBox: LinearLayout
     private lateinit var problemsTv: TextView
+    private lateinit var statementBox: LinearLayout
     private lateinit var submitBtn: TextView
     private lateinit var dir: File
     private var course = ""
@@ -55,6 +56,8 @@ class SubmitActivity : BaseActivity() {
     private var uploadsAllowed: Boolean? = null
     private var siteMax = 0L
     private var busy = false
+    /** Set only by your own tick on the statement box; never remembered between visits. */
+    private var accepted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,6 +84,8 @@ class SubmitActivity : BaseActivity() {
         filesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(filesBox)
         problemsTv = col.label("", Type.CAPTION, Ui.RED, 8)
+        statementBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(statementBox)
         col.btn("Add a file") { pick() }
         col.btn("Scan pages to PDF") { scan() }
         submitBtn = col.btn("Submit to Spectrum", Emphasis.PRIMARY) { submit() }
@@ -142,7 +147,7 @@ class SubmitActivity : BaseActivity() {
         if (limits.isNotEmpty()) statusBox.label("Spectrum takes " + limits.joinToString(" · "), Type.CAPTION, Ui.DIM, 2)
         when (Assignments.route(c, uploadsAllowed == true)) {
             Assignments.Route.SUBMIT -> {}
-            Assignments.Route.DRAFT_THEN_SPECTRUM -> statusBox.label("This assignment asks you to confirm the work is your own. The app saves your files on Spectrum as a draft; you confirm and submit on Spectrum's page.", Type.CAPTION, Ui.ORANGE, 6)
+            Assignments.Route.DRAFT_THEN_SPECTRUM -> statusBox.label("This assignment asks you to confirm the work is your own, but Spectrum didn't send the statement's wording. The app saves your files on Spectrum as a draft; you confirm and submit on Spectrum's page.", Type.CAPTION, Ui.ORANGE, 6)
             Assignments.Route.SPECTRUM_ONLY -> statusBox.label(
                 if (uploadsAllowed != true) "Spectrum doesn't take uploads from apps, so the files are saved to ${SnDoc.ROOT} and Spectrum's page opens for you to upload them."
                 else if (!c.fileSubmissions) "This assignment doesn't take files on Spectrum."
@@ -151,7 +156,25 @@ class SubmitActivity : BaseActivity() {
             )
         }
         if (st != null && !st.canEdit) statusBox.label("Spectrum doesn't allow changes to this submission now (closed or already graded).", Type.CAPTION, Ui.RED, 6)
+        drawStatement(c)
         drawFiles()
+    }
+
+    /** Spectrum's own-work statement with an unticked box. Submitting waits until you tick it yourself. */
+    private fun drawStatement(c: Assignments.Config) {
+        statementBox.removeAllViews()
+        accepted = false
+        if (!c.statement || Assignments.route(c, uploadsAllowed == true) != Assignments.Route.SUBMIT) return
+        statementBox.label("Spectrum asks you to confirm this before you submit:", Type.CAPTION, Ui.DIM, 10)
+        statementBox.label(c.statementText, Type.BODY, Ui.TEXT, 4)
+        statementBox.addView(android.widget.CheckBox(this).apply {
+            text = "I confirm this statement"
+            textSize = Type.BODY * Ui.fontScale
+            setTextColor(Ui.TEXT)
+            minHeight = dp(Ui.touch(48))
+            isChecked = false
+            setOnCheckedChangeListener { _, on -> accepted = on; drawFiles() }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
     // ------------------------------------------------------------ the files
@@ -188,7 +211,8 @@ class SubmitActivity : BaseActivity() {
             Assignments.Route.SPECTRUM_ONLY -> "Save and open Spectrum"
             else -> "Submit to Spectrum"
         }
-        val canSend = !busy && list.isNotEmpty() && probs.isEmpty() && cfg != null && status?.canEdit != false
+        val needsTick = route == Assignments.Route.SUBMIT && cfg?.statement == true && cfg?.drafts == true
+        val canSend = !busy && list.isNotEmpty() && probs.isEmpty() && cfg != null && status?.canEdit != false && (!needsTick || accepted)
         submitBtn.isEnabled = canSend
         submitBtn.alpha = if (canSend) 1f else 0.45f
     }
@@ -289,7 +313,8 @@ class SubmitActivity : BaseActivity() {
         if (list.isEmpty() || busy) return
         val route = Assignments.route(c, uploadsAllowed == true)
         if (route == Assignments.Route.SPECTRUM_ONLY) { backupOnly(openSpectrum = true); return }
-        val what = if (route == Assignments.Route.SUBMIT && c.drafts) "submit them for grading" else "save them in your submission"
+        if (route == Assignments.Route.SUBMIT && c.drafts && c.statement && !accepted) return
+        val what = if (route == Assignments.Route.SUBMIT && c.drafts) "submit them for grading" + (if (c.statement) " with the statement you confirmed" else "") else "save them in your submission"
         val replaces = if (status?.files.orEmpty().isNotEmpty()) " The files already there are replaced." else ""
         AlertDialog.Builder(this, Ui.dialogTheme).setTitle("Send ${list.size} file${if (list.size == 1) "" else "s"} to Spectrum?")
             .setMessage("This uploads " + list.joinToString(", ") { it.name } + " to \"${intent.getStringExtra(EXTRA_NAME).orEmpty()}\" and will $what.$replaces")
@@ -306,7 +331,7 @@ class SubmitActivity : BaseActivity() {
             var err = ""
             var sent: Assignments.Sent? = null
             try {
-                sent = Assignments.send(Moodle(site, p.token), c, route, list.map { it.name to it }) { msg -> runOnUiThread { progress.text = msg } }
+                sent = Assignments.send(Moodle(site, p.token), c, route, list.map { it.name to it }, accepted) { msg -> runOnUiThread { progress.text = msg } }
             } catch (e: Exception) { err = e.message ?: "Spectrum didn't take the files." }
             val saved = if (sent != null) backup(list) else emptyList()
             runOnUiThread {
