@@ -111,7 +111,7 @@ class TimetableActivity : BaseActivity() {
     }
 
     private fun renderEmpty() {
-        val loggedIn = Prefs(this).token.isNotEmpty()
+        val loggedIn = Prefs(this).loggedIn
         box.label("No classes yet", Type.HEADLINE, Ui.TEXT, 24).setTypeface(null, Typeface.BOLD)
         box.label(
             if (loggedIn) "Your timetable fills in by itself from the classes Spectrum lists for you. " +

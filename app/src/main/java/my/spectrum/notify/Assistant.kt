@@ -409,7 +409,7 @@ object Assistant {
     private fun greet(ctx: Context): Reply {
         val h = ZonedDateTime.now(zone()).hour
         val hello = if (h < 12) "Good morning!" else if (h < 18) "Good afternoon!" else "Good evening!"
-        if (Prefs(ctx).token.isEmpty()) return Reply("$hello I'm Oli. Log in to Spectrum and I can tell you about your day.", suggestions = EXAMPLES.take(3))
+        if (!Prefs(ctx).loggedIn) return Reply("$hello I'm Oli. Log in to Spectrum and I can tell you about your day.", suggestions = EXAMPLES.take(3))
         val today = LocalDate.now(zone())
         val ov = Checker.overview(ctx)
         val left = ov.classes.filter { localDt(it.start).toLocalDate() == today }
@@ -1164,7 +1164,7 @@ object Assistant {
         val p = Prefs(ctx)
         val logIn = Action("Log in") { it.startActivity(Intent(it, LoginWebActivity::class.java)) }
         val account = Action("Open Account") { it.startActivity(Intent(it, SettingsActivity::class.java)) }
-        return if (p.token.isEmpty()) Reply("Tap Log in and sign in with your normal UM account on the Spectrum page. " +
+        return if (!p.loggedIn) Reply("Tap Log in and sign in with your normal UM account on the Spectrum page. " +
             "Your password goes to UM only; this app keeps just the login it gets back, on this phone.", actions = listOf(logIn))
         else Reply("You're already logged in" + (if (p.userName.isNotEmpty()) " as ${p.userName}" else "") +
             ". To log out or switch accounts, open Settings → Account.", actions = listOf(account))

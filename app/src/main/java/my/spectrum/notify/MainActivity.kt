@@ -90,7 +90,7 @@ class MainActivity : BaseActivity() {
     private var skelAnim: ObjectAnimator? = null
     private var wasLoading = false
     /** Logged in, but the first check has not finished yet: Home has nothing to show. */
-    private fun firstLoad() = p.token.isNotEmpty() && p.lastRunTs == 0L && p.lastError.isEmpty()
+    private fun firstLoad() = p.loggedIn && p.lastRunTs == 0L && p.lastError.isEmpty()
     private var heroClasses: List<Checker.ClassItem> = emptyList()
     private var heroPos = 0
     private var heroDragging = false
@@ -120,7 +120,9 @@ class MainActivity : BaseActivity() {
         // the notification permission is asked from the "Get set up" card, with the reason shown first
         buildUi()
         handleIntent(intent)
-        Scheduler.startupCheck(this)   // auto-detect courses + Occ on open when data is stale
+        // auto-detect courses + Occ on open when data is stale; it reads the login token from the encrypted store,
+        // which can take seconds to unlock on a slow phone, so not on the main thread
+        Thread { Scheduler.startupCheck(applicationContext) }.start()
         Scheduler.ensurePolling(this)
     }
 
@@ -287,7 +289,7 @@ class MainActivity : BaseActivity() {
 
     // ------------------------------------------------------------ refresh button
     private fun startRefresh() {
-        if (p.token.isEmpty()) {
+        if (!p.loggedIn) {
             startActivity(Intent(this, SettingsActivity::class.java))
             return
         }
@@ -364,7 +366,7 @@ class MainActivity : BaseActivity() {
     // ------------------------------------------------------------ rendering
     internal fun render() {
         checkRefreshDone()
-        val loggedIn = p.token.isNotEmpty()
+        val loggedIn = p.loggedIn
         val loading = firstLoad()
         // the first check just finished: read its data now, not up to 15 s later
         if (wasLoading && !loading) { ovAt = 0L; heroSig = ""; dueSig = "" }

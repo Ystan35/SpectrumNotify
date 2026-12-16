@@ -110,7 +110,7 @@ class SettingsActivity : BaseActivity() {
 
         target = accordion(col, "PROFILE", icon = R.drawable.ic_account,
             contents = listOf("Site URL", "Log in / log out"),
-            summary = if (p.token.isEmpty()) "Not logged in" else "Logged in" + (if (p.userName.isNotEmpty()) " as ${p.userName}" else ""))
+            summary = if (!p.loggedIn) "Not logged in" else "Logged in" + (if (p.userName.isNotEmpty()) " as ${p.userName}" else ""))
         profileStatus = target.label("", Type.BODY_L, Ui.TEXT, 8)
         target.label("Spectrum site URL", Type.CAPTION, Ui.DIM, 12)
         siteField = target.field(p.site)
@@ -514,7 +514,7 @@ class SettingsActivity : BaseActivity() {
             askBatteryUnrestricted()
         }
         // not logged in yet: open the Profile section so the login buttons are in view
-        if (p.token.isEmpty() && sections.isNotEmpty()) {
+        if (!p.loggedIn && sections.isNotEmpty()) {
             sections[0].body.visibility = View.VISIBLE
             sections[0].arrow.rotation = 90f
         }
@@ -815,7 +815,7 @@ class SettingsActivity : BaseActivity() {
     }
 
     private fun refreshProfile() {
-        val loggedIn = p.token.isNotEmpty()
+        val loggedIn = p.loggedIn
         profileStatus.text = (if (loggedIn) "Logged in" + (if (p.userName.isNotEmpty()) " as ${p.userName}" else "") else "Not logged in") +
             "\nLast check: ${p.lastRun}"
         profileStatus.setTextColor(if (loggedIn) Ui.GREEN else Ui.RED)

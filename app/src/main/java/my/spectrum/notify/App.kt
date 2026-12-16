@@ -12,6 +12,8 @@ class App : Application() {
         super.onCreate()
         // the UM course list (2 000+ courses) is parsed once per process; doing it on first use froze Home (ANR)
         Thread { try { Catalog.load(this) } catch (_: Exception) { } }.start()
+        // the encrypted store (login token) takes a while to unlock: open it now, off the main thread, so Home does not wait
+        Thread { try { Prefs(this).token } catch (_: Exception) { } }.start()
         try {
             val p = Prefs(this)
             val code = packageManager.getPackageInfo(packageName, 0).let {

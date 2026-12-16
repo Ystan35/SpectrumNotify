@@ -137,7 +137,7 @@ class NotificationsActivity : BaseActivity() {
 
     // ------------------------------------------------------------ rendering
     private fun render() {
-        val loggedIn = p.token.isNotEmpty()
+        val loggedIn = p.loggedIn
         val st = NotifyLog.stamp(this)
         if (st != logStamp) {
             logStamp = st

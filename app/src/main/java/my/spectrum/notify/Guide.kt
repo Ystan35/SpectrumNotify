@@ -94,7 +94,7 @@ object Guide {
         val root = a.findViewById<FrameLayout>(android.R.id.content) ?: return
         root.findViewWithTag<View>(OVERLAY)?.let { root.removeView(it) }
         val home = a is MainActivity
-        val loggedIn = Prefs(a).token.isNotEmpty()
+        val loggedIn = Prefs(a).loggedIn
         when (stage(a)) {
             "" -> if (!freshInstall(a)) set(a, "done") else if (home) startOrLogin(a, root, loggedIn)
             "replay" -> if (home) startOrLogin(a, root, loggedIn)
