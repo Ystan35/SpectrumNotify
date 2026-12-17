@@ -568,7 +568,7 @@ class SettingsActivity : BaseActivity() {
         }
     }
 
-    /** Key (masked), endpoint and model with Save (checks the connection first), Check connection and Clear; used in Settings and in the version-tap dialog. */
+    /** Key (masked), endpoint and model with Save (then a connection check), Check connection and Clear; used in Settings and in the version-tap dialog. */
     private fun aiForm(into: LinearLayout) {
         // a label above each field, so a filled field still says what it is, and TalkBack reads it (A5)
         fun named(label: String, make: () -> EditText): EditText {
@@ -599,26 +599,21 @@ class SettingsActivity : BaseActivity() {
             key.hint = "Paste a new key"; drawKeyNote()
             return true
         }
-        // one button: test with what is typed, then save (a failed test can still be saved, e.g. while offline)
+        // saves at once, then checks the connection by itself and says how it went
         lateinit var saveBtn: Button
         saveBtn = into.btn("Save") {
-            if (!Ai.httpsOnly(base.text.toString())) { base.error = "Must start with https://"; return@btn }
-            if (!keyFits()) return@btn
-            val k = key.text.toString().trim().ifEmpty { p.aiKey }
-            if (k.isEmpty()) { key.error = "Enter a key first"; return@btn }
-            val b = base.text.toString(); val m = model.text.toString().trim().ifEmpty { "gpt-4o-mini" }
-            saveBtn.isEnabled = false; saveBtn.text = "Checking…"
+            if (!save()) return@btn
+            val b = p.aiBaseUrl; val k = p.aiKey; val m = p.aiModel.trim().ifEmpty { "gpt-4o-mini" }
+            if (k.isEmpty()) { Toast.makeText(this, "Saved. Add a key to use it.", Toast.LENGTH_SHORT).show(); return@btn }
+            saveBtn.isEnabled = false; saveBtn.text = "Saved · checking…"
             Thread {
                 val problem = try { Ai.chat(b, k, m, "Reply with the word OK.", "ping"); null } catch (e: Exception) { e.message ?: "no answer" }
                 runOnUiThread {
                     saveBtn.isEnabled = true; saveBtn.text = "Save"
                     if (isFinishing) return@runOnUiThread
-                    if (problem == null) {
-                        if (save()) Toast.makeText(this, "Saved. Connected to ${Ai.host(b)}.", Toast.LENGTH_SHORT).show()
-                    } else android.app.AlertDialog.Builder(this, Ui.dialogTheme).setTitle("Couldn't connect")
-                        .setMessage("$problem\n\nSave these settings anyway?")
-                        .setPositiveButton("Save anyway") { _, _ -> if (save()) Toast.makeText(this, "Saved, not connected.", Toast.LENGTH_SHORT).show() }
-                        .setNegativeButton("Cancel", null).show()
+                    if (problem == null) Toast.makeText(this, "Saved. Connected to ${Ai.host(b)}.", Toast.LENGTH_SHORT).show()
+                    else android.app.AlertDialog.Builder(this, Ui.dialogTheme).setTitle("Saved, but couldn't connect")
+                        .setMessage(problem).setPositiveButton("OK", null).show()
                 }
             }.start()
         }
