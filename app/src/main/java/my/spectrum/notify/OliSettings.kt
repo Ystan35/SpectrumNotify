@@ -51,6 +51,18 @@ class OliSettings(ctx: Context) {
     }
 }
 
+/**
+ * How Oli sounds, for Read aloud and Walk me there alike: bright and youthful, like a cheerful friend (the owner's pick).
+ * The phone voice gets a slightly higher pitch; an AI voice is the provider's brightest (Gemini Leda, OpenAI nova) and,
+ * for Gemini, a few words on how to say it.
+ */
+object OliVoiceStyle {
+    const val PITCH = 1.18f
+    const val GEMINI = "Leda"
+    const val OPENAI = "nova"
+    const val STYLE = "Say this in a bright, youthful, friendly voice, warm and smiling, like a cheerful friend"
+}
+
 /** Oli's six states (O4) and speaking (S5), shared by the floating owlet, its sheet and the chat. */
 enum class OliMood(val art: Int, val said: String) {
     IDLE(R.drawable.oli_owlet_idle, ""),

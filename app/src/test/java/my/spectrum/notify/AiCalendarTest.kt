@@ -21,6 +21,11 @@ class AiCalendarTest {
         assertNull(Ai.statusProblem(200))
         assertEquals("The provider answered 302", Ai.statusProblem(302))
         assertEquals("The provider answered 401", Ai.statusProblem(401))
+        // the provider's own reason goes with the code (Google's list form and OpenAI's object form)
+        assertEquals("API key not valid. Please pass a valid API key.",
+            Ai.errorMessage("""[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}]"""))
+        assertEquals("Incorrect API key provided", Ai.errorMessage("""{"error":{"message":"Incorrect API key provided","type":"invalid_request_error"}}"""))
+        assertEquals("", Ai.errorMessage("<html>Unauthorized</html>"))
     }
     @Test fun nullContentIsNoAnswer() {
         assertEquals("", Ai.answerText(org.json.JSONObject("{\"role\":\"assistant\",\"content\":null,\"refusal\":\"no\"}")))

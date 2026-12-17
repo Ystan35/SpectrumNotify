@@ -688,8 +688,8 @@ class OliSheet(private val a: Activity, private val root: FrameLayout) {
         if (r.source.isNotEmpty()) body.addView(a.tv(r.source, Type.CAPTION, Ui.DIM).apply { setPadding(0, a.dp(3), 0, 0) }, wrap())
         val row = FlowRow(a, a.dp(6))
         if (newest && pending === r) r.confirm?.let { e ->
-            row.addView(slim(a.button("Add reminder", Emphasis.PRIMARY, Ui.SIGNAL) {
-                Events.save(a, e); OliMood.set(OliMood.DONE); pending = null
+            row.addView(slim(a.button(r.confirmLabel, Emphasis.PRIMARY, Ui.SIGNAL) {
+                Events.save(a, e); OliChat.lastEvent = e.id; OliMood.set(OliMood.DONE); pending = null
                 OliChat.add(OliChat.Msg(false, "Added. I'll remind you then. You can change or delete it in Timetable.")); render()
             }))
             row.addView(slim(a.button("Cancel", Emphasis.TERTIARY) { pending = null; OliChat.add(OliChat.Msg(false, "Okay, nothing added.")); render() }))

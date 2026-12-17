@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -78,8 +77,6 @@ class WalkActivity : BaseActivity() {
     private var arrived = false
     private var follow = true
     private var voice = true
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
     private var lm: android.location.LocationManager? = null
 
     private val onLoc = object : android.location.LocationListener {
@@ -135,7 +132,7 @@ class WalkActivity : BaseActivity() {
         voiceBtn = chip("Voice on", voice, size = Type.LABEL, padH = 14) {
             voice = !voice
             getSharedPreferences("shuttle", MODE_PRIVATE).edit().putBoolean("walkVoice", voice).apply()
-            if (!voice) tts?.stop()
+            if (!voice) OliSpeech.stop()
             showButtons()
         }
         row.addView(voiceBtn)
@@ -155,9 +152,6 @@ class WalkActivity : BaseActivity() {
         map.setWalk(null, GeoPoint(toLat, toLng))
         map.fitTo(listOf(GeoPoint(toLat, toLng)))
 
-        tts = TextToSpeech(applicationContext) { st ->
-            ttsReady = st == TextToSpeech.SUCCESS && tts?.setLanguage(Locale.UK).let { it != null && it >= 0 }
-        }
         // the paths (read once), then a first way from where the trip says you are
         Thread {
             val g = WalkRouter.graph(applicationContext)
@@ -190,7 +184,7 @@ class WalkActivity : BaseActivity() {
 
     override fun onDestroy() {
         map.onDestroy()
-        tts?.shutdown(); tts = null
+        OliSpeech.stop()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -409,6 +403,7 @@ class WalkActivity : BaseActivity() {
             else @Suppress("DEPRECATION") getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
             v.vibrate(if (long) android.os.VibrationEffect.createWaveform(longArrayOf(0, 300, 150, 300), -1) else android.os.VibrationEffect.createOneShot(250, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
         } catch (_: Exception) { }
-        if (voice && ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "walk")
+        // in Oli's voice, like Read aloud (Settings → AI assistant → Oli's voice)
+        if (voice) OliSpeech.announce(this, text)
     }
 }

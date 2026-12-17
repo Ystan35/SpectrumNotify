@@ -37,6 +37,7 @@ object CalendarSync {
         if (calId != null) put(CalEvents.CALENDAR_ID, calId)
         put(CalEvents.TITLE, e.title)
         put(CalEvents.DESCRIPTION, e.note)
+        put(CalEvents.EVENT_LOCATION, e.place)
         if (e.allDay) {
             // all-day events are stored as UTC midnights
             put(CalEvents.ALL_DAY, 1)
