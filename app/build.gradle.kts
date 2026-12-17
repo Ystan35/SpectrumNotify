@@ -12,8 +12,8 @@ android {
         applicationId = "my.spectrum.notify"
         minSdk = 26
         targetSdk = 34
-        versionCode = 115
-        versionName = "0.45.0"
+        versionCode = 116
+        versionName = "0.45.1"
     }
 
     signingConfigs {

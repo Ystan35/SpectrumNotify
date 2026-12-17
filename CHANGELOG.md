@@ -2,6 +2,12 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.45.1 (versionCode 116)
+Three of Oli's wrong answers from your reports, fixed.
+- **"darkmode" as one word (ticket SN-ULHDN, #51):** "darkmode", "dark-mode", "lightmode" and "nightmode" switch the colour mode like "dark mode", with Undo. Before, "darkmode" switched to light mode.
+- **No trip from a place to itself (ticket SN-WHMDY, #54):** a place name Oli can't find no longer matches on little words like "the" or "on", so "usm on the" is not The Vertical; a trip that would start and end at the same place asks where to go instead; and Oli's own "I don't know a place called …" pasted back gets an explanation, not a trip.
+- **Reminders keep their number (ticket SN-WFWLJ, #45):** "remind me tomorrow 830am to submit the tutorial 6b" is saved as "Submit the tutorial 6b", not "Submit the tutorial". A time after the task ("call mum 9 pm") is still the time.
+
 ## 0.45.0 (versionCode 115)
 Hand in assignment files from the app.
 - **Submit files:** a deadline that is an assignment has Submit files in its sheet. It shows what Spectrum has now (not handed in, draft, submitted), its limits (how many files, the size limit, the file types) and the files you add.

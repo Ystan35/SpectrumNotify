@@ -95,7 +95,11 @@ object Assistant {
 
     class Parsed(val intent: String, val confidence: Float, val slots: Map<String, String>)
 
+    /** Tests only: what the model would say for a sentence (the TFLite model does not run on the test machine). */
+    @androidx.annotation.VisibleForTesting @Volatile internal var classifyForTest: ((String) -> Parsed)? = null
+
     fun classify(ctx: Context, text: String): Parsed {
+        classifyForTest?.let { return it(text) }
         val m = model(ctx)
         val words = tokens(text)
         val input = arrayOf(encode(m, words.map { it.second }).toIntArray())
@@ -748,10 +752,18 @@ object Assistant {
         all.firstOrNull { p -> names(p).any { it == t } }?.let { return it }
         // the planner's search: short names (KK8), parts of names, "mid valley" for "Midvalley"
         rankPlaces(all, t).firstOrNull()?.let { return it }
-        val words = t.split(Regex("\\W+")).filter { it.length > 1 }.toSet()
+        // last try: shared words, but not little ones ("the", "on": ticket SN-WHMDY matched The Vertical from
+        // "usm on the"), and at least half of what was typed, so one stray word is not a place
+        val words = t.split(Regex("\\W+")).filter { it.length > 1 && it !in PLACE_STOP }.toSet()
+        if (words.isEmpty()) return null
         return all.map { p -> p to names(p).maxOf { n -> n.split(Regex("\\W+")).count { it in words } } }
-            .filter { it.second > 0 }.maxByOrNull { it.second }?.first
+            .filter { it.second > 0 && it.second * 2 >= words.size }.maxByOrNull { it.second }?.first
     }
+
+    /** Words that never name a place on their own. */
+    private val PLACE_STOP = setOf("the", "a", "an", "on", "in", "at", "to", "of", "for", "from", "and", "or", "my", "your", "it", "its",
+        "is", "by", "near", "via", "with", "as", "this", "that", "there", "here", "place", "called", "map", "open", "search", "planner",
+        "add", "own", "go", "get", "bus", "shuttle", "stop", "please", "pls", "how", "where", "what", "know", "don't", "dont", "i", "me")
 
     /** A class named in [text] by its short name or title words ("um leader" → UMLEADER), or null. */
     private fun classByWords(ctx: Context, classes: List<Checker.ClassItem>, text: String): Checker.ClassItem? {
@@ -773,8 +785,16 @@ object Assistant {
             ?: ShuttleModel.guessPlace(d, code)
     }
 
+    private val UNKNOWN_PLACE = Regex("""I don'?t know a place called\s+["“]([^"”]+)["”]""", RegexOption.IGNORE_CASE)
+
     internal fun route(ctx: Context, p: Parsed, q: String): Reply {
         if (!Shuttle.enabled(ctx)) return Reply("The UM shuttle is switched off in Settings → UM shuttle.")
+        // Oli's own "I don't know a place called …" pasted back (ticket SN-WHMDY): explain it, don't plan a trip from it
+        UNKNOWN_PLACE.find(q)?.let { m ->
+            return Reply("That was my answer: \"${m.groupValues[1]}\" isn't a stop or building on the UM shuttle map. In the planner, " +
+                "Search the map finds shops, malls and stations anywhere, and you can save a place there as your own.",
+                actions = listOf(Action("Open shuttle planner") { it.startActivity(Intent(it, ShuttleActivity::class.java)) }))
+        }
         val d = Shuttle.data(ctx)
         val (fromWords, toWords) = fromTo(q)
         val toText = toWords ?: p.slots["TO"]
@@ -805,6 +825,9 @@ object Assistant {
                 }),
                 askFromTo = dest)
         }
+        // the same place at both ends (ticket SN-WHMDY: "Shuttle from The Vertical to The Vertical"): ask instead
+        if (from.id == to.id) return Reply("That starts and ends at ${to.name}. Where do you want to go from there?",
+            actions = listOf(Action("Open shuttle planner") { it.startActivity(Intent(it, ShuttleActivity::class.java).putExtra(ShuttleActivity.EXTRA_FROM, from.id)) }))
         val time = p.slots["TIME"]?.let { " Set \"arrive by ${it}\" in the planner." } ?: ""
         return Reply("Shuttle ${if (from != null) "from ${from.name} " else ""}to ${to.name}: the planner shows the next buses and walking time.$time " +
             "Times are from the schedule; buses can run late.",
@@ -886,6 +909,13 @@ object Assistant {
         // a bare "12": noon or midnight?
         if (ReminderRules.bareTwelve(q, CLOCK.containsMatchIn(q)) && minutes(p.slots["TIME"])?.let { it == 12 * 60 } != false) {
             return Reply("12 at noon or at midnight?", suggestions = listOf(ReminderRules.withTwelve(q, "12pm"), ReminderRules.withTwelve(q, "12am")))
+        }
+        // the model leaves a number after the task out ("submit the tutorial 6b" came back as "submit the tutorial",
+        // ticket SN-WFWLJ): keep "6b", "3", "2a" when it follows the task in what was typed
+        taskText?.let { t ->
+            // not a time ("… the report 9 pm", "… 9:30")
+            Regex(Regex.escape(t) + """\s+([a-z]?\d{1,3}[a-z]?)\b(?!\s*(?:am|pm|a\.m|p\.m|h\b|hrs?\b|[:.]\d))""", RegexOption.IGNORE_CASE)
+                .find(q)?.groupValues?.get(1)?.let { n -> taskText = "$t $n" }
         }
         // "event: dev fest 2026, ..." names the task better than the model's TASK slot
         var task = (EVENT_NAME.find(q)?.groupValues?.get(1)?.trim() ?: taskText)?.replaceFirstChar { it.uppercase() } ?: "Reminder"
@@ -1245,7 +1275,10 @@ object Assistant {
      * The colour mode a sentence asks for: 0 = follow the phone, 1 = light, 2 = dark; null when it is not a request.
      * A question ("where is the setting for dark mode") still goes to the Settings answer.
      */
-    internal fun colourModeAsk(q: String): Int? {
+    internal fun colourModeAsk(q0: String): Int? {
+        // "darkmode", "dark-mode", "lightmode" as two words (ticket SN-ULHDN: "darkmode" was read as light, as "dark"
+        // inside one word was not seen)
+        val q = q0.replace(Regex("""\b(dark|night|light|day)[-_]?(mode|theme)\b""", RegexOption.IGNORE_CASE), "$1 $2")
         if (COLOUR_QUESTION.containsMatchIn(q) || REMIND.containsMatchIn(q)) return null
         val modeWords = Regex("""\b(mode|theme|colou?rs?|tema)\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
         if (modeWords && COLOUR_PHONE.containsMatchIn(q)) return 0
