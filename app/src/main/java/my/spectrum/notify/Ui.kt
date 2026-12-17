@@ -25,6 +25,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 /** Colours follow the phone's light/dark mode unless Settings > Appearance overrides it.
  *  Call Ui.setup(context) (or Activity.applyBars()) before reading them. */
@@ -56,6 +57,10 @@ object Ui {
     @Volatile var touchDp = 48
     /** Set when an appearance choice in the toolbox recreates the screen: the toolbox opens again and says this. */
     @Volatile var reopenToolbox: String? = null
+    /** Said after the header toggle redraws the page ("Dark mode"). */
+    @Volatile var afterRecreate: String? = null
+    /** The page's scroll position kept across that redraw. */
+    @Volatile var keepScroll: Int? = null
     /** Fingerprint of the last applied appearance; activities recreate when it changes. */
     @Volatile var look: String = ""
 
@@ -280,6 +285,12 @@ fun Activity.headerRow(title: String, toolbox: Boolean, back: Boolean = false): 
         setTypeface(typeface, android.graphics.Typeface.BOLD)
         setTextColor(Ui.TEXT)
         if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        // a tab's title stays on one line at text 1.4 (ticket SN-NVV67: "Timetable" wrapped): it shrinks a little instead
+        if (toolbox && title.isNotEmpty()) {
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(16, (Type.HEADLINE * Ui.fontScale).toInt().coerceAtLeast(17), 1,
+                android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     if (toolbox) titleRow.addView(TextView(this).apply {
         tag = "toolboxBtn"
@@ -302,36 +313,46 @@ fun Activity.headerRow(title: String, toolbox: Boolean, back: Boolean = false): 
             post { aa.post { openToolbox(aa); aa.announceForAccessibility(said) } }
         }
     }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))))
-    // Oli, the assistant: on every tab, in the same place (rose on a deep blue disc in both modes)
-    if (toolbox) titleRow.addView(ImageButton(this).apply {
-        tag = "guide:ask"
-        setImageResource(R.drawable.ic_oli)
-        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        background = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(Ui.tint(Ui.CYAN, 60)), roundBg(Ui.HERO_B, Ui.HERO_B, this@headerRow, Radius.PILL), null)
-        contentDescription = "Ask Oli, the assistant"
-        setOnClickListener { startActivity(android.content.Intent(this@headerRow, AssistantActivity::class.java)) }
-    }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))).apply { leftMargin = dp(4) })
-    // tabs change the colour mode in the toolbox (Aa), which leaves room for Oli (ticket SN-NVV67: "Timetable" wrapped)
-    if (!toolbox) titleRow.addView(ImageButton(this).apply {
+    // tabs: the day/night toggle is back where Oli was (Oli floats now, #52 T1): sun in light, moon in dark, the mode
+    // in use. Other screens keep the switch that shows where a tap takes you.
+    titleRow.addView(ImageButton(this).apply {
         tag = "themeBtn"
-        setImageResource(if (Ui.dark) R.drawable.ic_sun else R.drawable.ic_moon)
+        setImageResource(if (toolbox == Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun)
         setColorFilter(Ui.CYAN)
         background = android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(Ui.tint(Ui.CYAN, 60)), null,
             roundBg(0xFFFFFFFF.toInt(), 0, this@headerRow, Radius.PILL),
         )
-        contentDescription = if (Ui.dark) "Switch to light colour mode" else "Switch to dark colour mode"
-        setOnClickListener {
-            val pr = try { Prefs(this@headerRow) } catch (_: Exception) { null }
-            if (pr != null) {
-                pr.themeMode = if (Ui.dark) 1 else 2
-                recreate()
-            }
-        }
-    }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))))
+        contentDescription = if (toolbox) (if (Ui.dark) "Colour mode: dark. Switch to light" else "Colour mode: light. Switch to dark")
+            else if (Ui.dark) "Switch to light colour mode" else "Switch to dark colour mode"
+        setOnClickListener { toggleColourMode() }
+    }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))).apply { if (toolbox) leftMargin = dp(4) })
     return titleRow
+}
+
+/**
+ * The header's day/night toggle (T1, T2): Light and Dark only (Aa keeps Phone / Light / Dark). It says when the app
+ * stops following the phone, keeps the page where it was across the redraw, and waits for a running check on Home.
+ */
+fun Activity.toggleColourMode() {
+    if ((this as? MainActivity)?.isRefreshing() == true) {
+        Toast.makeText(this, "Checking Spectrum… try again in a moment.", Toast.LENGTH_SHORT).show(); return
+    }
+    val pr = try { Prefs(this) } catch (_: Exception) { null } ?: run {
+        Toast.makeText(this, "Couldn't change the colour mode just now.", Toast.LENGTH_SHORT).show(); return
+    }
+    val wasPhone = pr.themeMode == 0
+    pr.themeMode = if (Ui.dark) 1 else 2
+    val name = if (pr.themeMode == 2) "Dark mode" else "Light mode"
+    Ui.afterRecreate = if (wasPhone) "$name. The app no longer follows your phone's setting; choose Phone in Aa to go back." else name
+    Ui.keepScroll = findScroll(window.decorView)?.scrollY
+    recreate()
+}
+
+private fun findScroll(v: View): ScrollView? {
+    if (v is ScrollView && v.isShown) return v
+    if (v is ViewGroup) for (i in 0 until v.childCount) findScroll(v.getChildAt(i))?.let { return it }
+    return null
 }
 
 /** Opens the toolbox sheet under [anchor] (the header's Aa); the sheet places itself from the anchor's margins. */
@@ -1094,13 +1115,27 @@ fun Activity.attachToolbox(root: FrameLayout, scroll: ScrollView? = null) {
         alpha = 0f
     }
     val upLp = FrameLayout.LayoutParams(upSize, upSize, Gravity.BOTTOM or Gravity.END)
+    // where the floating owlet is (null = hidden): "back to top" sits just above it, on its side
+    var owl: Triple<Boolean, Int, Int>? = null
     fun sync() {
-        upLp.rightMargin = fabLp.rightMargin + (fabLp.width - upSize) / 2
-        upLp.bottomMargin = fabLp.bottomMargin + fabLp.height + dp(10)
+        val o = owl
+        if (o != null) {
+            upLp.gravity = Gravity.BOTTOM or (if (o.first) Gravity.END else Gravity.START)
+            upLp.rightMargin = dp(14) + (o.third - upSize) / 2; upLp.leftMargin = upLp.rightMargin
+            upLp.bottomMargin = o.second + o.third + dp(10)
+        } else {
+            upLp.gravity = Gravity.BOTTOM or Gravity.END
+            upLp.rightMargin = fabLp.rightMargin + (fabLp.width - upSize) / 2
+            upLp.bottomMargin = fabLp.bottomMargin + fabLp.height + dp(10)
+        }
         if (up.parent != null) root.updateViewLayout(up, upLp)
     }
     sync()
     root.addView(up, upLp)
+    FloatingOli.attach(this, root) { owl = it; sync() }
+    // after the header toggle: back where the page was, and say what changed
+    Ui.keepScroll?.let { y -> Ui.keepScroll = null; scroll?.post { scroll.scrollTo(0, y) } }
+    Ui.afterRecreate?.let { said -> Ui.afterRecreate = null; root.post { root.announceForAccessibility(said); Toast.makeText(this, said, Toast.LENGTH_LONG).show() } }
     if (scroll != null) {
         fun show(on: Boolean) {
             if (on == (up.visibility == View.VISIBLE)) return

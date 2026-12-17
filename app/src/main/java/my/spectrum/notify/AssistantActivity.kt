@@ -31,26 +31,10 @@ class AssistantActivity : BaseActivity() {
     private var skipUp = false              // this press only cancelled or asked for the microphone
     private var pulse: android.animation.Animator? = null
 
-    /**
-     * The last few messages, in process memory only (rule 8: never written to disk). A mistaken back-press,
-     * rotation or a switch away and back within KEEP_MS shows them again; when the process dies, so do they.
-     */
-    private class Msg(
-        val mine: Boolean, val text: String, val source: String = "",
-        /** Oli's whole reply and the question it answered, so a re-shown answer keeps its buttons (Open Timetable, Wrong answer?). */
-        val reply: Assistant.Reply? = null, val asked: String? = null,
-    )
     private companion object {
-        val history = ArrayList<Msg>()
-        var lastQ: String? = null          // the last question, for follow-ups
-        var askFromTo: String? = null      // Oli just asked "Where from?"
-        var at = 0L
-        const val KEEP_MS = 10 * 60 * 1000L
         const val HINT = "Ask Oli a question"   // fits at large text; the welcome lists the topics (D7)
         const val REQ_MIC = 7
         var micDenied = false              // refused once: with "don't ask again" the next press points to Settings
-        fun trim() { while (history.size > 6) history.removeAt(0) }
-        fun add(m: Msg) { history.add(m); at = System.currentTimeMillis(); trim() }
     }
 
     override fun onResume() {
@@ -63,6 +47,7 @@ class AssistantActivity : BaseActivity() {
     override fun onPause() {
         super.onPause()
         cancelVoice()
+        OliSpeech.stop()   // reading stops when the chat closes (S4)
     }
 
     override fun onDestroy() {
@@ -95,6 +80,7 @@ class AssistantActivity : BaseActivity() {
     /** Starts listening, or first asks for the microphone; false when it did not start. */
     private fun listen(hint: String): Boolean {
         if (!micAllowed()) return false
+        OliSpeech.stop()   // holding the mic stops a reply being read (S4)
         before = input.text.toString()
         val v = Voice(this,
             onPartial = { fill(Voice.join(before, it)) },
@@ -236,13 +222,12 @@ class AssistantActivity : BaseActivity() {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // a chat re-opened within KEEP_MS continues where it left off; older or first-open starts fresh
-        val keep = System.currentTimeMillis() - at < KEEP_MS
-        if (!keep) { history.clear(); lastQ = null; askFromTo = null }
+        val keep = OliChat.keepOrClear()
         show(Assistant.Reply(
             "Hi, I'm Oli! Ask me about your classes, deadlines, reminders or the UM shuttle. I answer only from what this app has synced, " +
                 "and our chat stays on this phone.",
             suggestions = Assistant.EXAMPLES.take(4)))
-        if (keep) for (m in history) if (m.mine) bubble(m.text, mine = true)
+        if (keep) for (m in OliChat.history) if (m.mine) bubble(m.text, mine = true)
         else show(m.reply ?: Assistant.Reply(m.text, source = m.source), m.asked, restored = true)
         intent.getStringExtra("q")?.let { ask(it) }
     }
@@ -259,22 +244,21 @@ class AssistantActivity : BaseActivity() {
     private fun ask(q: String) {
         val mine = bubble(q, mine = true)
         val wait = bubble("Oli is thinking…", mine = false)
-        val prev = lastQ
+        val prev = OliChat.lastQ
         // the answer to "Where from?": "kk10" or "from kk10" becomes "from kk10 to kps"
-        val dest = askFromTo
-        val asked = if (dest != null && !Regex("""\bto\b""", RegexOption.IGNORE_CASE).containsMatchIn(q))
-            (if (q.trim().startsWith("from ", true)) q.trim() else "from ${q.trim()}") + " to $dest" else q
+        val asked = OliChat.withContext(q)
+        OliSpeech.stop()
+        OliMood.set(OliMood.THINKING)
         Thread {
             val r = Assistant.answer(this, asked, prev)
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 col.removeView(wait)
                 // a password is never kept, not even as context
-                lastQ = if (r.maskQuestion) null else asked
-                askFromTo = r.askFromTo
                 if (r.maskQuestion) mine.text = "•••••• (hidden: it looked like a password)"
-                add(Msg(true, if (r.maskQuestion) "••••••" else asked))
-                add(Msg(false, r.text, r.source, r, if (r.maskQuestion) null else asked))
+                OliChat.answered(asked, r)
+                OliMood.set(if (r.numbers.isNotEmpty() && r.numbers.any { it.second == "999" }) OliMood.IDLE
+                    else if (r.feedback != null) OliMood.CANT else if (r.actions.any { it.label == "Undo" }) OliMood.DONE else OliMood.IDLE)
                 show(r, if (r.maskQuestion) null else asked)
                 // a colour-mode change from Oli: the chat redraws in the new colours (it keeps its messages)
                 recreateIfLookChanged()
@@ -302,7 +286,7 @@ class AssistantActivity : BaseActivity() {
 
     /** Says [r] and keeps it in the chat history, so it is still there after the screen redraws (colour mode Undo / Redo). */
     fun sayAndKeep(r: Assistant.Reply) {
-        add(Msg(false, r.text, r.source, r, null))
+        OliChat.add(OliChat.Msg(false, r.text, r.source, r, null))
         show(r)
     }
 
@@ -347,6 +331,7 @@ class AssistantActivity : BaseActivity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(button("Add reminder", Emphasis.PRIMARY, Ui.SIGNAL) {
                 Events.save(this, e)
+                OliMood.set(OliMood.DONE)
                 row.visibility = View.GONE
                 show(Assistant.Reply("Added. I'll remind you then. You can change or delete it in Timetable.", source = "Your reminders on this phone"))
             })
@@ -399,6 +384,7 @@ class AssistantActivity : BaseActivity() {
         }.also { row.addView(it, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48)))) }
         if (Prefs(this).aiKey.isNotEmpty() && !Assistant.fromAi(r)) row.addView(button("Ask AI again", Emphasis.TERTIARY) { askAiAgain(asked) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(4) })
+        if (OliSettings(this).speakButton) row.addView(speakButton(this, r.text))
         icon(R.drawable.ic_copy, "Copy the answer") {
             (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Oli", r.text))
             Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
@@ -424,7 +410,7 @@ class AssistantActivity : BaseActivity() {
                 if (isFinishing) return@runOnUiThread
                 col.removeView(wait)
                 if (r == null) { Toast.makeText(this, "The AI didn't answer. Check Settings → AI assistant.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
-                add(Msg(false, r.text, r.source, r, q))
+                OliChat.add(OliChat.Msg(false, r.text, r.source, r, q))
                 show(r, q)
             }
         }.start()
@@ -467,8 +453,8 @@ class AssistantActivity : BaseActivity() {
     }
 
     private fun avatar() = android.widget.ImageView(this).apply {
-        setImageResource(R.drawable.ic_oli)
-        setPadding(dp(6), dp(6), dp(6), dp(6))
+        setImageResource(R.drawable.oli_owlet_idle)
+        setPadding(dp(3), dp(3), dp(3), dp(3))
         background = roundBg(Ui.HERO_B, Ui.HERO_B, this@AssistantActivity, Radius.PILL)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }

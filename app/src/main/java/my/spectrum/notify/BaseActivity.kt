@@ -42,12 +42,12 @@ open class BaseActivity : Activity() {
         window.decorView.removeCallbacks(restart)
     }
 
-    // Oli gets bored: after 20 s without a touch the rose on the header sways from its stem, at most 3 times until
-    // the next touch. Not when the phone has animations off (reduced motion).
+    // Oli gets bored: after 20 s without a touch the floating owlet sways (its wave), at most 3 times until the next
+    // touch. Not when the phone has animations off (reduced motion) or Floating Oli's Movement is Still.
     private var waves = 0
     private val bored: Runnable = Runnable {
         val oli = window.decorView.findViewWithTag<View>("guide:ask")
-        val animOn = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        val animOn = !FloatingOli.still(this)
         if (oli == null || !oli.isShown || !animOn || waves >= 3) return@Runnable
         waves++
         oli.pivotX = oli.width / 2f
@@ -67,6 +67,18 @@ open class BaseActivity : Activity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         restartBored()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // the floating Oli sheet closes first
+        if (FloatingOli.closeSheet(this)) return
+        @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        FloatingOli.onPermission(this, requestCode, grantResults)
     }
 
     /** Opens the tab to the right (+1) or left (-1); null on screens without the bottom nav. */
@@ -100,6 +112,7 @@ open class BaseActivity : Activity() {
         v.getLocationOnScreen(loc)
         if (x < loc[0] || x >= loc[0] + v.width || y < loc[1] || y >= loc[1] + v.height) return false
         if (v.tag == "guideOverlay") return true   // the first-run guide is up: no tab switching under it
+        if (v.tag == "guide:ask" || v.tag == "oliSheet") return true   // dragging the floating owlet, or the Oli sheet, never switches tabs
         if (v.canScrollHorizontally(1) || v.canScrollHorizontally(-1) || v is HeroPager || v is SwipeCard ||
             v is android.widget.AbsSeekBar || v is android.widget.EditText
         ) return true

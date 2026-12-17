@@ -391,7 +391,7 @@ class SettingsActivity : BaseActivity() {
             target.label("High contrast uses stronger text colours. Big touch targets make every button and box 56 dp tall.", Type.CAPTION, Ui.DIM, 8)
         }
         accordion(col, "AI ASSISTANT", key = "ai", icon = R.drawable.ic_settings,
-            contents = listOf("API key", "Endpoint", "Model", "Voice input"),
+            contents = listOf("API key", "Endpoint", "Model", "Voice input", "Floating Oli", "Offers", "Hide during class", "Speak button", "Voice", "Speed"),
             summary = if (p.aiKey.isEmpty()) "Off" else "On: " + p.aiModel) { built ->
             target = built
             target.label("Optional. When Oli does not understand, it can ask an AI provider you choose (any OpenAI-compatible one). " +
@@ -407,6 +407,7 @@ class SettingsActivity : BaseActivity() {
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             target.label("Speech is turned into text by your phone's speech service, on the phone when it can. If your phone has no offline voice pack, " +
                 "that service (often Google) may use the internet. Oli only gets the text.", Type.CAPTION, Ui.DIM, 2)
+            oliSettings(target)
         }
         accordion(col, "HELP & FEEDBACK", icon = R.drawable.lk_help, contents = listOf("Guide", "Feedback"),
             summary = "Tour of the app, report a problem") { built ->
@@ -629,6 +630,51 @@ class SettingsActivity : BaseActivity() {
         t.lowercase().replaceFirstChar { it.uppercase() }.replace(Regex("""\bUm\b"""), "UM")
 
     /** One settings section: its views plus the metadata the search and headers show. */
+    /** Floating Oli (O7) and the speak button (S7), under AI assistant. */
+    private fun oliSettings(t: LinearLayout) {
+        val o = OliSettings(this)
+        fun head(text: String, top: Int = 20) = t.label(text, Type.BODY_L, Ui.TEXT, top).setTypeface(null, android.graphics.Typeface.BOLD)
+        fun switch(text: String, on: Boolean, set: (Boolean) -> Unit) = t.addView(android.widget.Switch(this).apply {
+            this.text = text; textSize = Type.BODY * Ui.fontScale; setTextColor(Ui.TEXT); minHeight = dp(Ui.touch(48))
+            isChecked = on; setOnCheckedChangeListener { _, v -> set(v) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        head("Floating Oli")
+        t.label("Oli floats above the bottom bar on every tab: tap to ask, hold to talk, drag to move.", Type.CAPTION, Ui.DIM, 2)
+        t.label("Offers", Type.BODY, Ui.TEXT, 12)
+        t.chips(listOf("Off", "Wave only", "Gentle"), setOf(o.offers), false) { sel -> o.offers = sel.firstOrNull() ?: OliOffers.MODE_GENTLE }
+        t.label("Gentle: now and then a short note, such as a class in 15 minutes or a task due today, from what is on this phone only. " +
+            "At most 3 a day, never at night or during a class.", Type.CAPTION, Ui.DIM, 4)
+        t.label("Movement", Type.BODY, Ui.TEXT, 12)
+        t.chips(listOf("Follow phone", "Still"), setOf(o.movement), false) { sel -> o.movement = sel.firstOrNull() ?: 0 }
+        switch("Hide during class", o.hideInClass) { o.hideInClass = it }
+        t.addView(button("Reset position", Emphasis.SECONDARY) {
+            o.resetPosition(); FloatingOli.hiddenThisRun = false
+            Toast.makeText(this, "Oli is back in the bottom-right corner.", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+
+        head("Reading answers aloud")
+        switch("Speak button under Oli's answers", o.speakButton) { o.speakButton = it }
+        t.label("Voice", Type.BODY, Ui.TEXT, 12)
+        val hasAi = Prefs(this).aiKey.isNotEmpty()
+        t.chips(listOf("Phone", "AI model"), setOf(if (hasAi) o.voice else OliSettings.VOICE_PHONE), false) { sel ->
+            val v = sel.firstOrNull() ?: 0
+            if (v == OliSettings.VOICE_AI && !hasAi) {
+                Toast.makeText(this, "Add an AI key above first. Until then the phone's voice reads the answers.", Toast.LENGTH_LONG).show()
+                return@chips
+            }
+            if (v == OliSettings.VOICE_AI && o.voice != v) android.app.AlertDialog.Builder(this, Ui.dialogTheme).setTitle("AI voice")
+                .setMessage("Each answer you play is sent to ${Ai.host(Prefs(this).aiBaseUrl).ifEmpty { "your AI provider" }} to be read aloud. " +
+                    "The phone's voice works offline and sends nothing.")
+                .setPositiveButton("Use AI voice") { _, _ -> o.voice = OliSettings.VOICE_AI }
+                .setNegativeButton("Keep the phone's voice", null).show()
+            else o.voice = v
+        }
+        t.label("Phone: your phone's own text-to-speech, in English or Malay by the answer's language, offline when the phone has the voice. " +
+            "Sound only starts when you press the speaker.", Type.CAPTION, Ui.DIM, 4)
+        t.label("Speed", Type.BODY, Ui.TEXT, 12)
+        t.chips(listOf("0.8x", "1x", "1.2x"), setOf(o.speedIdx), false) { sel -> o.speedIdx = sel.firstOrNull() ?: 1 }
+    }
+
     class Section(
         val body: LinearLayout,
         val arrow: ImageView,

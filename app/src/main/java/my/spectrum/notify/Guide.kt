@@ -37,6 +37,8 @@ object Guide {
             "Your next deadlines. Tap one to mark it done or hide it. Hidden tasks are listed in Settings, where you can bring each one back."),
         Step(MainActivity::class.java, "guide:refresh", "Check now",
             "The app checks Spectrum on its own. Tap here, or pull the page down, to check right away."),
+        Step(MainActivity::class.java, "guide:ask", "Meet Oli",
+            "This is Oli. Tap to ask, hold to talk, drag to move."),
         Step(MainActivity::class.java, "toolboxBtn", "Text size and your links",
             "Make the text bigger or smaller, and open your shortcuts such as Spectrum and MySiswa."),
         Step(CoursesActivity::class.java, "guide:course", "Everything for one course",

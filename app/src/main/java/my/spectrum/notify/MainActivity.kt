@@ -83,6 +83,8 @@ class MainActivity : BaseActivity() {
     private var entries: List<NotifyLog.Entry> = emptyList()
     private var logStamp = -1L
     private var refreshing = false
+    /** The header toggle redraws the page; a running check would be lost, so it waits. */
+    fun isRefreshing() = refreshing
     private var refreshStart = 0L
     private var refreshBase = 0L
     private var spin: ObjectAnimator? = null
