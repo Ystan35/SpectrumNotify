@@ -329,8 +329,9 @@ class AssistantActivity : BaseActivity() {
         // a re-shown answer (after a colour-mode switch or rotation) does not offer a reminder that may already be saved or cancelled
         (if (restored) null else r.confirm)?.let { e ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(button("Add reminder", Emphasis.PRIMARY, Ui.SIGNAL) {
+            row.addView(button(r.confirmLabel, Emphasis.PRIMARY, Ui.SIGNAL) {
                 Events.save(this, e)
+                OliChat.lastEvent = e.id
                 OliMood.set(OliMood.DONE)
                 row.visibility = View.GONE
                 show(Assistant.Reply("Added. I'll remind you then. You can change or delete it in Timetable.", source = "Your reminders on this phone"))

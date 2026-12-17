@@ -33,6 +33,7 @@ object Events {
         val calendarId: Long? = null,     // this event's id in the phone calendar, once added; null = not there
         val phone: PhoneRef? = null,      // set on a read-only piece of a phone-calendar event; never stored, never saved
         val until: LocalDate? = null,     // a weekly event's last week (an occurrence starting after it is not held); null = no end
+        val place: String = "",           // where it is, as typed ("FSKTM block B DK1"); "" = not given
     ) {
         /** How many days each occurrence lasts. */
         val days: Int get() = if (endDate == null) 1 else (java.time.temporal.ChronoUnit.DAYS.between(date, endDate).toInt() + 1).coerceAtLeast(1)
@@ -127,6 +128,7 @@ object Events {
                     o.optString("endDate").takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it, DATE_FMT) },
                     if (o.has("calId")) o.optLong("calId") else null,
                     until = o.optString("until").takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it, DATE_FMT) },
+                    place = o.optString("place"),
                 )
             )
         }
@@ -233,6 +235,7 @@ object Events {
         .put("repeat", e.repeat).put("reminders", JSONArray(e.reminders))
         .put("allDay", e.allDay).put("color", e.color).put("endDate", e.endDate?.format(DATE_FMT) ?: "")
         .put("until", e.until?.format(DATE_FMT) ?: "")
+        .put("place", e.place)
         .apply { if (e.calendarId != null) put("calId", e.calendarId) }
 
     private val DATE_FMT = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE

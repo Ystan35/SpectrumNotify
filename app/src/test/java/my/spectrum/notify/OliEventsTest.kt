@@ -99,4 +99,75 @@ class OliEventsTest : AppFixture() {
         assertEquals(LocalDate.of(2026, 12, 21), d.date); assertEquals(9 * 60, d.startTime)
         assertEquals(null, Assistant.editedEvent(e, "something else", rename = false))
     }
+
+    // ---- 0.47.1: "add an event" (SN-JKRX3, SN-UQ43P), asking what's missing, place, clash, "it"
+
+    private fun ev(q: String) = answer(q, Assistant.Parsed("class_where", 1f, mapOf("DATE" to "tomorrow")))
+
+    @Test fun theTicketSentenceAddsAnEventWithItsPlace() {
+        val r = ev("add an event for tomorrow. Fop hackathon presentation, 8am, fsktm block b dk1")
+        val e = r.confirm
+        assertNotNull(r.text, e)
+        assertEquals("Fop hackathon presentation", e!!.title)
+        assertEquals(8 * 60, e.startTime)
+        assertEquals(LocalDate.now(zone()).plusDays(1), e.date)
+        assertEquals("fsktm block b dk1", e.place)
+        assertEquals("Add event", r.confirmLabel)
+        assertTrue(r.text, "Place: fsktm block b dk1" in r.text)
+    }
+
+    @Test fun noNameNoTimeAsksAndTheAnswersJoinIn() {
+        OliChat.history.clear(); OliChat.eventDraft = null
+        val r = ev("Add an event for tomorrow")
+        assertTrue(r.text, r.text.startsWith("What's the event called, and what time"))
+        assertEquals(listOf("8am", "10am", "2pm", "All day"), r.suggestions)
+        OliChat.answered("Add an event for tomorrow", r)
+        val q2 = OliChat.withContext("8am")
+        val r2 = ev(q2)
+        assertTrue(r2.text, r2.text.startsWith("What's the event called?"))
+        OliChat.answered(q2, r2)
+        val r3 = ev(OliChat.withContext("FOP hackathon"))
+        assertEquals("FOP hackathon", r3.confirm?.title)
+        assertEquals(8 * 60, r3.confirm?.startTime)
+        // a new question is not read as the answer
+        OliChat.answered("x", r2)
+        assertEquals("when is my next class?", OliChat.withContext("when is my next class?"))
+        OliChat.eventDraft = null
+    }
+
+    @Test fun oneClauseWithAtPlace() {
+        val e = ev("create a meeting called project sync tomorrow 3pm at fsktm").confirm
+        assertEquals("Project sync", e?.title)
+        assertEquals("fsktm", e?.place)
+    }
+
+    @Test fun eventWordsThatAreNotAdding() {
+        assertFalse(Assistant.REMIND.containsMatchIn("any new events this week?"))
+        assertTrue(Assistant.REMIND.containsMatchIn("can you add an event tomorrow"))
+        assertTrue(Assistant.REMIND.containsMatchIn("tambah acara esok 8pagi"))
+    }
+
+    @Test fun itMeansTheLastEvent() {
+        val e = callMom()
+        OliChat.lastEvent = e.id
+        val r = answer("move it to 7pm")
+        assertTrue(r.text, r.text.startsWith("Change this event?\nCall mom"))
+        assertTrue(answer("delete it").text.startsWith("Delete this event?\nCall mom"))
+        OliChat.lastEvent = null
+    }
+
+    @Test fun whereIsItUsesThePlace() {
+        val e = Events.Event(Events.newId(), "Hackathon", "", tomorrow, 8 * 60, 9 * 60, Events.REPEAT_NONE, listOf(0), place = "FSKTM block B")
+        Events.save(ctx, e)
+        OliChat.lastEvent = e.id
+        val r = answer("where is it?")
+        assertTrue(r.text, r.text.startsWith("Hackathon is at FSKTM block B."))
+        OliChat.lastEvent = null
+    }
+
+    @Test fun placeKeptWhenSaved() {
+        val e = Events.Event(Events.newId(), "Lab", "", tomorrow, 8 * 60, 9 * 60, Events.REPEAT_NONE, listOf(0), place = "DK1")
+        Events.save(ctx, e)
+        assertEquals("DK1", Events.all(ctx).first { it.id == e.id }.place)
+    }
 }

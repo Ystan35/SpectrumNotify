@@ -305,6 +305,23 @@ object EventsUi {
         val noteF = field("What to bring, where to go…", existing?.note ?: "", single = false)
         noteF.setSingleLine(false); noteF.minLines = 2
         col.addView(noteF)
+        // where it is; Directions opens the shuttle planner to it when it is a place on the map
+        lbl("Place")
+        val placeF = field("Building or room, like FSKTM block B", existing?.place ?: "")
+        col.addView(placeF)
+        val dirBtn = col.btn("Directions") {
+            Assistant.placeOf(activity, placeF.text.toString())?.let { to ->
+                activity.startActivity(android.content.Intent(activity, ShuttleActivity::class.java)
+                    .putExtra(ShuttleActivity.EXTRA_TO, to.id).putExtra(ShuttleActivity.EXTRA_FROM, ShuttleActivity.ME))
+            }
+        }
+        fun drawDir() { dirBtn.visibility = if (Shuttle.enabled(activity) && Assistant.placeOf(activity, placeF.text.toString()) != null) View.VISIBLE else View.GONE }
+        drawDir()
+        placeF.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) = drawDir()
+            override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+            override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+        })
 
         val scroll = android.widget.ScrollView(activity).apply { addView(col) }
         scroll.layoutParams = LinearLayout.LayoutParams(
@@ -333,6 +350,7 @@ object EventsUi {
                             date, if (allDay) 0 else st, if (allDay) DAY else en, repeat, reminders.sorted(), allDay, colour,
                             endDate.takeIf { allDay }, existing?.calendarId,
                             until = until.takeIf { repeat == Events.REPEAT_WEEKLY },
+                            place = placeF.text.toString().trim(),
                         ))
                         Toast.makeText(activity, "Event saved.", Toast.LENGTH_SHORT).show()
                         dialog.dismiss()

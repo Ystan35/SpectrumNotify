@@ -41,6 +41,10 @@ object Assistant {
         val maskQuestion: Boolean = false,
         /** Oli asked "Where from?" for a trip to this place; the next message is read as the start. */
         val askFromTo: String? = null,
+        /** Oli asked for a missing part of an event ("What time?"); the next message is read together with this sentence. */
+        val askEvent: String? = null,
+        /** The button that saves [confirm]: "Add reminder", or "Add event" for an event. */
+        val confirmLabel: String = "Add reminder",
     )
 
     // ---------------------------------------------------------------- model
@@ -209,6 +213,7 @@ object Assistant {
         // "mark quiz 2 as done" / "hide quiz 2": buttons, so nothing changes until you tap
         if ((TASK_DONE.containsMatchIn(q) || TASK_HIDE.containsMatchIn(q)) && !REMIND.containsMatchIn(q)) return taskChange(ctx, q)
         // "delete call mom", "move call mom to 6pm", "rename gym to swim": your own events, a Yes first, then Undo
+        itPlace(ctx, q)?.let { return it }
         eventChange(ctx, q)?.let { return it }
         // "where are fsktm" looked for a class called FSKTM: a place named exactly gets the place
         WHERE_IS.find(q)?.let { m -> exactPlace(ctx, m.groupValues[1])?.let { return placeReply(ctx, it) } }
@@ -217,7 +222,7 @@ object Assistant {
         if (REMIND.containsMatchIn(q)) {
             // "remind me 2 days before" answers the reminder question just asked
             if (previous != null && ReminderRules.OFFSET.containsMatchIn(q) && absDate(q) == null && REMIND.containsMatchIn(previous)) return answer(ctx, "$previous $q")
-            if (p.intent != "reminders_list") return addReminder(ctx, p, q)
+            if (p.intent != "reminders_list" || ReminderRules.EVENT_ADD.containsMatchIn(q)) return addReminder(ctx, p, q)
         }
         if (COURSE_PAGE.containsMatchIn(q)) return coursePage(ctx, q)
         if (p.intent != "deadlines" && HOLIDAY.containsMatchIn(q)) return holidays(ctx)
@@ -927,6 +932,21 @@ object Assistant {
         }
         // "event: dev fest 2026, ..." names the task better than the model's TASK slot
         var task = (EVENT_NAME.find(q)?.groupValues?.get(1)?.trim() ?: taskText)?.replaceFirstChar { it.uppercase() } ?: "Reminder"
+        // "add an event for tomorrow. Fop hackathon presentation, 8am, fsktm block b dk1" (SN-UQ43P): the name, place and notes
+        // come from the sentence itself, not the model (trained on reminders, it answered with a class: SN-JKRX3)
+        val parts = if (EVENT_NAME.containsMatchIn(q)) null else ReminderRules.eventParts(q, CLOCK)
+        var place = ""
+        val notes = ArrayList<String>()
+        if (parts != null) {
+            var name = parts.name.orEmpty()
+            // "fop hackathon at fsktm": the place after "at" when it is one
+            Regex("""\s+(?:at|@|in|di)\s+(.+)$""", RegexOption.IGNORE_CASE).find(name)?.let { m ->
+                val where = m.groupValues[1]
+                if (placeOf(ctx, where) != null || ReminderRules.PLACE_HINT.containsMatchIn(where)) { place = where; name = name.substring(0, m.range.first) }
+            }
+            for (x in parts.rest) if (place.isEmpty() && (placeOf(ctx, x) != null || ReminderRules.PLACE_HINT.containsMatchIn(x))) place = x else notes.add(x)
+            task = name.replaceFirstChar { it.uppercase() }
+        }
         var mins = minutes(p.slots["TIME"]) ?: CLOCK.find(q)?.value?.let { minutes(it) }
         var day: LocalDate? = absDate(q) ?: dateText?.let { dates(it).first }
         // "2 days before": the EVENT stays on its own day (so the timetable shows it); the reminder fires that long before it
@@ -947,6 +967,21 @@ object Assistant {
             // today's weekday at a time already gone: next week
             if (w == now.toLocalDate() && mins != null && mins!! <= now.hour * 60 + now.minute) w.plusWeeks(1) else w
         }
+        // an event without its name or time: ask, and read the answer with this sentence (OliChat.withContext)
+        if (parts != null && (parts.name == null || (mins == null && !allDay))) {
+            val needName = parts.name == null
+            val needTime = mins == null && !allDay
+            val dayNote = day?.let { " (${it.format(DAY_FMT)})" } ?: ""
+            return Reply(when {
+                needName && needTime -> "What's the event called, and what time$dayNote?"
+                needName -> "What's the event called?"
+                else -> "What time is $task$dayNote?"
+            }, suggestions = if (needTime) listOf("8am", "10am", "2pm", "All day") else emptyList(), askEvent = q)
+        }
+        val isEvent = parts != null
+        val note = if (isEvent && notes.isNotEmpty()) notes.joinToString(". ") { it.replaceFirstChar { c -> c.uppercase() } } else "Added by the assistant"
+        val placeLine = if (place.isNotEmpty()) "\nPlace: $place" else ""
+        val directions = placeOf(ctx, place)?.takeIf { Shuttle.enabled(ctx) }?.let { listOf(directionsTo(it)) } ?: emptyList()
         val repeat = if (weekly != null) Events.REPEAT_WEEKLY else Events.REPEAT_NONE
         fun repeatText(d: LocalDate) = if (weekly == null) d.format(DAY_FMT)
             else "Every ${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)}, from ${d.format(DAY_FMT)},"
@@ -955,9 +990,9 @@ object Assistant {
             if (d.isBefore(now.toLocalDate())) return Reply("That day has already passed. Which day should it be?")
             // the alert rings at 09:00 that day, or the days before ("2 days before")
             val before = ReminderRules.offsetMinutes(q)?.takeIf { it % (24 * 60) == 0 } ?: 0
-            val e = Events.Event(Events.newId(), task, "Added by the assistant", d, 0, 24 * 60, repeat, listOf(before), allDay = true)
-            return Reply("Add this all-day event?\n$task\n${repeatText(d)} all day\nReminder: " +
-                (if (before == 0) "09:00 that day" else "09:00, ${Events.remindLabel(before)} before"), confirm = e)
+            val e = Events.Event(Events.newId(), task, note, d, 0, 24 * 60, repeat, listOf(before), allDay = true, place = place)
+            return Reply("Add this all-day event?\n$task\n${repeatText(d)} all day$placeLine\nReminder: " +
+                (if (before == 0) "09:00 that day" else "09:00, ${Events.remindLabel(before)} before"), confirm = e, confirmLabel = "Add event", actions = directions)
         }
         if (mins == null) return Reply("When should I remind you? For example: \"remind me to $task tomorrow at 9am\".".replace("to Reminder ", ""))
         val d = day ?: if (mins!! > now.hour * 60 + now.minute) now.toLocalDate() else now.toLocalDate().plusDays(1)
@@ -968,11 +1003,56 @@ object Assistant {
         val usable = ReminderRules.usableOffset(eventAt, remindMin, now)
         val lostAlert = remindMin > 0 && usable == 0
         remindMin = usable
-        val e = Events.Event(Events.newId(), task, "Added by the assistant", d, mins!!, (mins!! + 30).coerceAtMost(24 * 60 - 1),
-            repeat, listOf(remindMin))
+        val e = Events.Event(Events.newId(), task, note, d, mins!!, (mins!! + if (isEvent) 60 else 30).coerceAtMost(24 * 60 - 1),
+            repeat, listOf(remindMin), place = place)
         val ahead = if (remindMin > 0) "\nReminder: ${Events.remindLabel(remindMin)} before"
             else if (lostAlert) "\nThat alert time has already passed, so there is no alert before it." else ""
-        return Reply("Add this reminder?\n${task}\n${repeatText(d)} at ${"%02d:%02d".format(mins!! / 60, mins!! % 60)}$ahead", confirm = e)
+        return Reply("Add this ${if (isEvent) "event" else "reminder"}?\n${task}\n${repeatText(d)} at ${"%02d:%02d".format(mins!! / 60, mins!! % 60)}$placeLine$ahead" +
+            clash(ctx, e), confirm = e, confirmLabel = if (isEvent) "Add event" else "Add reminder", actions = directions)
+    }
+
+    // ------------------------------------------------------------ an event's place, clashes, "it"
+
+    /** The shuttle-map place a typed place is at: the whole text, else its first words ("fsktm block b dk1" → FSKTM). */
+    internal fun placeOf(ctx: Context, text: String?): ShuttleModel.Place? {
+        val t = text?.trim().orEmpty()
+        if (t.length < 2) return null
+        place(ctx, t)?.let { return it }
+        val w = t.split(Regex("""\s+"""))
+        for (n in w.size - 1 downTo 1) place(ctx, w.take(n).joinToString(" "))?.let { return it }
+        return null
+    }
+
+    /** Directions: the shuttle planner from where you are to [to]. */
+    private fun directionsTo(to: ShuttleModel.Place) = Action("Directions") { a ->
+        a.startActivity(Intent(a, ShuttleActivity::class.java).putExtra(ShuttleActivity.EXTRA_TO, to.id).putExtra(ShuttleActivity.EXTRA_FROM, ShuttleActivity.ME))
+    }
+
+    /** "That's during your WIX1003 tutorial (10:00–11:00). Add it anyway?" when [e]'s first time overlaps a class; else "". */
+    internal fun clash(ctx: Context, e: Events.Event): String {
+        if (e.allDay) return ""
+        val from = e.date.atTime(e.startTime / 60, e.startTime % 60).atZone(zone()).toEpochSecond()
+        val to = from + (e.endTime - e.startTime).coerceAtLeast(1) * 60L
+        val c = Checker.overview(ctx).classes.firstOrNull { it.start < to && it.end > from } ?: return ""
+        return "\nThat's during your ${label(ctx, c)} ${kindOf(c)} (${hhmm(c.start)}–${hhmm(c.end)}). Add it anyway?"
+    }
+
+    /** A message that starts something new, not an answer to Oli's "What time?" / "What's it called?". */
+    internal fun startsNew(q: String): Boolean = q.trim().endsWith("?") || REMIND.containsMatchIn(q) || EVENT_VERB.containsMatchIn(q) ||
+        Regex("""^\s*(what|when|where|who|how|why|which|is|are|do|does|did|can|could|should|show|open|find|tell|list|help|hi|hello|thanks|thank)\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
+
+    /** The event Oli last added or talked about, for "it" ("move it to 6pm", "where is it?"). */
+    private fun lastEvent(ctx: Context): Events.Event? = OliChat.lastEvent?.let { id -> Events.all(ctx).firstOrNull { it.id == id } }
+
+    private val IT_WHERE = Regex("""^\s*(where('?s| is) it|how (do i|to|can i) get (there|to it)|(bus|shuttle|directions?|route|way) (to )?(it|there)|directions)\s*\??\s*$""", RegexOption.IGNORE_CASE)
+
+    /** "Where is it?", "Directions to it": the place of the event Oli last talked about, with Directions. */
+    private fun itPlace(ctx: Context, q: String): Reply? {
+        if (!IT_WHERE.containsMatchIn(q)) return null
+        val e = lastEvent(ctx)?.takeIf { it.place.isNotEmpty() } ?: return null
+        val to = placeOf(ctx, e.place)?.takeIf { Shuttle.enabled(ctx) }
+        return Reply("${e.title} is at ${e.place}." + (if (to == null) " I can't find it on the shuttle map, so I can't give directions." else ""),
+            source = "Your reminders on this phone", actions = listOfNotNull(to?.let { directionsTo(it) }))
     }
 
     // ------------------------------------------------------------ changing your own events (delete, edit)
@@ -1047,7 +1127,10 @@ object Assistant {
         val change = cut?.let { rest.substring(it.range.last + 1) }
         val day = absDate(target) ?: ReminderRules.dayWord(target)?.let { dates(it).first }
         val words = eventWords(target)
-        val found = eventsNamed(ctx, words, day)
+        // "move it to 6pm", "delete it": the event Oli last added or talked about
+        val it0 = if (words.isEmpty() && day == null) lastEvent(ctx) else null
+        val found = if (it0 != null) listOf(it0) else eventsNamed(ctx, words, day)
+        if (found.size == 1) OliChat.lastEvent = found.first().id
         val openEvents = Action("Open Timetable") { it.startActivity(Intent(it, TimetableActivity::class.java)) }
         val mine = "Your reminders on this phone"
         if (found.isEmpty()) {
@@ -1715,7 +1798,9 @@ object Assistant {
 
     // "set me an reminder tomorrow 830am …" fell through to tomorrow's classes (ticket SN-WFWLJ): "set me a/an reminder",
     // "set reminder", "create/make a reminder" and "reminder to/at" are reminders too
-    internal val REMIND = Regex("""\b(remind me|(set|add|create|make)( me)? (a |an )?reminder|reminder (on|for|to|at))\b""", RegexOption.IGNORE_CASE)
+    // "add an event …", "create a meeting …" too (SN-JKRX3, SN-UQ43P), but not "any new events?"
+    internal val REMIND = Regex("""\b(remind me|(set|add|create|make)( me)? (a |an )?reminder|reminder (on|for|to|at))\b|""" +
+        """\b(?:add|create|make|set|schedule|tambah|buat)\s+(?:me\s+)?(?:a\s+|an\s+|one\s+)?(?:new\s+)?(?:event|appointment|meeting|acara|temujanji|mesyuarat)\b""", RegexOption.IGNORE_CASE)
     // "9am", "9.30pm", "14:00 pm" and, without the colon, "830am"; "0830" and "1430h" on a 24-hour clock (not "2026", a year)
     internal val CLOCK = Regex("""\b\d{1,2}(?:[:.]?\d{2})?\s*(?:am|pm)\b|\b0\d[0-5]\d\b|\b(?:[01]\d|2[0-3])[0-5]\d\s*(?:h|hrs?)\b""", RegexOption.IGNORE_CASE)
     private val REMIND_TASK = Regex("""\b(?:reminder|remind me)\b.*?\bto\s+(.+)$""", RegexOption.IGNORE_CASE)

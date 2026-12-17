@@ -19,10 +19,28 @@ object RideHailLinks {
 
     private fun num(x: Double) = String.format(java.util.Locale.ROOT, "%.6f", x)
 
-    /** Grab's booking screen with the drop-off set; null without coordinates. */
-    fun grabLink(lat: Double?, lng: Double?): String? {
+    /**
+     * Grab's booking screen with the drop-off (and the pickup, when the phone knows where you are); null without
+     * coordinates. A tester found Grab filled in neither end with the drop-off coordinates alone, so the names and the
+     * pickup go along too, and [openGrab] also copies the destination so it can be pasted into Grab's "Where to?".
+     */
+    fun grabLink(lat: Double?, lng: Double?, title: String = "", from: Pair<Double, Double>? = null): String? {
         if (lat == null || lng == null) return null
-        return "grab://open?screenType=BOOKING&dropOffLatitude=${num(lat)}&dropOffLongitude=${num(lng)}"
+        val pick = from?.let { (a, b) -> "&pickUpLatitude=${num(a)}&pickUpLongitude=${num(b)}" } ?: ""
+        val name = if (title.isEmpty()) "" else "&dropOffName=" + Uri.encode(title) + "&dropOffAddress=" + Uri.encode(title)
+        return "grab://open?screenType=BOOKING&taxiTypeId=0$pick&dropOffLatitude=${num(lat)}&dropOffLongitude=${num(lng)}$name"
+    }
+
+    /** Where the phone last was (within 10 min), without asking for anything; null when unknown or not allowed. */
+    private fun lastHere(ctx: Context): Pair<Double, Double>? {
+        val ok = android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != ok &&
+            ctx.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != ok) return null
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+        return listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER)
+            .mapNotNull { try { lm.getLastKnownLocation(it) } catch (_: Exception) { null } }
+            .filter { System.currentTimeMillis() - it.time < 10 * 60_000 }
+            .minByOrNull { it.accuracy }?.let { it.latitude to it.longitude }
     }
 
     /** Bolt's ride booking with pickup at your location and the drop-off set; null without coordinates. */
@@ -32,7 +50,13 @@ object RideHailLinks {
             "&dropoff_title=" + Uri.encode(title)
     }
 
-    fun openGrab(ctx: Context, to: ShuttleModel.Place) = open(ctx, GRAB, grabLink(to.lat, to.lng))
+    fun openGrab(ctx: Context, to: ShuttleModel.Place) {
+        // Grab may ignore the link's places: the destination is on the clipboard to paste
+        (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("Destination", to.name))
+        android.widget.Toast.makeText(ctx, "Copied \"${to.name}\". If Grab doesn't fill it in, paste it in Where to?", android.widget.Toast.LENGTH_LONG).show()
+        open(ctx, GRAB, grabLink(to.lat, to.lng, to.name, lastHere(ctx)))
+    }
     fun openBolt(ctx: Context, to: ShuttleModel.Place) = open(ctx, BOLT, boltLink(to.lat, to.lng, to.name))
 
     /** The link in the app; else the app itself; else its Play Store page. */

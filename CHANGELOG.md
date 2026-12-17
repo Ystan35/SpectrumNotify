@@ -2,6 +2,15 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.47.1 (versionCode 120)
+Oli adds events the way you say them, asks for what is missing, and knows where they are.
+- **"Add an event":** "add an event for tomorrow. Fop hackathon presentation, 8am, fsktm block b dk1" adds "Fop hackathon presentation", tomorrow at 08:00, at FSKTM block B DK1 (SN-UQ43P). "Add an event for tomorrow" used to answer with a class and its room (SN-JKRX3). "Create a meeting", "make an appointment" and "tambah acara" work too; the button says Add event.
+- **Asks for what is missing:** with no name or time, Oli asks ("What's the event called, and what time?") with 8am, 10am, 2pm and All day to tap, and reads your answers together with what you said first. A new question starts fresh.
+- **Places and Directions:** an event can have a place (Oli takes it from your sentence; the event editor has a Place field). When the place is on the shuttle map, a Directions button opens the shuttle planner from where you are. The place goes to your phone calendar's location too. "Where is it?" answers with the place of the event Oli just talked about.
+- **Clash warning:** an event or reminder during a class says so before you add it ("That's during your WIX1003 tutorial (10:00–11:00). Add it anyway?").
+- **"It":** "move it to 6pm", "delete it" and "where is it?" mean the event Oli last added or talked about.
+- **Open Grab:** a tester found Grab opened without the start or destination (Bolt did fill them in). The Grab link now also sends your pickup (where the phone last was) and the destination's name, and the destination is copied, so you can paste it into Grab's "Where to?" if Grab still leaves it empty.
+
 ## 0.47.0 (versionCode 119)
 Getting there by train: every Rapid KL line, which way to go, and where to change. (Built as 0.44.0, not released on its own; it joins the 0.46.1 line here.)
 - **Every Rapid KL train line:** the Ampang, Sri Petaling, Kelana Jaya, Kajang and Putrajaya lines, the KL Monorail and the BRT Sunway line, both ways, every station, from Rapid KL's official timetable. Trips can now go across the city by train, not only near UM.
