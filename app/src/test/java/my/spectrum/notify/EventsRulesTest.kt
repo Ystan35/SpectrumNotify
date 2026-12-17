@@ -90,3 +90,52 @@ class EventUntilAndClashTest {
         org.junit.Assert.assertEquals("WIA2001 lecture, Tue 10:00–12:00", Timetable.clashText(all[0]))
     }
 }
+
+/** The events lists leave out an occurrence once it has ended, never one still running (0.46.1). */
+class EventEndedTest {
+    private val day = LocalDate.of(2026, 12, 17)
+    private fun at(h: Int, m: Int = 0) = LocalDateTime.of(day, java.time.LocalTime.of(h, m))
+    private fun timed(start: Int, end: Int, date: LocalDate = day, repeat: String = Events.REPEAT_NONE) =
+        Events.Event(1, "Meeting", "", date, start, end, repeat, emptyList())
+    private fun allDay(first: LocalDate, last: LocalDate? = null) =
+        Events.Event(2, "Fair", "", first, 0, 0, Events.REPEAT_NONE, emptyList(), allDay = true, endDate = last)
+
+    @Test fun timedEventGoesAtItsEndNotItsStart() {
+        val e = timed(10 * 60, 12 * 60)
+        org.junit.Assert.assertFalse(EventsUi.hasEnded(e, day, at(9)))      // to come
+        org.junit.Assert.assertFalse(EventsUi.hasEnded(e, day, at(11)))     // started, still running
+        org.junit.Assert.assertFalse(EventsUi.hasEnded(e, day, at(11, 59)))
+        org.junit.Assert.assertTrue(EventsUi.hasEnded(e, day, at(12)))      // ended
+        org.junit.Assert.assertTrue(EventsUi.hasEnded(e, day, at(18)))
+    }
+
+    @Test fun allDayEventStaysTheWholeDay() {
+        org.junit.Assert.assertFalse(EventsUi.hasEnded(allDay(day), day, at(23, 59)))
+        org.junit.Assert.assertTrue(EventsUi.hasEnded(allDay(day.minusDays(1)), day.minusDays(1), at(0, 1)))
+    }
+
+    @Test fun severalDaysEventStaysUntilItsLastDayIsOver() {
+        val e = allDay(day.minusDays(2), day.plusDays(1))
+        org.junit.Assert.assertFalse(EventsUi.hasEnded(e, e.date, at(23)))
+        org.junit.Assert.assertTrue(EventsUi.hasEnded(e, e.date, LocalDateTime.of(day.plusDays(2), java.time.LocalTime.of(0, 1))))
+    }
+
+    @Test fun weeklyEventsEndPerOccurrence() {
+        val e = timed(18 * 60, 20 * 60, day.minusWeeks(3), Events.REPEAT_WEEKLY)
+        org.junit.Assert.assertTrue(EventsUi.hasEnded(e, day, at(20, 30)))              // tonight's session is over
+        org.junit.Assert.assertFalse(EventsUi.hasEnded(e, day.plusWeeks(1), at(20, 30))) // next week's is not
+    }
+
+    @Test fun anEndBeforeTheStartKeepsItUntilMidnight() {
+        // an old or odd event whose end is not after its start: never dropped while the day lasts
+        org.junit.Assert.assertFalse(EventsUi.hasEnded(timed(22 * 60, 1 * 60), day, at(23, 30)))
+    }
+
+    @Test fun aMomentEventGoesOnceItsTimeIsReached() {
+        org.junit.Assert.assertFalse(EventsUi.hasEnded(timed(14 * 60, 14 * 60), day, at(13, 59)))
+        org.junit.Assert.assertTrue(EventsUi.hasEnded(timed(14 * 60, 14 * 60), day, at(14)))
+    }
+
+    @Test fun tomorrowIsNeverEnded() =
+        org.junit.Assert.assertFalse(EventsUi.hasEnded(timed(8 * 60, 9 * 60, day.plusDays(1)), day.plusDays(1), at(23)))
+}
