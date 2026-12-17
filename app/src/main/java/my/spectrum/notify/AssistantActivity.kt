@@ -358,9 +358,9 @@ class AssistantActivity : BaseActivity() {
         // ticket SN-TTW9E: every reply (except emergencies) gets the wrong-answer link under the box, left-aligned
         val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         side.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        // under each reply: Ask AI again (with a key), Copy, and thumbs; thumbs down is the old "Wrong answer?" (Q5, ticket SN-TTW9E)
+        // under each reply: thumbs, Ask AI again (with a key), Copy, Read aloud; thumbs down is the old "Wrong answer?" (Q5, ticket SN-TTW9E)
         if (!alarm && asked != null) side.addView(replyFooter(r, asked),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // Oli's avatar beside each reply
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(avatar(), LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(8); topMargin = dp(2) })
@@ -373,34 +373,9 @@ class AssistantActivity : BaseActivity() {
         if (!restored && !alarm && asked != null) maybeAskHowOliIsDoing(asked, r.text)
     }
 
-    /** Ask AI again, Copy, thumbs up and thumbs down under a reply. Nothing is sent unless the user sends a ticket. */
-    private fun replyFooter(r: Assistant.Reply, asked: String): View {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        fun icon(res: Int, desc: String, onTap: (android.widget.ImageButton) -> Unit) = android.widget.ImageButton(this).apply {
-            setImageResource(res); setColorFilter(Ui.DIM)
-            background = rippleBg(0, 0, this@AssistantActivity, Radius.PILL)
-            contentDescription = desc
-            setOnClickListener { onTap(this) }
-        }.also { row.addView(it, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48)))) }
-        if (Prefs(this).aiKey.isNotEmpty() && !Assistant.fromAi(r)) row.addView(button("Ask AI again", Emphasis.TERTIARY) { askAiAgain(asked) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(4) })
-        if (OliSettings(this).speakButton) row.addView(speakButton(this, r.text))
-        icon(R.drawable.ic_copy, "Copy the answer") {
-            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Oli", r.text))
-            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
-        }
-        lateinit var down: android.widget.ImageButton
-        val up = icon(R.drawable.ic_thumb_up, "Good answer") { b ->
-            b.setColorFilter(Ui.CYAN); b.isEnabled = false; down.isEnabled = false
-            b.contentDescription = "Good answer, thanks for telling"
-            getSharedPreferences("ui", MODE_PRIVATE).let { it.edit().putInt("oliGood", it.getInt("oliGood", 0) + 1).apply() }
-            Toast.makeText(this, "Thanks!", Toast.LENGTH_SHORT).show()
-        }
-        down = icon(R.drawable.ic_thumb_down, "Wrong answer? Tell the developer") {
-            FeedbackActivity.open(this, "question", "The assistant answered wrongly.\nI asked: \"$asked\"\nIt said: \"${r.text.take(300)}\"")
-        }
-        return row
-    }
+    /** Thumbs up and down, Ask AI again (reload icon), Copy, Read aloud. Nothing is sent unless the user sends a ticket. */
+    private fun replyFooter(r: Assistant.Reply, asked: String): View =
+        oliReplyFooter(this, r, asked, if (Prefs(this).aiKey.isNotEmpty() && !Assistant.fromAi(r)) ({ askAiAgain(asked) }) else null)
 
     private fun askAiAgain(q: String) {
         val wait = bubble("Asking your AI…", mine = false)
