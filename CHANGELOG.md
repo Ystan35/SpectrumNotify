@@ -9,7 +9,8 @@ Oli adds events the way you say them, asks for what is missing, and knows where 
 - **Places and Directions:** an event can have a place (Oli takes it from your sentence; the event editor has a Place field). When the place is on the shuttle map, a Directions button opens the shuttle planner from where you are. The place goes to your phone calendar's location too. "Where is it?" answers with the place of the event Oli just talked about.
 - **Clash warning:** an event or reminder during a class says so before you add it ("That's during your WIX1003 tutorial (10:00–11:00). Add it anyway?").
 - **"It":** "move it to 6pm", "delete it" and "where is it?" mean the event Oli last added or talked about.
-- **AI errors say why:** "Test connection" and Oli's AI answers show the provider's own reason with the code ("The provider answered 401: API key not valid…"), not just the number.
+- **Save checks first:** in Settings → AI assistant, Save checks the connection with what you typed, then saves ("Saved. Connected to …"); if it can't connect it says why and asks whether to save anyway (for when you're offline). Check connection (renamed from Test connection) still checks without saving.
+- **AI errors say why:** the connection check and Oli's AI answers show the provider's own reason with the code ("The provider answered 401: API key not valid…"), not just the number.
 - **Open Grab:** a tester found Grab opened without the start or destination (Bolt did fill them in). The Grab link now also sends your pickup (where the phone last was) and the destination's name, and the destination is copied, so you can paste it into Grab's "Where to?" if Grab still leaves it empty.
 
 ## 0.47.0 (versionCode 119)

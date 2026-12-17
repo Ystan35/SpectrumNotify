@@ -81,7 +81,7 @@ object Ai {
 
     private fun msg(role: String, content: String) = JSONObject().put("role", role).put("content", content)
 
-    /** A one-line request without tools: the Settings "Test connection". */
+    /** A one-line request without tools: the check Settings → AI assistant runs before Save. */
     fun chat(base: String, key: String, model: String, system: String, user: String): String =
         post(base, key, JSONObject().put("model", model).put("messages", JSONArray().put(msg("system", system)).put(msg("user", user))))
             .str("content")
