@@ -103,11 +103,14 @@ object Ai {
      * Asks the AI, letting it call AiTools for at most [MAX_ROUNDS] rounds; each result goes back as a role=tool message.
      * Null when AI is off or the provider fails.
      */
-    fun ask(ctx: Context, text: String): Outcome? {
+    fun ask(ctx: Context, text: String, history: List<Pair<String, String>> = emptyList()): Outcome? {
         val p = Prefs(ctx)
         if (p.aiKey.isEmpty()) return null
         return try {
-            val messages = JSONArray().put(msg("system", system(LocalDate.now(zone())))).put(msg("user", text))
+            val messages = JSONArray().put(msg("system", system(LocalDate.now(zone()))))
+            // the chat so far (role, text), oldest first, so a follow-up has its context; the question itself goes last
+            for ((role, t) in history) messages.put(msg(role, t.take(1500)))
+            messages.put(msg("user", text))
             val proposals = ArrayList<Assistant.Reply>()
             val stop = System.currentTimeMillis() + MAX_MS
             repeat(MAX_ROUNDS) {

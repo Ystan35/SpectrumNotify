@@ -11,6 +11,8 @@ Oli adds events the way you say them, asks for what is missing, and knows where 
 - **"It":** "move it to 6pm", "delete it" and "where is it?" mean the event Oli last added or talked about.
 - **Save checks the connection:** in Settings → AI assistant, Save saves at once, then checks the connection by itself: "Saved. Connected to …", or "Saved, but couldn't connect" with the provider's reason. Check connection (renamed from Test connection) still checks without saving.
 - **AI errors say why:** the connection check and Oli's AI answers show the provider's own reason with the code ("The provider answered 401: API key not valid…"), not just the number.
+- **AI keeps the chat:** after an AI answer, a reply like "sure", "yes please" or "what about tomorrow" goes back to the AI, and the AI gets the last few messages, so it knows what you mean (SN-XKP4M: "sure" went to plain Oli, which repeated "I don't know a place called 1u").
+- **Bus to my next class, from a chip:** "Where are you starting from?" offered "From Tun Ahmad Zaidi RC to my", which planned a trip to Bangunan Peperiksaan (SN-9VHQP). The chip now names the class's place, and little words alone ("my", "the") are never a place.
 - **Open Grab:** a tester found Grab opened without the start or destination (Bolt did fill them in). The Grab link now also sends your pickup (where the phone last was) and the destination's name, and the destination is copied, so you can paste it into Grab's "Where to?" if Grab still leaves it empty.
 
 ## 0.47.0 (versionCode 119)

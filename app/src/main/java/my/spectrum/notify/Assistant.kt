@@ -160,6 +160,7 @@ object Assistant {
                 "Never share it in a chat, not even with this app.", maskQuestion = true)
         }
         if (DANGER.containsMatchIn(q) || CRY_HELP.containsMatchIn(q)) return emergency(ctx)
+        aiFollowUp(ctx, q)?.let { return it }
         // small talk the model was trained to call "outside my job": recognised by its words instead
         if (CARE.containsMatchIn(q)) return care(ctx)
         if (WEATHER.containsMatchIn(q)) return weather(ctx, q)
@@ -299,8 +300,21 @@ object Assistant {
     /** Is [r] already the AI's answer? Then "Ask AI again" is not offered under it. */
     fun fromAi(r: Reply) = r.source == AI_SOURCE
 
+    /** "sure", "yes please", "what about tomorrow", "tell me more": a reply to what was just said. */
+    private val FOLLOW_UP = Regex("""^\s*(yes|yeah|yep|ya|sure|ok(ay)?|please|pls|go ahead|do it|no|nope|nah|not now|why|how|more|tell me more|and\b.*|what about\b.*|how about\b.*|that one|the (first|second|third|last) one|boleh|ya|tak|tidak)\b[\s\S]{0,40}$""", RegexOption.IGNORE_CASE)
+
+    /** The last answer came from the AI and [q] answers it: it goes back to the AI (ticket SN-XKP4M: "sure" went to plain Oli). */
+    private fun aiFollowUp(ctx: Context, q: String): Reply? {
+        val last = OliChat.history.lastOrNull { !it.mine }?.reply ?: return null
+        if (!fromAi(last) || Prefs(ctx).aiKey.isEmpty() || !FOLLOW_UP.containsMatchIn(q)) return null
+        return aiFallback(ctx, q)
+    }
+
     private fun aiFallback(ctx: Context, q: String): Reply? {
-        val out = Ai.ask(ctx, q) ?: return null
+        // the chat so far goes along, so "sure" or "what about tomorrow" means something (ticket SN-XKP4M)
+        val history = OliChat.history.takeLast(6).filter { it.text.isNotBlank() && it.text != "••••••" && !(it.mine && it.text.equals(q, true)) }
+            .map { (if (it.mine) "user" else "assistant") to it.text }
+        val out = Ai.ask(ctx, q, history) ?: return null
         val text = (out.proposals.map { it.text } + out.text).filter { it.isNotBlank() }.joinToString("\n\n").take(1500)
         if (text.isEmpty()) return null
         // like unsure(): a wrong answer can still be sent to the developer, and the example chips stay
@@ -758,6 +772,8 @@ object Assistant {
     fun place(ctx: Context, text: String?): ShuttleModel.Place? {
         val t = text?.lowercase(Locale.ROOT)?.trim()?.removePrefix("the ")?.removePrefix("my ") ?: return null
         if (t.isEmpty()) return null
+        // only little words ("my", "the", "to my"): no place (ticket SN-9VHQP: "my" found Bangunan Peperiksaan)
+        if (t.split(Regex("\\W+")).filter { it.isNotEmpty() }.all { it in PLACE_STOP }) return null
         val all = Shuttle.data(ctx).places.values
         fun names(p: ShuttleModel.Place) = (listOf(p.name) + p.aka).map { it.lowercase(Locale.ROOT) }
         all.firstOrNull { p -> names(p).any { it == t } }?.let { return it }
@@ -829,7 +845,8 @@ object Assistant {
             actions = listOf(Action("Open shuttle planner") { it.startActivity(Intent(it, ShuttleActivity::class.java)) }))
         // no start given: ask, rather than plan from somewhere the user may not be (ticket SN-4U7JL)
         if (from == null) {
-            val dest = toText ?: to.name
+            // the place itself for a class trip: "my" alone (ticket SN-9VHQP) is no destination
+            val dest = if (viaClass) to.name else toText ?: to.name
             val home = d.places[Shuttle.homeId(ctx)]
             return Reply("Where are you starting from? Type a stop or building, like KK10 or FSKTM.",
                 suggestions = listOfNotNull(home?.let { "From ${it.name} to $dest" }),

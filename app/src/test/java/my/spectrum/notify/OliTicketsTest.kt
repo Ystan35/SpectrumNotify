@@ -63,4 +63,18 @@ class OliTicketsTest : AppFixture() {
         assertTrue(Assistant.TRAVEL.containsMatchIn("how do i get to my next class") && Assistant.TRAVEL.containsMatchIn("walk to my next lecture"))
         assertFalse(Assistant.TRAVEL.containsMatchIn("where is my next class") || Assistant.TRAVEL.containsMatchIn("when is my next class"))
     }
+
+    @Test fun littleWordsAloneAreNoDestination() {
+        // SN-9VHQP: the chip "From Tun Ahmad Zaidi RC to my" planned a trip to Bangunan Peperiksaan
+        assertNull(Assistant.place(ctx, "my"))
+        assertNull(Assistant.place(ctx, "to my"))
+        assertNotNull(Assistant.place(ctx, "kk12"))
+    }
+
+    @Test fun aFollowUpWithoutAnAiAnswerStaysWithOli() {
+        // SN-XKP4M: "sure" after an AI answer goes back to the AI; with no AI answer (or no key) Oli answers as before
+        OliChat.history.clear()
+        val r = answer("sure", Assistant.Parsed("other", 1f, emptyMap()))
+        assertFalse(r.source.startsWith("AI answer"))
+    }
 }
