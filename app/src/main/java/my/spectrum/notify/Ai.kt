@@ -28,6 +28,22 @@ object Ai {
     /** Null when the provider's status is fine. Redirects are not followed (the key would travel with them), so 3xx lands here. */
     fun statusProblem(code: Int): String? = if (code in 200..299) null else "The provider answered $code"
 
+    /**
+     * The provider's own reason for a refusal (": API key not valid…"), so a 401 or 403 says what to fix; "" when it gave
+     * none. OpenAI-style {"error":{"message"}} and Google's [{"error":{…}}] both work. Never includes the key.
+     */
+    private fun providerSays(c: HttpURLConnection): String = try {
+        val txt = c.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty().trim()
+        errorMessage(txt).let { if (it.isEmpty()) "" else ": " + it.take(200) }
+    } catch (_: Exception) { "" }
+
+    /** The "message" of an error body, or "". */
+    internal fun errorMessage(body: String): String = try {
+        val t = body.trim()
+        val o = if (t.startsWith("[")) org.json.JSONArray(t).optJSONObject(0) else JSONObject(t)
+        (o?.optJSONObject("error")?.optString("message") ?: o?.optString("message")).orEmpty().replace(Regex("""\s+"""), " ").trim()
+    } catch (_: Exception) { "" }
+
     /** Cleartext is off in this app, and a key must never travel unencrypted. */
     fun httpsOnly(url: String) = url.trim().lowercase().startsWith("https://") && url.trim().length > 8
 
@@ -54,7 +70,7 @@ object Ai {
             c.setRequestProperty("Authorization", "Bearer $key")
             c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(body.toString().toByteArray()) }
-            statusProblem(c.responseCode)?.let { throw IOException(it) }
+            statusProblem(c.responseCode)?.let { throw IOException(it + providerSays(c)) }
             val txt = c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
             return JSONObject(txt).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
         } catch (e: IOException) { throw e } catch (e: Exception) { throw IOException("Unexpected reply from the provider") } finally { c.disconnect() }
