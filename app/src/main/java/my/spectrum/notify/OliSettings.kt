@@ -40,6 +40,16 @@ class OliSettings(ctx: Context) {
         set(v) { sp.edit().putInt("speed", v).apply() }
     val speed: Float get() = OliSpeech.SPEEDS.getOrElse(speedIdx) { 1f }
 
+    /** Oli's voice character (index into [OliVoiceStyle]): youthful and bright by default. */
+    var character: Int
+        get() = sp.getInt("character", 0)
+        set(v) { sp.edit().putInt("character", v).apply() }
+    val style: OliVoiceStyle get() = OliVoiceStyle.entries.getOrElse(character) { OliVoiceStyle.YOUTHFUL }
+    /** The phone voice chosen in Settings (TextToSpeech voice name); "" = the most natural one for the language. */
+    var phoneVoice: String
+        get() = sp.getString("phoneVoice", "") ?: ""
+        set(v) { sp.edit().putString("phoneVoice", v).apply() }
+
     /** The one-time "Oli floats now" note for people updating from a version with Oli in the header. */
     var floatsNoted: Boolean
         get() = sp.getBoolean("floatsNoted", false)
@@ -49,6 +59,16 @@ class OliSettings(ctx: Context) {
         const val VOICE_PHONE = 0
         const val VOICE_AI = 1
     }
+}
+
+/**
+ * How Oli sounds, for Read aloud and Walk me there alike. The phone voice gets a pitch and pace; an AI voice gets the
+ * provider's voice of that kind and, for Gemini, a few words on how to say it ([style]).
+ */
+enum class OliVoiceStyle(val label: String, val pitch: Float, val pace: Float, val gemini: String, val openai: String, val style: String) {
+    YOUTHFUL("Bright", 1.18f, 1.0f, "Leda", "nova", "Say this in a bright, youthful, friendly voice, warm and smiling, like a cheerful friend"),
+    WARM("Warm", 1.06f, 0.92f, "Aoede", "shimmer", "Say this in a warm, gentle, caring voice, calm and kind"),
+    UPBEAT("Playful", 1.12f, 1.08f, "Puck", "fable", "Say this in an upbeat, playful, lively voice"),
 }
 
 /** Oli's six states (O4) and speaking (S5), shared by the floating owlet, its sheet and the chat. */
