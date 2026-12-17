@@ -208,6 +208,8 @@ object Assistant {
         if (SET_MODE.containsMatchIn(q) && !REMIND.containsMatchIn(q)) return setMode(ctx, q)
         // "mark quiz 2 as done" / "hide quiz 2": buttons, so nothing changes until you tap
         if ((TASK_DONE.containsMatchIn(q) || TASK_HIDE.containsMatchIn(q)) && !REMIND.containsMatchIn(q)) return taskChange(ctx, q)
+        // "delete call mom", "move call mom to 6pm", "rename gym to swim": your own events, a Yes first, then Undo
+        eventChange(ctx, q)?.let { return it }
         // "where are fsktm" looked for a class called FSKTM: a place named exactly gets the place
         WHERE_IS.find(q)?.let { m -> exactPlace(ctx, m.groupValues[1])?.let { return placeReply(ctx, it) } }
         // "set an alarm for 7am": opens the phone's clock app with the alarm filled in
@@ -936,6 +938,27 @@ object Assistant {
                 day = t.toLocalDate(); mins = t.hour * 60 + t.minute
             }
         }
+        // "every Monday", "weekly": a weekly event; "all day": an all-day one (its alert rings at 09:00 that day)
+        val weekly = ReminderRules.weekly(q)
+        val allDay = mins == null && ReminderRules.ALL_DAY.containsMatchIn(q)
+        task = ReminderRules.withoutWeekly(ReminderRules.ALL_DAY.replace(task, " ")).replace(Regex("""\s+"""), " ").trim()
+            .removeSuffix(" on").trim().ifEmpty { "Reminder" }.replaceFirstChar { it.uppercase() }
+        if (weekly != null && weekly != ReminderRules.WEEK && day == null) day = ReminderRules.nextWeekday(weekly, now.toLocalDate()).let { w ->
+            // today's weekday at a time already gone: next week
+            if (w == now.toLocalDate() && mins != null && mins!! <= now.hour * 60 + now.minute) w.plusWeeks(1) else w
+        }
+        val repeat = if (weekly != null) Events.REPEAT_WEEKLY else Events.REPEAT_NONE
+        fun repeatText(d: LocalDate) = if (weekly == null) d.format(DAY_FMT)
+            else "Every ${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)}, from ${d.format(DAY_FMT)},"
+        if (allDay) {
+            val d = day ?: now.toLocalDate()
+            if (d.isBefore(now.toLocalDate())) return Reply("That day has already passed. Which day should it be?")
+            // the alert rings at 09:00 that day, or the days before ("2 days before")
+            val before = ReminderRules.offsetMinutes(q)?.takeIf { it % (24 * 60) == 0 } ?: 0
+            val e = Events.Event(Events.newId(), task, "Added by the assistant", d, 0, 24 * 60, repeat, listOf(before), allDay = true)
+            return Reply("Add this all-day event?\n$task\n${repeatText(d)} all day\nReminder: " +
+                (if (before == 0) "09:00 that day" else "09:00, ${Events.remindLabel(before)} before"), confirm = e)
+        }
         if (mins == null) return Reply("When should I remind you? For example: \"remind me to $task tomorrow at 9am\".".replace("to Reminder ", ""))
         val d = day ?: if (mins!! > now.hour * 60 + now.minute) now.toLocalDate() else now.toLocalDate().plusDays(1)
         var remindMin = if (timeFromText) ReminderRules.offsetMinutes(q) ?: 0 else 0
@@ -946,10 +969,130 @@ object Assistant {
         val lostAlert = remindMin > 0 && usable == 0
         remindMin = usable
         val e = Events.Event(Events.newId(), task, "Added by the assistant", d, mins!!, (mins!! + 30).coerceAtMost(24 * 60 - 1),
-            Events.REPEAT_NONE, listOf(remindMin))
+            repeat, listOf(remindMin))
         val ahead = if (remindMin > 0) "\nReminder: ${Events.remindLabel(remindMin)} before"
             else if (lostAlert) "\nThat alert time has already passed, so there is no alert before it." else ""
-        return Reply("Add this reminder?\n${task}\n${d.format(DAY_FMT)} at ${"%02d:%02d".format(mins!! / 60, mins!! % 60)}$ahead", confirm = e)
+        return Reply("Add this reminder?\n${task}\n${repeatText(d)} at ${"%02d:%02d".format(mins!! / 60, mins!! % 60)}$ahead", confirm = e)
+    }
+
+    // ------------------------------------------------------------ changing your own events (delete, edit)
+
+    /** "delete …", "move … to 6pm", "rename … to …" at the start of the question. */
+    internal val EVENT_VERB = Regex("""^\s*(?:please\s+|pls\s+|can you\s+|could you\s+|tolong\s+)?(delete|remove|cancel|padam(?:kan)?|buang|batal(?:kan)?|move|change|reschedule|postpone|push|rename|edit|tukar|ubah|anjak(?:kan)?)\b""", RegexOption.IGNORE_CASE)
+    private val EVENT_DELETE = setOf("delete", "remove", "cancel", "padam", "padamkan", "buang", "batal", "batalkan")
+    private val EVENT_WORD = Regex("""\b(events?|reminders?|peringatan|acara|appointments?|meetings?)\b""", RegexOption.IGNORE_CASE)
+    private val EVENT_FILLER = setOf("please", "pls", "can", "could", "you", "tolong", "my", "the", "a", "an", "this", "that", "it", "on", "at", "for", "from",
+        "to", "in", "of", "event", "events", "reminder", "reminders", "peringatan", "acara", "saya", "aku", "ke", "pada", "and", "all", "one", "time", "date",
+        "today", "tonight", "tomorrow", "esok", "next", "week", "weekly", "every", "am", "pm", "before", "earlier", "alert", "alarm",
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mon", "tue", "tues", "wed", "thu", "thurs", "fri", "sat", "sun")
+
+    /** The words naming the event: no verb, no filler, no clock or date. */
+    internal fun eventWords(text: String): List<String> =
+        CLOCK.replace(text.lowercase(Locale.ROOT), " ").split(Regex("""[^\p{L}\d]+""")).filter { w ->
+            w.length >= 2 && w !in EVENT_FILLER && w !in EVENT_DELETE && !EVENT_VERB.matches(w) && !w.all { it.isDigit() }
+        }
+
+    /** Your events that [words] name best (every match with the most words in common); on [day] when a day is given. */
+    internal fun eventsNamed(ctx: Context, words: List<String>, day: LocalDate?): List<Events.Event> {
+        val today = LocalDate.now(zone())
+        val live = Events.all(ctx).filter { e -> if (day != null) e.occursOn(day) else e.repeat == Events.REPEAT_WEEKLY || !(e.endDate ?: e.date).isBefore(today) }
+        if (words.isEmpty()) return if (day != null) live else emptyList()
+        val scored = live.map { e -> e to words.count { w -> e.title.lowercase(Locale.ROOT).split(Regex("""[^\p{L}\d]+""")).any { it == w || (w.length >= 4 && it.startsWith(w)) } } }
+            .filter { it.second > 0 }
+        val best = scored.maxOfOrNull { it.second } ?: return emptyList()
+        return scored.filter { it.second == best }.map { it.first }
+    }
+
+    /** "Fri 18 Dec at 17:00", "Every Monday at 09:00", "Sat 19 Dec, all day". */
+    internal fun eventWhen(e: Events.Event): String {
+        val day = if (e.repeat == Events.REPEAT_WEEKLY) "Every " + e.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH) else e.date.format(DAY_FMT)
+        return if (e.allDay) "$day, all day" else "$day at ${"%02d:%02d".format(e.startTime / 60, e.startTime % 60)}"
+    }
+
+    /**
+     * The event as [change] asks ("6pm", "friday", "friday 6pm", "1 hour before", or a new name); null when nothing in it
+     * is a change. A new time keeps the length; a new day moves a weekly event's first week.
+     */
+    internal fun editedEvent(e: Events.Event, change: String, rename: Boolean, today: LocalDate = LocalDate.now(zone())): Events.Event? {
+        if (rename) return change.trim().trim('"', '\'').takeIf { it.isNotEmpty() }?.let { e.copy(title = it.replaceFirstChar { c -> c.uppercase() }) }
+        val time = CLOCK.find(change)?.value?.let { minutes(it) }
+        val offset = ReminderRules.offsetMinutes(change)
+        val day = absDate(change, today) ?: ReminderRules.dayWord(change)?.let { dates(it, today).first }
+        if (time == null && offset == null && day == null) return null
+        var out = e
+        if (day != null) out = out.copy(date = day, endDate = e.endDate?.let { day.plusDays(java.time.temporal.ChronoUnit.DAYS.between(e.date, it)) })
+        if (time != null) {
+            val len = (e.endTime - e.startTime).coerceAtLeast(30)
+            out = out.copy(startTime = time, endTime = (time + len).coerceAtMost(24 * 60 - 1), allDay = false, endDate = null)
+        }
+        if (offset != null) out = out.copy(reminders = listOf(offset))
+        return out
+    }
+
+    /** Puts a deleted or changed event back exactly, in the phone calendar too when it was there. */
+    private fun restoreEvent(ctx: Context, e: Events.Event) {
+        Events.save(ctx, e)
+        if (e.calendarId != null) Thread { Events.syncToPhone(ctx, e.id, true) }.start()
+    }
+
+    private fun eventChange(ctx: Context, q: String): Reply? {
+        val m = EVENT_VERB.find(q) ?: return null
+        val verb = m.groupValues[1].lowercase(Locale.ROOT)
+        val delete = verb in EVENT_DELETE
+        val rename = verb == "rename"
+        // the event is named before " to " ("move call mom to 6pm"); a delete names it in the whole sentence
+        val rest = q.substring(m.range.last + 1)
+        val cut = if (delete) null else Regex("""\s(?:to|ke|kepada|into)\s""", RegexOption.IGNORE_CASE).findAll(rest).lastOrNull()
+        val target = if (cut != null) rest.substring(0, cut.range.first) else rest
+        val change = cut?.let { rest.substring(it.range.last + 1) }
+        val day = absDate(target) ?: ReminderRules.dayWord(target)?.let { dates(it).first }
+        val words = eventWords(target)
+        val found = eventsNamed(ctx, words, day)
+        val openEvents = Action("Open Timetable") { it.startActivity(Intent(it, TimetableActivity::class.java)) }
+        val mine = "Your reminders on this phone"
+        if (found.isEmpty()) {
+            // not about your events at all ("change my occ", "cancel class?"): leave it to the other answers
+            if (!EVENT_WORD.containsMatchIn(q)) return null
+            val named = words.joinToString(" ")
+            return Reply(if (named.isEmpty()) "Which event? Say its name, like \"delete call mom\"." else "I can't find an event called \"$named\" in your reminders. " +
+                "I can only change events you made in this app, not classes from Spectrum or your phone's own calendar.", source = mine, actions = listOf(openEvents))
+        }
+        if (delete) {
+            fun del(e: Events.Event) = confirmedUndo(if (found.size == 1) "Delete" else "Delete ${e.title} (${eventWhen(e)})",
+                "Delete \"${e.title}\", ${eventWhen(e)}?" + (if (e.repeat == Events.REPEAT_WEEKLY) " Every week of it goes." else "") +
+                    (if (e.calendarId != null) " It also leaves your phone calendar." else "")) { a ->
+                Events.delete(a, e.id); { restoreEvent(a, e) }
+            }
+            val e = found.first()
+            return if (found.size == 1) Reply("Delete this event?\n${e.title}\n${eventWhen(e)}" +
+                (if (e.repeat == Events.REPEAT_WEEKLY) "\nIt repeats every week: all of them go." else "") +
+                (if (e.calendarId != null) "\nIt also leaves your phone calendar." else ""), source = mine, actions = listOf(del(e), openEvents))
+            else Reply("Which one should I delete?", source = mine, actions = found.take(4).map { del(it) })
+        }
+        if (change == null) return Reply("What should I change? For example: \"move ${found.first().title.lowercase(Locale.ROOT)} to 6pm\", \"… to Friday\", " +
+            "\"… to 1 hour before\" or \"rename ${found.first().title.lowercase(Locale.ROOT)} to …\".", source = mine, actions = listOf(openEvents))
+        val edits = found.mapNotNull { e -> editedEvent(e, change, rename)?.let { e to it } }
+        if (edits.isEmpty()) return Reply("I didn't catch the change. Give a time (6pm), a day (Friday), an alert (1 hour before), or say \"rename … to …\".",
+            source = mine, actions = listOf(openEvents))
+        fun ch(pair: Pair<Events.Event, Events.Event>) = pair.let { (old, new) ->
+            val what = buildList {
+                if (old.title != new.title) add("\"${old.title}\" → \"${new.title}\"")
+                if (eventWhen(old) != eventWhen(new)) add("${eventWhen(old)} → ${eventWhen(new)}")
+                if (old.reminders != new.reminders) add("Reminder: ${new.reminders.firstOrNull()?.let { if (it == 0) "at the start" else Events.remindLabel(it) + " before" } ?: "none"}")
+            }.joinToString("\n")
+            Triple(old, new, what)
+        }
+        val now = ZonedDateTime.now(zone())
+        val changes = edits.map { ch(it) }.filter { (_, new, _) ->
+            new.repeat == Events.REPEAT_WEEKLY || new.allDay || new.date.atTime(new.startTime / 60, new.startTime % 60).atZone(zone()).isAfter(now) }
+        if (changes.isEmpty()) return Reply("That time has already passed. When should it be instead?", source = mine)
+        fun act(t: Triple<Events.Event, Events.Event, String>) = confirmedUndo(if (changes.size == 1) "Change" else "Change ${t.first.title} (${eventWhen(t.first)})",
+            "Change \"${t.first.title}\"?\n${t.third}" + (if (t.first.calendarId != null) "\nYour phone calendar follows." else "")) { a ->
+            Events.save(a, t.second); { restoreEvent(a, t.first) }
+        }
+        val t = changes.first()
+        return if (changes.size == 1) Reply("Change this event?\n${t.first.title}\n${t.third}", source = mine, actions = listOf(act(t)))
+            else Reply("Which one should I change?", source = mine, actions = changes.take(4).map { act(it) })
     }
 
     // ------------------------------------------------------------ finding a file (R8)
@@ -1263,12 +1406,14 @@ object Assistant {
             val undo = run(a)
             var undone = false
             val chat = a as? AssistantActivity
-            if (chat != null) chat.say(Reply("Done.", actions = listOf(Action("Undo") { b ->
+            val done = Reply("Done.", actions = listOf(Action("Undo") { b ->
                 if (undone) return@Action
                 undone = true
                 undo()
                 android.widget.Toast.makeText(b, "Undone", android.widget.Toast.LENGTH_SHORT).show()
-            }))) else android.widget.Toast.makeText(a, "Done", android.widget.Toast.LENGTH_SHORT).show()
+            }))
+            // the full chat or the floating card says it, with the Undo; elsewhere a toast
+            if (chat != null) chat.say(done) else if (!FloatingOli.say(a, done)) android.widget.Toast.makeText(a, "Done", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 

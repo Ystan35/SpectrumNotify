@@ -396,6 +396,13 @@ object FloatingOli {
         if (talk) sheet.listen(hold)
     }
 
+    /** Oli says [r] in the open card (after a Yes: "Done." with Undo); false when no card is open. */
+    fun say(a: Activity, r: Assistant.Reply): Boolean {
+        val root = a.findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0) as? FrameLayout ?: return false
+        val s = sheetOf(root) ?: return false
+        s.say(r); return true
+    }
+
     /** Back closes the sheet first. */
     fun closeSheet(a: Activity): Boolean {
         val root = a.findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0) as? FrameLayout ?: return false
@@ -675,8 +682,10 @@ class OliSheet(private val a: Activity, private val root: FrameLayout) {
     /** An answer: text, where it came from and its buttons in the bubble; the newest one has the icon row under it. */
     private fun answer(r: Assistant.Reply, asked: String?, newest: Boolean) {
         val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(a.tv(r.text, Type.BODY, Ui.TEXT).apply { setTextIsSelectable(true) })
-        if (r.source.isNotEmpty()) body.addView(a.tv(r.source, Type.CAPTION, Ui.DIM).apply { setPadding(0, a.dp(3), 0, 0) })
+        // wrap, not match: a bubble's width is its widest line, never just the button row's (#55 check: "Change / this / event?")
+        val wrap = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
+        body.addView(a.tv(r.text, Type.BODY, Ui.TEXT).apply { setTextIsSelectable(true) }, wrap())
+        if (r.source.isNotEmpty()) body.addView(a.tv(r.source, Type.CAPTION, Ui.DIM).apply { setPadding(0, a.dp(3), 0, 0) }, wrap())
         val row = FlowRow(a, a.dp(6))
         if (newest && pending === r) r.confirm?.let { e ->
             row.addView(slim(a.button("Add reminder", Emphasis.PRIMARY, Ui.SIGNAL) {
@@ -691,6 +700,12 @@ class OliSheet(private val a: Activity, private val root: FrameLayout) {
         if (row.childCount > 0) body.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = a.dp(2) })
         // thumbs, copy, read aloud: under the newest answer only, so older ones stay small
         oli(body, if (newest) oliReplyFooter(a, r, asked, null, small = true) else null)
+    }
+
+    /** A message from Oli that answers no question ("Done." with Undo). */
+    fun say(r: Assistant.Reply) {
+        OliChat.add(OliChat.Msg(false, r.text, r.source, r))
+        render()
     }
 
     private fun send() {
