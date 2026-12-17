@@ -34,12 +34,11 @@ class OliSpeechTest {
         assertFalse(OliSpeech.malay("Your next class is tomorrow at 10:00 in MM4"))
     }
 
-    // ---- Oli's voice: Gemini speech, youthful and bright by default
+    // ---- Oli's voice: Gemini speech, bright and youthful
 
-    @Test fun geminiAskIsInTheCharactersVoice() {
-        val b = OliSpeech.geminiBody("Hi there", OliVoiceStyle.YOUTHFUL).toString()
+    @Test fun geminiAskIsInOlisBrightVoice() {
+        val b = OliSpeech.geminiBody("Hi there").toString()
         assertTrue(b, "\"voiceName\":\"Leda\"" in b && "\"AUDIO\"" in b && "bright, youthful" in b && b.contains("Hi there"))
-        assertTrue(OliSpeech.geminiBody("x", OliVoiceStyle.WARM).toString().contains("Aoede"))
     }
 
     @Test fun geminiAudioBecomesAWav() {

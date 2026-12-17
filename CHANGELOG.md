@@ -12,11 +12,10 @@ Oli adds events the way you say them, asks for what is missing, and knows where 
 - **Save checks the connection:** in Settings → AI assistant, Save saves at once, then checks the connection by itself: "Saved. Connected to …", or "Saved, but couldn't connect" with the provider's reason. Check connection (renamed from Test connection) still checks without saving.
 - **AI errors say why:** the connection check and Oli's AI answers show the provider's own reason with the code ("The provider answered 401: API key not valid…"), not just the number.
 - **AI keeps the chat:** after an AI answer, a reply like "sure", "yes please" or "what about tomorrow" goes back to the AI, and the AI gets the last few messages, so it knows what you mean (SN-XKP4M: "sure" went to plain Oli, which repeated "I don't know a place called 1u").
-- **Oli's voice:** warmer and more like a person, and the same everywhere Oli speaks: Read aloud and Walk me there's directions (which had their own plain voice). Settings → AI assistant → Reading answers aloud:
-  - **Character:** Bright (youthful and cheerful, the default), Warm (gentle and calm) or Playful (upbeat and lively).
-  - **AI model voice:** with a Gemini key, Gemini's speech says it in that character (voices Leda, Aoede, Puck), asked to sound warm and friendly; with an OpenAI key, nova, shimmer or fable. Recordings are kept, so an answer or a walking direction said before plays at once; a walking direction not yet kept is said in the phone voice straight away and fetched for next time. Offline, or if the provider fails, the phone voice reads it.
-  - **Phone voice:** the most natural voice installed for the language (offline first), a little higher and at the character's pace; or pick one yourself, with "Get more voices" to install others.
-  - **Hear Oli:** a sample in the voice you chose.
+- **Oli's voice:** bright, youthful and friendly, more like a person, and the same everywhere Oli speaks: Read aloud and Walk me there's directions (which had their own plain voice).
+  - **Phone voice:** the most natural voice installed for the language (offline first), a little higher than the engine's default.
+  - **AI model voice:** with a Gemini key, Gemini's speech (voice Leda) asked to sound bright and friendly; with an OpenAI key, nova. Recordings are kept, so an answer or a walking direction said before plays at once; a walking direction not yet kept is said in the phone voice straight away and fetched for next time. Offline, or if the provider fails, the phone voice reads it.
+  - **Hear Oli** in Settings → AI assistant plays a sample.
 - **Bus to my next class, from a chip:** "Where are you starting from?" offered "From Tun Ahmad Zaidi RC to my", which planned a trip to Bangunan Peperiksaan (SN-9VHQP). The chip now names the class's place, and little words alone ("my", "the") are never a place.
 - **Open Grab:** a tester found Grab opened without the start or destination (Bolt did fill them in). The Grab link now also sends your pickup (where the phone last was) and the destination's name, and the destination is copied, so you can paste it into Grab's "Where to?" if Grab still leaves it empty.
 

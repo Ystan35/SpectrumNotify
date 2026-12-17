@@ -81,24 +81,6 @@ object OliSpeech {
     fun preview(ctx: Context, onStop: () -> Unit = {}) =
         speak(ctx, "preview", "Hi, I'm Oli! Your next class is at 10 o'clock in D K 1. You have plenty of time.", onStop)
 
-    /** The phone's voices for English and Malay, best first: (name, label); [cb] runs on the main thread. */
-    fun phoneVoices(ctx: Context, cb: (List<Pair<String, String>>) -> Unit) {
-        val app = ctx.applicationContext
-        val list = {
-            val vs = try { tts?.voices.orEmpty() } catch (_: Exception) { emptySet() }
-            cb(vs.filter { it.locale.language in setOf("en", "ms") && !it.features.orEmpty().contains("notInstalled") }
-                .sortedWith(compareBy({ it.locale.language != "en" }, { it.locale.country }, { -it.quality }, { it.isNetworkConnectionRequired }, { it.name }))
-                .map { v ->
-                    val lang = v.locale.getDisplayName(Locale.ENGLISH)
-                    v.name to "$lang · ${v.name.substringAfterLast("-x-").substringBefore("-").ifEmpty { v.name }}" +
-                        (if (v.isNetworkConnectionRequired) " · online" else "") + (if (v.quality >= android.speech.tts.Voice.QUALITY_HIGH) " · natural" else "")
-                })
-        }
-        if (ready && tts != null) { list(); return }
-        if (tts == null) tts = TextToSpeech(app) { status -> main.post { ready = status == TextToSpeech.SUCCESS; if (!ready) tts = null; list() } }
-        else main.postDelayed({ list() }, 800)
-    }
-
     /** Stops whatever is being read. */
     fun stop() {
         pending = null
@@ -138,12 +120,11 @@ object OliSpeech {
                 t.setAudioAttributes(attrs())
                 val ms = malay(say)
                 t.language = if (ms) Locale("ms", "MY") else Locale.UK
-                // Oli's voice: the one chosen in Settings, else the most natural one installed for the language,
-                // a little higher and at the character's pace (warmer than the engine's default)
-                val st = OliSettings(app)
-                pickVoice(t, st.phoneVoice, if (ms) "ms" else "en")?.let { v -> try { t.voice = v } catch (_: Exception) { } }
-                t.setPitch(st.style.pitch)
-                t.setSpeechRate(speed * st.style.pace)
+                // Oli's voice: the most natural one installed for the language, a little higher (brighter and warmer
+                // than the engine's default)
+                pickVoice(t, if (ms) "ms" else "en")?.let { v -> try { t.voice = v } catch (_: Exception) { } }
+                t.setPitch(OliVoiceStyle.PITCH)
+                t.setSpeechRate(speed)
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(u: String?) {}
                     override fun onDone(u: String?) { main.post { if (speakingId === id) stop() } }
@@ -167,10 +148,9 @@ object OliSpeech {
         }
     }
 
-    /** [chosen] when the phone has it in that language, else the best quality voice that works offline, else any. */
-    private fun pickVoice(t: TextToSpeech, chosen: String, lang: String): android.speech.tts.Voice? {
+    /** The best quality voice for the language that works offline, else any. */
+    private fun pickVoice(t: TextToSpeech, lang: String): android.speech.tts.Voice? {
         val vs = try { t.voices.orEmpty() } catch (_: Exception) { return null }.filter { it.locale.language == lang && !it.features.orEmpty().contains("notInstalled") }
-        vs.firstOrNull { it.name == chosen }?.let { return it }
         return vs.sortedWith(compareBy({ it.isNetworkConnectionRequired }, { -it.quality }, { it.locale.country != "GB" && it.locale.country != "MY" })).firstOrNull()
     }
 
@@ -212,7 +192,7 @@ object OliSpeech {
     /** The kept recording of [text] in this voice, if any (answers and walking lines are said again often). */
     private fun clipFile(app: Context, base: String, text: String, s: OliSettings): File {
         val gemini = Ai.host(base) == GEMINI_HOST
-        val id = listOf(Ai.host(base), s.style.name, s.speed, text).joinToString("|")
+        val id = listOf(Ai.host(base), OliVoiceStyle.GEMINI, s.speed, text).joinToString("|")
         val h = java.security.MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)
         return File(File(app.cacheDir, "oli_voice").apply { mkdirs() }, h + if (gemini) ".wav" else ".mp3")
     }
@@ -227,19 +207,19 @@ object OliSpeech {
         val s = OliSettings(app)
         val f = clipFile(app, base, text, s)
         if (f.length() > 0) { f.setLastModified(System.currentTimeMillis()); return f }
-        val ok = if (Ai.host(base) == GEMINI_HOST) geminiSpeech(key, text, s.style, f) else openAiSpeech(base, key, text, speed, s.style, f)
+        val ok = if (Ai.host(base) == GEMINI_HOST) geminiSpeech(key, text, f) else openAiSpeech(base, key, text, speed, f)
         if (!ok) { f.delete(); return null }
         f.parentFile?.listFiles()?.sortedByDescending { it.lastModified() }?.drop(KEEP_CLIPS)?.forEach { it.delete() }
         return f
     }
 
-    private fun openAiSpeech(base: String, key: String, text: String, speed: Float, style: OliVoiceStyle, out: File): Boolean {
+    private fun openAiSpeech(base: String, key: String, text: String, speed: Float, out: File): Boolean {
         val c = URL(base.trim().trimEnd('/') + "/audio/speech").openConnection() as HttpURLConnection
         try {
             c.instanceFollowRedirects = false; c.requestMethod = "POST"; c.connectTimeout = 15000; c.readTimeout = 20000; c.doOutput = true
             c.setRequestProperty("Authorization", "Bearer $key")
             c.setRequestProperty("Content-Type", "application/json")
-            val body = org.json.JSONObject().put("model", "tts-1").put("voice", style.openai).put("input", text.take(4000))
+            val body = org.json.JSONObject().put("model", "tts-1").put("voice", OliVoiceStyle.OPENAI).put("input", text.take(4000))
                 .put("response_format", "mp3").put("speed", speed.toDouble())
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             if (c.responseCode !in 200..299) return false
@@ -248,14 +228,14 @@ object OliSpeech {
         } finally { c.disconnect() }
     }
 
-    /** Gemini's speech: the words with how to say them, in the character's voice; 24 kHz 16-bit mono PCM, kept as WAV. */
-    private fun geminiSpeech(key: String, text: String, style: OliVoiceStyle, out: File): Boolean {
+    /** Gemini's speech: the words with how to say them, in Oli's bright voice; 24 kHz 16-bit mono PCM, kept as WAV. */
+    private fun geminiSpeech(key: String, text: String, out: File): Boolean {
         val c = URL("https://$GEMINI_HOST/v1beta/models/$GEMINI_TTS:generateContent").openConnection() as HttpURLConnection
         try {
             c.instanceFollowRedirects = false; c.requestMethod = "POST"; c.connectTimeout = 15000; c.readTimeout = 30000; c.doOutput = true
             c.setRequestProperty("x-goog-api-key", key)
             c.setRequestProperty("Content-Type", "application/json")
-            c.outputStream.use { it.write(geminiBody(text, style).toString().toByteArray()) }
+            c.outputStream.use { it.write(geminiBody(text).toString().toByteArray()) }
             if (c.responseCode !in 200..299) return false
             val pcm = geminiPcm(c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }) ?: return false
             out.outputStream().use { it.write(wav(pcm, 24000)) }
@@ -263,10 +243,10 @@ object OliSpeech {
         } finally { c.disconnect() }
     }
 
-    internal fun geminiBody(text: String, style: OliVoiceStyle): org.json.JSONObject = org.json.JSONObject()
-        .put("contents", org.json.JSONArray().put(org.json.JSONObject().put("parts", org.json.JSONArray().put(org.json.JSONObject().put("text", style.style + ": " + text.take(3000))))))
+    internal fun geminiBody(text: String): org.json.JSONObject = org.json.JSONObject()
+        .put("contents", org.json.JSONArray().put(org.json.JSONObject().put("parts", org.json.JSONArray().put(org.json.JSONObject().put("text", OliVoiceStyle.STYLE + ": " + text.take(3000))))))
         .put("generationConfig", org.json.JSONObject().put("responseModalities", org.json.JSONArray().put("AUDIO"))
-            .put("speechConfig", org.json.JSONObject().put("voiceConfig", org.json.JSONObject().put("prebuiltVoiceConfig", org.json.JSONObject().put("voiceName", style.gemini)))))
+            .put("speechConfig", org.json.JSONObject().put("voiceConfig", org.json.JSONObject().put("prebuiltVoiceConfig", org.json.JSONObject().put("voiceName", OliVoiceStyle.GEMINI)))))
 
     /** The audio of a Gemini reply (base64 PCM in candidates[0].content.parts[].inlineData.data), or null. */
     internal fun geminiPcm(body: String): ByteArray? = try {

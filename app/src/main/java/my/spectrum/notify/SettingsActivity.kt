@@ -391,7 +391,7 @@ class SettingsActivity : BaseActivity() {
             target.label("High contrast uses stronger text colours. Big touch targets make every button and box 56 dp tall.", Type.CAPTION, Ui.DIM, 8)
         }
         accordion(col, "AI ASSISTANT", key = "ai", icon = R.drawable.ic_settings,
-            contents = listOf("API key", "Endpoint", "Model", "Voice input", "Floating Oli", "Offers", "Hide during class", "Speak button", "Voice", "Character", "Speed", "Phone voice"),
+            contents = listOf("API key", "Endpoint", "Model", "Voice input", "Floating Oli", "Offers", "Hide during class", "Speak button", "Voice", "Speed"),
             summary = if (p.aiKey.isEmpty()) "Off" else "On: " + p.aiModel) { built ->
             target = built
             target.label("Optional. When Oli does not understand, it can ask an AI provider you choose (any OpenAI-compatible one). " +
@@ -689,34 +689,10 @@ class SettingsActivity : BaseActivity() {
             else o.voice = v
         }
         t.label("Phone: your phone's own text-to-speech, in English or Malay by the answer's language, offline when the phone has the voice. " +
-            "AI model: your provider's voice (a Gemini key uses Gemini's speech), more like a person; offline, the phone's voice reads instead. " +
+            "AI model: your provider's voice (a Gemini key uses Gemini's speech), more like a person; offline, the phone's voice reads instead. Oli sounds bright and friendly either way. " +
             "Oli's voice reads answers and Walk me there's directions. Sound only starts when you press the speaker or start a walk.", Type.CAPTION, Ui.DIM, 4)
-        t.label("Character", Type.BODY, Ui.TEXT, 12)
-        t.chips(OliVoiceStyle.entries.map { it.label }, setOf(o.character), false) { sel -> o.character = sel.firstOrNull() ?: 0 }
-        t.label("Bright: youthful and cheerful (Oli's own). Warm: gentle and calm. Playful: upbeat and lively.", Type.CAPTION, Ui.DIM, 4)
         t.label("Speed", Type.BODY, Ui.TEXT, 12)
         t.chips(listOf("0.8x", "1x", "1.2x"), setOf(o.speedIdx), false) { sel -> o.speedIdx = sel.firstOrNull() ?: 1 }
-        t.label("Phone voice", Type.BODY, Ui.TEXT, 12)
-        lateinit var pv: Button
-        fun pvText() { pv.text = if (o.phoneVoice.isEmpty()) "Most natural on this phone" else o.phoneVoice }
-        pv = t.btn("") {
-            OliSpeech.phoneVoices(this) { list ->
-                if (isFinishing) return@phoneVoices
-                if (list.isEmpty()) { Toast.makeText(this, "No voices found. Install one in the phone's text-to-speech settings.", Toast.LENGTH_LONG).show(); return@phoneVoices }
-                val names = listOf("" to "Most natural on this phone") + list
-                android.app.AlertDialog.Builder(this, Ui.dialogTheme).setTitle("Phone voice")
-                    .setSingleChoiceItems(names.map { it.second }.toTypedArray(), names.indexOfFirst { it.first == o.phoneVoice }.coerceAtLeast(0)) { d, i ->
-                        o.phoneVoice = names[i].first; pvText(); d.dismiss()
-                        if (o.voice == OliSettings.VOICE_PHONE || Prefs(this).aiKey.isEmpty()) OliSpeech.preview(this)
-                    }
-                    .setNeutralButton("Get more voices") { _, _ ->
-                        try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } catch (_: Exception) {
-                            Toast.makeText(this, "Open the phone's Settings → Text-to-speech to add voices.", Toast.LENGTH_LONG).show() }
-                    }
-                    .setNegativeButton("Cancel", null).show()
-            }
-        }
-        pvText()
         lateinit var hear: Button
         hear = t.btn("Hear Oli") {
             if (OliSpeech.speakingId == "preview") { OliSpeech.stop(); return@btn }
