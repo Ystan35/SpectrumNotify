@@ -28,16 +28,18 @@ object EventsUi {
 
     /**
      * Adds the events list to [box]: upcoming occurrences (custom + repeating) with
-     * edit/delete on tap, an "Add event" button, and past-one-off events omitted.
+     * edit/delete on tap, an "Add event" button, and ended events (today's too, once over) left out.
      */
     fun render(activity: Activity, box: LinearLayout, onChanged: () -> Unit) {
         val dp = { n: Int -> (n * activity.resources.displayMetrics.density).toInt() }
         box.label("Your events", Type.BODY_L, Ui.TEXT, 20).setTypeface(null, Typeface.BOLD)
-        val today = LocalDate.now(zone())
+        val now = java.time.LocalDateTime.now(zone())
+        val today = now.toLocalDate()
         val rows = ArrayList<Triple<Events.Event, LocalDate, Int>>() // event, occurrence date, minutes
         for (e in Events.all(activity)) {
             for ((d, t) in e.upcoming(today, 30)) {
-                rows.add(Triple(e, d, t.hour * 60 + t.minute))
+                // an event that has ended today drops off at once, not at midnight
+                if (!hasEnded(e, d, now)) rows.add(Triple(e, d, t.hour * 60 + t.minute))
             }
         }
         rows.sortWith(compareBy({ it.second }, { it.third }))
@@ -113,6 +115,16 @@ object EventsUi {
     fun isOver(first: LocalDate, last: LocalDate, endMin: Int, now: java.time.LocalDateTime): Boolean {
         val today = now.toLocalDate()
         return last.isBefore(today) || (last == today && endMin < DAY && endMin <= now.hour * 60 + now.minute)
+    }
+
+    /**
+     * Has occurrence [d] of [e] ended at [now]? It counts from the END, so one still running stays: a timed event
+     * goes at its end time on its last day, an all-day one (or several days) after its last day. An end that is not
+     * after the start (none set, or an old event) keeps it until midnight. The events lists leave ended ones out.
+     */
+    fun hasEnded(e: Events.Event, d: LocalDate, now: java.time.LocalDateTime): Boolean {
+        val endMin = if (e.allDay || e.endTime < e.startTime) DAY else e.endTime
+        return isOver(d, d.plusDays(e.days - 1L), endMin, now)
     }
 
     /** Add/edit dialog: title, note, date, all day or start/end, repeat, reminders, label colour. */

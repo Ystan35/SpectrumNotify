@@ -985,26 +985,25 @@ class MainActivity : BaseActivity() {
         val today = java.time.LocalDate.now(zone())
         // heals the list when a far-month load from another screen replaced the cache
         if (!PhoneCalendar.covers(today, today.plusDays(7))) PhoneCalendar.refresh(this, today, today.plusDays(7)) { dueSig = ""; render() }
+        val now = LocalDateTime.now(zone())
         val rows = ArrayList<Triple<Events.Event, java.time.LocalDate, Int>>()
         // a phone event crossing midnight is one row, not one per day
         for (e in Events.all(this) + PhoneCalendar.firstPieces(PhoneCalendar.cached(this, today, today.plusDays(7)))) {
-            for ((d, t) in e.upcoming(today, 7)) rows.add(Triple(e, d, t.hour * 60 + t.minute))
+            // one that has ended drops off at once (it was greyed with "Done" until midnight before, ticket SN-N3UAY)
+            for ((d, t) in e.upcoming(today, 7)) if (!EventsUi.hasEnded(e, d, now)) rows.add(Triple(e, d, t.hour * 60 + t.minute))
         }
         rows.sortWith(compareBy({ it.second }, { it.third }))
         eventsSection.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
         if (rows.isEmpty()) return
         eventsList.removeAllViews()
-        val nowMin = LocalDateTime.now(zone()).let { it.hour * 60 + it.minute }
-        // "4 events · next Tomorrow 20:00": the next one not over yet
+        val nowMin = now.hour * 60 + now.minute
+        // "4 events · next Tomorrow 20:00": the next one not started yet (one running now is listed, not "next")
         val nextEv = rows.firstOrNull { (e, d, m) -> d.isAfter(today) || e.allDay || m >= nowMin }
         eventsFold.summary("${rows.size} event" + (if (rows.size == 1) "" else "s") + (nextEv?.let { (e, d, m) ->
             " · next " + EventsUi.fmtDate(d) + if (e.allDay) "" else " " + EventsUi.fmtMin(m) } ?: ""))
         val shown = rows.take(5)
         for ((e, d, min) in shown) {
-            // over for today (ticket SN-N3UAY): greyed with a Done label; it drops off tomorrow as before
-            val over = !e.allDay && d == today && e.endTime > e.startTime && e.endTime <= nowMin
             val row = LinearLayout(this).apply {
-                if (over) alpha = 0.55f
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(14))
                 background = roundBg(Ui.BAR, Ui.BORDER, this@MainActivity, Radius.MD)
@@ -1012,8 +1011,8 @@ class MainActivity : BaseActivity() {
                 pressRipple()
                 setOnClickListener { EventsUi.open(this@MainActivity, e, { dueSig = ""; render() }) }
             }
-            row.addView(tv(if (e.allDay) EventsUi.whenLabel(e, d) else EventsUi.fmtDate(d) + " · " + EventsUi.fmtMin(min) + (if (over) " · Done" else ""),
-                Type.CAPTION, if (over) Ui.DIM else tintText(e.tint(), Ui.BAR, Ui.DIM), true))
+            row.addView(tv(if (e.allDay) EventsUi.whenLabel(e, d) else EventsUi.fmtDate(d) + " · " + EventsUi.fmtMin(min),
+                Type.CAPTION, tintText(e.tint(), Ui.BAR, Ui.DIM), true))
             row.addView(tv(e.title, Type.BODY, Ui.TEXT, true).apply {
                 setPadding(0, dp(4), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             })

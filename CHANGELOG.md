@@ -2,6 +2,10 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.46.1 (versionCode 118)
+Events that have ended leave your events lists instead of staying there greyed out.
+- **Ended events drop off:** on Home's Your events and the Events list in the Timetable tab, an event goes as soon as its end time passes (an all-day event after its last day). Before, Home kept it greyed with "Done" until midnight. One that has started but not ended still shows, and the day and month calendars still show the whole day.
+
 ## 0.46.0 (versionCode 117)
 Oli floats: a little owlet above the bottom bar on every tab, the day/night switch is back in the header, and Oli can read its answers aloud (#52).
 - **Floating Oli:** Oli is now an owlet in a round button, bottom-right above the bottom bar (56 dp, 64 dp with Big touch targets). Tap it for an Oli card: a rounded card over the dimmed page with three small thought dots leading down to the owlet, which stays in view (tap it again to close). A line at the top shows what Oli is doing ("What's on your mind?", "Oli is thinking about…", "Oli thought about…"), your question sits on the right, and below it come the answer, three questions that fit the moment, the box, the mic and "Full chat", which keeps the same 10-minute chat. The card shrinks above the keyboard. Hold it to talk (with Voice input on): let go and your question is sent. Drag it to the other side or higher up; it remembers. Drag it onto "Hide Oli" to hide it until you next open the app, with Undo. It steps aside while the keyboard is open and, if you like, during a class. "Back to top" sits just above it.
