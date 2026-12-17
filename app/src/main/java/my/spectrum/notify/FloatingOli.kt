@@ -436,6 +436,10 @@ class OliSheet(private val a: Activity, private val root: FrameLayout) {
     private var oldSoft = 0
     private var gen = 0
 
+    private val chipScroll = android.widget.HorizontalScrollView(a)
+    private val chipLine = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+    /** A reply whose Add reminder / Cancel is still open (only the newest, never one shown again). */
+    private var pending: Assistant.Reply? = null
     private lateinit var caption: TextView
     private lateinit var card: LinearLayout
     private val dots = ArrayList<View>()
@@ -478,14 +482,18 @@ class OliSheet(private val a: Activity, private val root: FrameLayout) {
             setOnClickListener { close() }
         }, LinearLayout.LayoutParams(a.dp(Ui.touch(48)), a.dp(Ui.touch(48))))
         card.addView(head)
+        card.addView(View(a).apply { setBackgroundColor(Ui.RAISED_BORDER) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(1, a.dp(1))).apply { rightMargin = a.dp(8) })
+        msgs.gravity = Gravity.BOTTOM   // a short chat sits just above the box, like a chat app
         scroll.addView(msgs)
         scroll.isFillViewport = true
         card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        // the box, under a thin line
-        card.addView(View(a).apply { setBackgroundColor(Ui.RAISED_BORDER) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(1, a.dp(1))).apply { topMargin = a.dp(8); rightMargin = a.dp(8) })
+        // questions to tap, in one row that scrolls sideways, just above the box (#55: they used to stack down the card)
+        chipScroll.isHorizontalScrollBarEnabled = false
+        chipScroll.addView(chipLine)
+        card.addView(chipScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = a.dp(2) })
         val bar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isBaselineAligned = false }
-        input = bar.field("", "Ask Oli a question").apply {
+        input = bar.field("", "Message Oli").apply {
             imeOptions = EditorInfo.IME_ACTION_SEND; maxLines = 1
             setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { send(); true } else false }
         }
@@ -502,7 +510,7 @@ class OliSheet(private val a: Activity, private val root: FrameLayout) {
             contentDescription = "Send question"
             setOnClickListener { send() }
         }, LinearLayout.LayoutParams(a.dp(Ui.touch(48)), a.dp(Ui.touch(48))).apply { leftMargin = a.dp(8) })
-        card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = a.dp(10); rightMargin = a.dp(8) })
+        card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = a.dp(4); rightMargin = a.dp(8) })
 
         scrim.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(scrim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -523,9 +531,8 @@ class OliSheet(private val a: Activity, private val root: FrameLayout) {
         a.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
         // the chat so far (same 10-minute history as the full chat), else a hello
-        if (OliChat.keepOrClear() && OliChat.history.isNotEmpty()) {
-            OliChat.history.lastOrNull { !it.mine }?.let { m -> showReply(m.reply ?: Assistant.Reply(m.text, source = m.source), m.asked, restored = true) }
-        } else hello()
+        OliChat.keepOrClear()
+        render()
         card.announceForAccessibility("Oli is open")
     }
 
@@ -588,25 +595,103 @@ class OliSheet(private val a: Activity, private val root: FrameLayout) {
 
     private fun add(v: View, top: Int = 8, width: Int = ViewGroup.LayoutParams.MATCH_PARENT, gravity: Int = Gravity.START) {
         msgs.addView(v, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = a.dp(top); this.gravity = gravity; rightMargin = a.dp(8) })
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
-    private fun chipRow(items: List<String>): FlowRow = FlowRow(a, a.dp(8)).apply {
-        for (s in items) addView(a.chip(s, false, size = Type.LABEL, padH = 12) { ask(s) })
+    /** The questions to tap, in the row above the box. */
+    private fun setChips(items: List<String>) {
+        chipLine.removeAllViews()
+        for ((i, q) in items.withIndex()) chipLine.addView(slim(a.chip(q, false, size = Type.LABEL, padH = 12) { ask(q) }),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (i > 0) leftMargin = a.dp(6) })
+        chipScroll.scrollTo(0, 0)
     }
 
-    private fun hello() {
-        caption.text = "What's on your mind?"
-        add(a.tv("Hi, I'm Oli.", Type.TITLE, Ui.TEXT, true), top = 4)
-        add(a.tv("Ask me about your classes, deadlines, reminders or the UM shuttle. Our chat stays on this phone.", Type.BODY_L, Ui.DIM), top = 4)
-        add(chipRow(momentChips()), top = 10)
+    /** A pill drawn 12 dp shorter than its touch area: the card's buttons look small and are as easy to hit (#55). */
+    private fun <T : View> slim(v: T): T = v.apply {
+        val i = a.dp(6)
+        background = android.graphics.drawable.InsetDrawable(background, 0, i, 0, i)
+        foreground?.let { foreground = android.graphics.drawable.InsetDrawable(it, 0, i, 0, i) }
+        if (this is TextView) { textSize = Type.LABEL * Ui.fontScale; setPadding(a.dp(12), 0, a.dp(12), 0) }
     }
 
-    /** Your question, as a bubble on the right. */
-    private fun mine(q: String) = add(a.tv(q, Type.BODY_L, onFill(Ui.SIGNAL)).apply {
-        setPadding(a.dp(14), a.dp(9), a.dp(14), a.dp(9))
+    /** The whole chat (the same 10-minute history as the full chat), or a hello; the newest answer has its icon row. */
+    private fun render() {
+        msgs.removeAllViews()
+        val h = OliChat.history
+        if (h.isEmpty()) {
+            caption.text = "What's on your mind?"
+            oli(LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(a.tv("Hi, I'm Oli.", Type.BODY, Ui.TEXT, true))
+                addView(a.tv("Ask me about your classes, deadlines, reminders or the UM shuttle. Our chat stays on this phone.", Type.BODY, Ui.TEXT).apply { setPadding(0, a.dp(2), 0, 0) })
+            })
+            setChips(momentChips())
+            return
+        }
+        caption.text = "Oli thought about…"
+        val lastOli = h.indexOfLast { !it.mine }
+        var lastMine: View? = null
+        for ((i, m) in h.withIndex()) {
+            if (m.mine) { lastMine = mine(m.text); continue }
+            val r = m.reply ?: Assistant.Reply(m.text, source = m.source)
+            answer(r, m.asked, newest = i == lastOli)
+        }
+        val r = h.getOrNull(lastOli)?.reply
+        setChips(if (r != null && r.suggestions.isNotEmpty()) r.suggestions.take(3) else momentChips())
+        // the newest question at the top when the answer is long, else the end of the chat
+        val q = lastMine
+        scroll.post {
+            val end = maxOf(0, msgs.height - scroll.height)
+            scroll.scrollTo(0, if (q != null) minOf(end, maxOf(0, q.top - a.dp(8))) else end)
+        }
+    }
+
+    /** One of Oli's messages: a bubble on the left with the owlet beside it. */
+    private fun oli(body: View, under: View? = null): LinearLayout {
+        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(android.widget.ImageView(a).apply {
+            setImageResource(R.drawable.oli_owlet_idle)
+            setPadding(a.dp(2), a.dp(2), a.dp(2), a.dp(2))
+            background = roundBg(Ui.HERO_B, Ui.HERO_B, a, Radius.PILL)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(a.dp(26), a.dp(26)).apply { rightMargin = a.dp(8); topMargin = a.dp(2) })
+        val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(body.apply {
+            setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8))
+            background = roundBg(Ui.BG, Ui.RAISED_BORDER, a, Radius.MD)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        under?.let { col.addView(it) }
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = a.dp(24) })
+        add(row, top = 10)
+        return row
+    }
+
+    /** Your message, as a bubble on the right. */
+    private fun mine(q: String): View = a.tv(q, Type.BODY, onFill(Ui.SIGNAL)).apply {
+        setPadding(a.dp(12), a.dp(7), a.dp(12), a.dp(7))
         background = roundBg(Ui.SIGNAL, Ui.SIGNAL, a, Radius.MD)
-    }, top = 4, width = ViewGroup.LayoutParams.WRAP_CONTENT, gravity = Gravity.END)
+    }.also { msgs.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        topMargin = a.dp(10); gravity = Gravity.END; rightMargin = a.dp(8); leftMargin = a.dp(48) }) }
+
+    /** An answer: text, where it came from and its buttons in the bubble; the newest one has the icon row under it. */
+    private fun answer(r: Assistant.Reply, asked: String?, newest: Boolean) {
+        val body = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(a.tv(r.text, Type.BODY, Ui.TEXT).apply { setTextIsSelectable(true) })
+        if (r.source.isNotEmpty()) body.addView(a.tv(r.source, Type.CAPTION, Ui.DIM).apply { setPadding(0, a.dp(3), 0, 0) })
+        val row = FlowRow(a, a.dp(6))
+        if (newest && pending === r) r.confirm?.let { e ->
+            row.addView(slim(a.button("Add reminder", Emphasis.PRIMARY, Ui.SIGNAL) {
+                Events.save(a, e); OliMood.set(OliMood.DONE); pending = null
+                OliChat.add(OliChat.Msg(false, "Added. I'll remind you then. You can change or delete it in Timetable.")); render()
+            }))
+            row.addView(slim(a.button("Cancel", Emphasis.TERTIARY) { pending = null; OliChat.add(OliChat.Msg(false, "Okay, nothing added.")); render() }))
+        }
+        for (x in r.actions) row.addView(slim(a.button(x.label, Emphasis.SECONDARY) { x.run(a) }))
+        if (newest) r.feedback?.let { q -> row.addView(slim(a.button("Send to the developer", Emphasis.TERTIARY) {
+            FeedbackActivity.open(a, "question", "The assistant couldn't answer: \"$q\"") })) }
+        if (row.childCount > 0) body.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = a.dp(2) })
+        // thumbs, copy, read aloud: under the newest answer only, so older ones stay small
+        oli(body, if (newest) oliReplyFooter(a, r, asked, null, small = true) else null)
+    }
 
     private fun send() {
         voice?.let { it.cancel(); voice = null; micLook(false) }
@@ -616,15 +701,17 @@ class OliSheet(private val a: Activity, private val root: FrameLayout) {
         ask(q)
     }
 
-    /** Asks Oli: thinking while it works ("Still working…" after 8 s), then the reply. An emergency goes straight to the chat's emergency card. */
+    /** Asks Oli: your message and Oli thinking ("Still working…" after 8 s) join the chat, then the answer. An emergency goes straight to the chat's emergency card. */
     fun ask(q: String) {
         val my = ++gen
         OliSpeech.stop()
-        msgs.removeAllViews()
+        pending = null
+        render()
         caption.text = "Oli is thinking about…"
         mine(q)
         val wait = a.tv("Oli is thinking…", Type.BODY, Ui.DIM)
-        add(wait, top = 16)
+        oli(wait)
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         OliMood.set(OliMood.THINKING)
         wait.postDelayed({ if (my == gen) wait.text = "Still working…" }, 8000)
         val asked = OliChat.withContext(q)
@@ -642,37 +729,18 @@ class OliSheet(private val a: Activity, private val root: FrameLayout) {
                     return@runOnUiThread
                 }
                 OliChat.answered(asked, r)
+                // you see what you typed; Oli keeps the question it was asked ("from kk10 to kps")
+                OliChat.history.getOrNull(OliChat.history.size - 2)?.takeIf { it.mine && !r.maskQuestion }?.let {
+                    OliChat.history[OliChat.history.size - 2] = OliChat.Msg(true, q)
+                }
                 OliMood.set(if (r.feedback != null) OliMood.CANT else if (r.actions.any { it.label == "Undo" }) OliMood.DONE else OliMood.IDLE)
-                showReply(r, if (r.maskQuestion) null else asked, restored = false, shownQ = if (r.maskQuestion) "••••••" else q)
+                pending = r.confirm?.let { r }
+                render()
+                scroll.announceForAccessibility(r.text)
                 // a colour-mode change: the tab redraws in the new colours and the card comes back
                 if (Prefs(a).themeMode != modeBefore) { FloatingOli.reopenAfterRecreate(); a.recreate() }
             }
         }.start()
-    }
-
-    private fun showReply(r: Assistant.Reply, asked: String?, restored: Boolean, shownQ: String? = asked) {
-        msgs.removeAllViews()
-        caption.text = "Oli thought about…"
-        shownQ?.let { mine(it) }
-        add(a.tv(r.text, Type.BODY_L, Ui.TEXT).apply { setTextIsSelectable(true) }, top = 12)
-        if (r.source.isNotEmpty()) add(a.tv(r.source, Type.CAPTION, Ui.DIM), top = 4)
-        val row = FlowRow(a, a.dp(8))
-        if (!restored) r.confirm?.let { e ->
-            row.addView(a.button("Add reminder", Emphasis.PRIMARY, Ui.SIGNAL) {
-                Events.save(a, e); OliMood.set(OliMood.DONE)
-                msgs.removeAllViews(); add(a.tv("Added. I'll remind you then. You can change or delete it in Timetable.", Type.BODY_L, Ui.TEXT))
-            })
-            row.addView(a.button("Cancel", Emphasis.TERTIARY) { msgs.removeAllViews(); add(a.tv("Okay, nothing added.", Type.BODY_L, Ui.TEXT)) })
-        }
-        for (x in r.actions) row.addView(a.button(x.label, Emphasis.SECONDARY) { x.run(a) })
-        if (row.childCount > 0) add(row, top = 10)
-        // thumbs, ask again, copy, read aloud: one row of icons (#52 review)
-        add(oliReplyFooter(a, r, asked, null), top = 2)
-        r.feedback?.let { q -> add(a.button("Send to the developer", Emphasis.TERTIARY) {
-            FeedbackActivity.open(a, "question", "The assistant couldn't answer: \"$q\"") }, top = 0, width = ViewGroup.LayoutParams.WRAP_CONTENT) }
-        add(chipRow(if (!restored && r.suggestions.isNotEmpty()) r.suggestions.take(3) else momentChips()), top = 6)
-        if (!restored) scroll.announceForAccessibility(r.text)
-        scroll.post { scroll.scrollTo(0, 0) }   // start at your question, not the last chip
     }
 
     // ---------------------------------------------------------------- push to talk
@@ -716,9 +784,9 @@ class OliSheet(private val a: Activity, private val root: FrameLayout) {
  * Ask AI again (the reload icon, only with an AI key), Copy, Read aloud. One row of 48 dp icons, so nothing is
  * pushed off at large text (#52 review); it used to mix a text button with the icons.
  */
-fun oliReplyFooter(a: Activity, r: Assistant.Reply, asked: String?, aiAgain: (() -> Unit)?): LinearLayout {
+fun oliReplyFooter(a: Activity, r: Assistant.Reply, asked: String?, aiAgain: (() -> Unit)?, small: Boolean = false): LinearLayout {
     val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    val size = a.dp(Ui.touch(48))
+    val size = a.dp(Ui.touch(if (small) 40 else 48))
     fun icon(res: Int, desc: String, onTap: (ImageButton) -> Unit) = ImageButton(a).apply {
         setImageResource(res); setColorFilter(Ui.DIM)
         background = rippleBg(0, 0, a, Radius.PILL)
