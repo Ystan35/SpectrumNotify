@@ -54,4 +54,13 @@ class OliTicketsTest : AppFixture() {
         val u = answer("remind me to submit lab 3 tomorrow at 9am", Assistant.Parsed("add_reminder", 1f, mapOf("DATE" to "tomorrow", "TIME" to "9am", "TASK" to "submit lab")))
         assertEquals(u.text, "Submit lab 3", u.confirm?.title)
     }
+
+    @Test fun busToMyNextClassPlansATrip() {
+        Shuttle.setEnabled(ctx, true)
+        // SN-XXY6F: the card's "Bus to my next class" chip got the class's time and room, no bus
+        val r = answer("Bus to my next class", Assistant.Parsed("next_class", 1f, emptyMap()))
+        assertTrue(r.text, "no class to plan a bus to" in r.text)
+        assertTrue(Assistant.TRAVEL.containsMatchIn("how do i get to my next class") && Assistant.TRAVEL.containsMatchIn("walk to my next lecture"))
+        assertFalse(Assistant.TRAVEL.containsMatchIn("where is my next class") || Assistant.TRAVEL.containsMatchIn("when is my next class"))
+    }
 }

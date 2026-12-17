@@ -232,6 +232,8 @@ object Assistant {
         // ticket SN-G3MT4: "after the lecture, what is the class" was refused as coursework
         if (AFTER_CLASS.containsMatchIn(q) && !DUE.containsMatchIn(q) && p.intent != "add_reminder") return nextClass(ctx, p, after = true)
         // "my next class for cso" went to the model's "classes on a date" and answered "no class today": the next one, any day
+        // ticket SN-XXY6F: "Bus to my next class" (a chip in the Oli card) told the class, not the bus: a trip to it is a trip
+        if (NEXT_CLASS.containsMatchIn(q) && TRAVEL.containsMatchIn(q) && p.intent != "add_reminder") return route(ctx, p, q)
         if (NEXT_CLASS.containsMatchIn(q) && !DATE_WORDS.containsMatchIn(q) && p.intent != "add_reminder") return nextClass(ctx, p)
         // "remind me to rest until 5" is a reminder, not a free-time question
         if (REST.containsMatchIn(q) && !q.contains("remind", true)) return restTime(ctx)
@@ -452,6 +454,8 @@ object Assistant {
     private val DATE_WORDS = Regex("""\b(next week|this week|today|tomorrow|(next |this )?(mon|tue|wed|thu|fri|sat|sun)[a-z]*day)\b""", RegexOption.IGNORE_CASE)
     private val DATE_OK = Regex("""\d|today|tonight|tomorrow|week|morning|afternoon|evening|esok|lusa|hari|minggu|(mon|tue|wed|thu|fri|sat|sun|isnin|selasa|rabu|khamis|jumaat|sabtu|ahad)|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec""", RegexOption.IGNORE_CASE)
     private val HANTAR = Regex("""\b(hantar|serah(kan)?)\b""", RegexOption.IGNORE_CASE)
+    /** Asking for a way there: "bus to …", "how do I get to …", "walk to …". */
+    internal val TRAVEL = Regex("""\b(bus|buses|shuttle|bas|directions?|route)\b|\b(get|go|walk|going)\s+to\b|\bhow\s+(do\s+i\s+|to\s+|can\s+i\s+)?(get|go)\b""", RegexOption.IGNORE_CASE)
     private val NEXT_CLASS = Regex("""\bnext\s+(class(es)?|lectures?|tutorials?|labs?|kuliah|subject|session)\b|\b(kelas|kuliah|class)\s+(seterusnya|lepas ni|after this)\b""", RegexOption.IGNORE_CASE)
     private val NEXT_UP = Regex("""\bnext\s+(event|thing|activity|session)s?\b|\bwhat'?s\s+next\b|\bwhat\s+(is|are|do i have)\s+next\b|\bupcoming\s+(event|class)""", RegexOption.IGNORE_CASE)
     // ticket SN-G3MT4: "after the lecture, what is the class" scored schoolwork 0.80; deadline words stay with DUE below
@@ -806,6 +810,8 @@ object Assistant {
         val cls = if (!viaClass) null else p.slots["COURSE"]?.let { k -> classes.firstOrNull { matchesCourse(ctx, it, k) } }
             ?: classByWords(ctx, classes, toText ?: q) ?: classes.firstOrNull()
         val to = if (viaClass) cls?.let { classPlace(ctx, it) } else place(ctx, toText)
+        if (viaClass && cls == null && toText == null) return Reply("I don't see any classes in the next two weeks, so there's no class to plan a bus to. Where do you want to go?",
+            source = synced(ctx), actions = listOf(openTimetable))
         if (viaClass && cls != null && to == null) return Reply(
             "I don't know where ${label(ctx, cls)} (${whenText(cls)}) is on the shuttle map. Set its bus stop in Timetable: tap the class, then Edit class → Nearest bus stop.",
             actions = listOf(openTimetable))
