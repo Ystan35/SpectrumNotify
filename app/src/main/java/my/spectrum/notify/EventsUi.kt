@@ -28,16 +28,18 @@ object EventsUi {
 
     /**
      * Adds the events list to [box]: upcoming occurrences (custom + repeating) with
-     * edit/delete on tap, an "Add event" button, and past-one-off events omitted.
+     * edit/delete on tap, an "Add event" button, and ended events (today's too, once over) left out.
      */
     fun render(activity: Activity, box: LinearLayout, onChanged: () -> Unit) {
         val dp = { n: Int -> (n * activity.resources.displayMetrics.density).toInt() }
         box.label("Your events", Type.BODY_L, Ui.TEXT, 20).setTypeface(null, Typeface.BOLD)
-        val today = LocalDate.now(zone())
+        val now = java.time.LocalDateTime.now(zone())
+        val today = now.toLocalDate()
         val rows = ArrayList<Triple<Events.Event, LocalDate, Int>>() // event, occurrence date, minutes
         for (e in Events.all(activity)) {
             for ((d, t) in e.upcoming(today, 30)) {
-                rows.add(Triple(e, d, t.hour * 60 + t.minute))
+                // an event that has ended today drops off at once, not at midnight
+                if (!hasEnded(e, d, now)) rows.add(Triple(e, d, t.hour * 60 + t.minute))
             }
         }
         rows.sortWith(compareBy({ it.second }, { it.third }))
@@ -61,7 +63,7 @@ object EventsUi {
             card.addView(tv(activity, whenLabel(e, d), Type.LABEL, e.tint(), true))
             card.addView(tv(activity, e.title, Type.BODY_L, Ui.TEXT, true).apply { setPadding(0, dp(4), 0, 0) })
             val meta = ArrayList<String>()
-            if (e.repeat == Events.REPEAT_WEEKLY) meta.add("repeats weekly")
+            if (e.repeat == Events.REPEAT_WEEKLY) meta.add("repeats weekly" + (e.until?.let { " until " + it.format(DateTimeFormatter.ofPattern("d MMM")) } ?: ""))
             if (e.reminders.isNotEmpty()) meta.add(Events.remindSummary(e))
             if (e.note.isNotEmpty()) meta.add(e.note)
             if (meta.isNotEmpty()) card.addView(tv(activity, meta.joinToString(" · "), Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(3), 0, 0); maxLines = 2 })
@@ -109,6 +111,22 @@ object EventsUi {
         return if (next >= 24) today.plusDays(1) to 10 * 60 else today to next * 60
     }
 
+    /** Is a one-off event ending [endMin] minutes into [last] (its last day) already over at [now]? */
+    fun isOver(first: LocalDate, last: LocalDate, endMin: Int, now: java.time.LocalDateTime): Boolean {
+        val today = now.toLocalDate()
+        return last.isBefore(today) || (last == today && endMin < DAY && endMin <= now.hour * 60 + now.minute)
+    }
+
+    /**
+     * Has occurrence [d] of [e] ended at [now]? It counts from the END, so one still running stays: a timed event
+     * goes at its end time on its last day, an all-day one (or several days) after its last day. An end that is not
+     * after the start (none set, or an old event) keeps it until midnight. The events lists leave ended ones out.
+     */
+    fun hasEnded(e: Events.Event, d: LocalDate, now: java.time.LocalDateTime): Boolean {
+        val endMin = if (e.allDay || e.endTime < e.startTime) DAY else e.endTime
+        return isOver(d, d.plusDays(e.days - 1L), endMin, now)
+    }
+
     /** Add/edit dialog: title, note, date, all day or start/end, repeat, reminders, label colour. */
     fun editor(activity: Activity, existing: Events.Event?, onChanged: () -> Unit, prefillDate: LocalDate? = null) {
         val dp = { n: Int -> (n * activity.resources.displayMetrics.density).toInt() }
@@ -134,6 +152,8 @@ object EventsUi {
         var endDate: LocalDate? = existing?.endDate
         var length = (existing?.days ?: 1) - 1L
         var drawEnd: () -> Unit = {}
+        // the first day moves the semester a weekly event stops with
+        var redrawUntil: () -> Unit = {}
         lateinit var dateBtn: Button
         lbl("Date")
         dateBtn = col.btn(dateLabel(date)) {
@@ -144,6 +164,7 @@ object EventsUi {
                 // the last day moves with the first, so the length stays the same
                 if (endDate != null) endDate = date.plusDays(length)
                 drawEnd()
+                redrawUntil()
             }, parts[0], parts[1] - 1, parts[2]).show()
         }
         dateBtn.asField(activity)
@@ -206,9 +227,39 @@ object EventsUi {
         lbl("Repeat")
         val repeats = listOf("Does not repeat" to Events.REPEAT_NONE, "Every week" to Events.REPEAT_WEEKLY)
         var repeat = existing?.repeat ?: Events.REPEAT_NONE
+        // a weekly event stops with the semester unless you choose otherwise (an existing one keeps what it had)
+        fun semesterEnd(d: LocalDate): LocalDate? = AcademicCalendar.forDate(activity, d)?.semEnd
+        var until: LocalDate? = if (existing != null) existing.until else null
+        var untilChosen = existing != null
+        val untilBox = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var untilBtn: Button
+        lateinit var noEnd: TextView
+        fun drawUntil() {
+            untilBox.visibility = if (repeat == Events.REPEAT_WEEKLY) View.VISIBLE else View.GONE
+            val sem = semesterEnd(date)
+            untilBtn.text = until?.let { u -> dateLabel(u) + if (u == sem) " (end of semester)" else "" } ?: "No end"
+            noEnd.visibility = if (until != null) View.VISIBLE else View.GONE
+        }
         col.chips(repeats.map { it.first }, setOf(repeats.indexOfFirst { it.second == repeat }.coerceAtLeast(0)), false) { sel ->
             repeat = repeats.getOrNull(sel.firstOrNull() ?: 0)?.second ?: Events.REPEAT_NONE
+            if (repeat == Events.REPEAT_WEEKLY && !untilChosen) until = semesterEnd(date)
+            drawUntil()
         }
+        col.addView(untilBox)
+        untilBox.label("Until", Type.LABEL, Ui.TEXT, 12).setTypeface(null, Typeface.BOLD)
+        untilBtn = untilBox.btn("") {
+            val cur = until ?: semesterEnd(date) ?: date.plusWeeks(14)
+            android.app.DatePickerDialog(activity, { _, y, m, d ->
+                until = LocalDate.of(y, m + 1, d); untilChosen = true; drawUntil()
+            }, cur.year, cur.monthValue - 1, cur.dayOfMonth).apply { datePicker.minDate = date.atStartOfDay(zone()).toInstant().toEpochMilli() }.show()
+        }
+        untilBtn.asField(activity)
+        noEnd = untilBox.label("Repeat with no end", Type.LABEL, Ui.CYAN, 6).apply {
+            setTypeface(null, Typeface.BOLD); minHeight = dp(Ui.touch(48)); gravity = Gravity.CENTER_VERTICAL; isClickable = true
+            setOnClickListener { until = null; untilChosen = true; drawUntil() }
+        }
+        drawUntil()
+        redrawUntil = { if (!untilChosen && repeat == Events.REPEAT_WEEKLY) until = semesterEnd(date); if (until != null && until!!.isBefore(date)) until = semesterEnd(date); drawUntil() }
 
         lbl("Remind me (pick any)")
         val reminderBox = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -276,14 +327,39 @@ object EventsUi {
                 title.isEmpty() -> { titleF.error = "Give the event a name"; titleF.requestFocus() }
                 !allDay && en <= st -> Toast.makeText(activity, "The end time must be after the start time.", Toast.LENGTH_LONG).show()
                 else -> {
-                    Events.save(activity, Events.Event(
-                        existing?.id ?: Events.newId(), title, noteF.text.toString().trim(),
-                        date, if (allDay) 0 else st, if (allDay) DAY else en, repeat, reminders.sorted(), allDay, colour,
-                        endDate.takeIf { allDay }, existing?.calendarId,
-                    ))
-                    Toast.makeText(activity, "Event saved.", Toast.LENGTH_SHORT).show()
-                    dialog.dismiss()
-                    onChanged()
+                    val save = {
+                        Events.save(activity, Events.Event(
+                            existing?.id ?: Events.newId(), title, noteF.text.toString().trim(),
+                            date, if (allDay) 0 else st, if (allDay) DAY else en, repeat, reminders.sorted(), allDay, colour,
+                            endDate.takeIf { allDay }, existing?.calendarId,
+                            until = until.takeIf { repeat == Events.REPEAT_WEEKLY },
+                        ))
+                        Toast.makeText(activity, "Event saved.", Toast.LENGTH_SHORT).show()
+                        dialog.dismiss()
+                        onChanged()
+                    }
+                    // at the same time as a class (on a teaching day): say which, and let you save anyway
+                    val clashCheck = {
+                        val teaching = !Prefs.isUm(activity) || AcademicCalendar.inTeaching(activity, date)
+                        val hit = if (allDay || !teaching) emptyList()
+                            else Timetable.clashes(Timetable.all(activity).filter { it.occursOn(date) }, setOf(date.dayOfWeek.value), st, en)
+                        if (hit.isEmpty()) save()
+                        else AlertDialog.Builder(activity, Ui.dialogTheme)
+                            .setTitle("Clashes with a class")
+                            .setMessage("At the same time as " + hit.take(3).joinToString("; ") { Timetable.clashText(it) } + ".")
+                            .setPositiveButton("Change time", null)
+                            .setNegativeButton("Save anyway") { _, _ -> save() }
+                            .show()
+                    }
+                    // a one-off event that is already over would be saved where you never see it (no list, no reminder): ask first
+                    if (repeat == Events.REPEAT_NONE && isOver(date, if (allDay) endDate ?: date else date, if (allDay) DAY else en, java.time.LocalDateTime.now(zone()))) {
+                        AlertDialog.Builder(activity, Ui.dialogTheme)
+                            .setTitle("This time has passed")
+                            .setMessage("The event is already over, so it will not show in your events or remind you. Change the date, or save it anyway.")
+                            .setPositiveButton("Change date", null)
+                            .setNegativeButton("Save anyway") { _, _ -> save() }
+                            .show()
+                    } else clashCheck()
                 }
             }
         }

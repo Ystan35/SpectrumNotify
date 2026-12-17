@@ -44,6 +44,7 @@ fun Activity.showDueSheet(d: Checker.DueItem, onChanged: () -> Unit): android.ap
         r.setOnClickListener { dialog?.dismiss(); go() }
         sheet.addView(r, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
     }
+    if (d.mod == "assign") row("Submit files", "Add files or scan pages, name them, preview, and send to Spectrum (kept in sn doc too)") { SubmitActivity.open(this, d) }
     if (d.url.isNotEmpty()) row("View task", d.url) { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(d.url))) } catch (_: Exception) { Toast.makeText(this, "Cannot open link", Toast.LENGTH_SHORT).show() } }
     row(
         if (isDone) "Mark as not done" else "Mark as done",

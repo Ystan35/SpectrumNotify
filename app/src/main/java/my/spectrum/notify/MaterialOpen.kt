@@ -60,7 +60,7 @@ fun Activity.openMaterialFile(f: JSONObject, where: String = "") {
     val url = f.str("u")
     val p = Prefs(this)
     val siteHost = Uri.parse(p.site).host
-    if (url.isEmpty() || p.token.isEmpty() || !Uri.parse(url).host.equals(siteHost, true)) { openLink(url); return }
+    if (url.isEmpty() || !p.loggedIn || !Uri.parse(url).host.equals(siteHost, true)) { openLink(url); return }
     val name = f.str("n").ifEmpty { "file" }.replace(Regex("""[^\w.\- ()]"""), "_")
     val dir = File(cacheDir, "materials/" + Integer.toHexString(url.hashCode()))
     val out = File(dir, name)

@@ -23,25 +23,56 @@ class Prefs(ctx: Context) {
     private val sp: SharedPreferences = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val health: SharedPreferences = app.getSharedPreferences("health", Context.MODE_PRIVATE)
 
-    private val secure: SharedPreferences? by lazy {
-        try {
-            val mk = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-            EncryptedSharedPreferences.create(
-                app, "secure", mk,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
-        } catch (e: Exception) {
-            null
+    // opening the encrypted store unlocks its keys in the Android Keystore: slow (hundreds of ms on a phone, seconds on
+    // a slow one), so it is opened once per app process and shared, not again for every Prefs(ctx) (3 s of the
+    // Home screen's start went on this). Keyed to the application, so a fresh app (tests) gets a fresh store.
+    private val secure: SharedPreferences? get() = secureFor(app)
+
+    private object SecureStore {
+        @Volatile var owner: Context? = null
+        @Volatile var store: SharedPreferences? = null
+    }
+
+    private fun secureFor(app: Context): SharedPreferences? {
+        SecureStore.store?.takeIf { SecureStore.owner === app }?.let { return it }
+        synchronized(SecureStore) {
+            SecureStore.store?.takeIf { SecureStore.owner === app }?.let { return it }
+            val s = try {
+                val mk = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+                EncryptedSharedPreferences.create(
+                    app, "secure", mk,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+                )
+            } catch (e: Exception) {
+                null   // not kept: tried again next time
+            }
+            if (s != null) { SecureStore.owner = app; SecureStore.store = s }
+            return s
         }
     }
 
     val token: String get() = try { secure?.getString("token", "") ?: "" } catch (e: Exception) { "" }
     fun saveToken(v: String): Boolean =
-        try { secure?.edit()?.putString("token", v)?.commit() ?: false } catch (e: Exception) { false }
+        (try { secure?.edit()?.putString("token", v)?.commit() ?: false } catch (e: Exception) { false })
+            .also { ok -> if (ok) loginState.edit().putBoolean("hasToken", v.isNotEmpty()).apply() }
     fun clearToken() {
         try { secure?.edit()?.remove("token")?.commit() } catch (e: Exception) { }
+        loginState.edit().putBoolean("hasToken", false).apply()
         userName = ""
+    }
+
+    /** Where "a login is stored" is mirrored in plain form; its own file, never in a settings backup (another phone's login is not this one's). */
+    private val loginState: SharedPreferences = app.getSharedPreferences("login_state", Context.MODE_PRIVATE)
+
+    /**
+     * Whether a login is stored, without unlocking the encrypted store (which can take seconds on a slow phone): for
+     * screens that only show "logged in / not". Work that uses the token reads [token].
+     */
+    val loggedIn: Boolean get() {
+        if (loginState.contains("hasToken")) return loginState.getBoolean("hasToken", false)
+        // first time after an update: learn it once from the store
+        return token.isNotEmpty().also { loginState.edit().putBoolean("hasToken", it).apply() }
     }
     /** When the notification list was last viewed (epoch seconds); newer records show a "new" dot. */
     var lastSeen: Long

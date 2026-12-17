@@ -14,9 +14,11 @@ class OliColourModeTest {
     private fun ask(q: String) = Assistant.colourModeAsk(q)
 
     @Test fun darkMode() = listOf("dark mode", "switch to dark mode", "turn on dark mode please", "night mode", "set the app to dark",
-        "use dark theme", "turn off light mode", "tukar ke mode gelap").forEach { assertEquals(it, 2, ask(it)) }
+        "use dark theme", "turn off light mode", "tukar ke mode gelap",
+        // one word (ticket SN-ULHDN: "darkmode" switched nothing and said the app was already light)
+        "darkmode", "Darkmode", "dark-mode", "switch to darkmode", "nightmode", "turn off lightmode").forEach { assertEquals(it, 2, ask(it)) }
 
-    @Test fun lightMode() = listOf("light mode", "switch to light mode", "turn off dark mode", "change to light theme", "go light")
+    @Test fun lightMode() = listOf("light mode", "switch to light mode", "turn off dark mode", "change to light theme", "go light", "lightmode", "light-mode", "turn off darkmode")
         .forEach { assertEquals(it, 1, ask(it)) }
 
     @Test fun followThePhone() = listOf("follow my phone's theme", "use the system theme", "match my phone colours", "phone mode")

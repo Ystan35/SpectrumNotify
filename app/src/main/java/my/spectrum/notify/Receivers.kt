@@ -55,6 +55,8 @@ class EventAlarmReceiver : BroadcastReceiver() {
                 "Upcoming: $title",
                 if (dateLabel.isNotEmpty()) "Your event is coming up — $dateLabel." else "Your event is coming up.",
                 true,
+                // a reminder you set yourself rings even in quiet hours (a 05:30 reminder for a 06:30 trip)
+                ignoreQuiet = true,
             )
         }
         // weekly events need their next occurrence armed; cheapest correct move is rescheduling all

@@ -6,7 +6,29 @@ import java.util.Locale
 /** The two small decisions behind "remind me about X on 14 Nov, 2 days before". Plain functions, so they can be tested. */
 object ReminderRules {
     /** "2 days before", "an hour before", "3 hrs earlier". */
-    val OFFSET = Regex("""\b(a|an|one|\d+)\s*(days?|hours?|hrs?)\s+(before|earlier)\b""", RegexOption.IGNORE_CASE)
+    // "2 days before", "1 hour earlier", "30 min before", "half an hour before", "a week before"
+    val OFFSET = Regex("""\b(a|an|one|half an|\d+)\s*(days?|hours?|hrs?|minutes?|mins?|m|weeks?)\s+(before|earlier|awal)\b""", RegexOption.IGNORE_CASE)
+
+    /** "every Monday", "each week", "weekly", "setiap Isnin": the day of the week it repeats on ([WEEK] = the event's own day). */
+    private val WEEKLY = Regex("""\b(?:every|each|setiap|tiap)\s+(week|minggu|monday|tuesday|wednesday|thursday|friday|saturday|sunday|isnin|selasa|rabu|khamis|jumaat|sabtu|ahad)s?\b|\bweekly\b""", RegexOption.IGNORE_CASE)
+    const val WEEK = "week"
+    private val MALAY_DAYS = mapOf("isnin" to "monday", "selasa" to "tuesday", "rabu" to "wednesday", "khamis" to "thursday",
+        "jumaat" to "friday", "sabtu" to "saturday", "ahad" to "sunday", "minggu" to WEEK)
+
+    /** The repeat asked for: a weekday name, [WEEK] for "every week" / "weekly", null for none. */
+    fun weekly(text: String): String? = WEEKLY.find(text)?.let { m ->
+        val w = m.groupValues[1].lowercase(Locale.ROOT).ifEmpty { WEEK }
+        MALAY_DAYS[w] ?: w
+    }
+    /** The sentence without its repeat words, for the task name. */
+    fun withoutWeekly(text: String): String = WEEKLY.replace(text, " ").replace(Regex("""\s+"""), " ").trim()
+
+    /** The next [weekday] on or after [from]. */
+    fun nextWeekday(weekday: String, from: java.time.LocalDate): java.time.LocalDate =
+        from.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.valueOf(weekday.uppercase(Locale.ROOT))))
+
+    /** "all day", "all-day", "sepanjang hari": an all-day event (its alert rings at 09:00 on the day). */
+    val ALL_DAY = Regex("""\ball[- ]day\b|\bsepanjang hari\b""", RegexOption.IGNORE_CASE)
 
     private val DAY_WORD = Regex(
         """\b(the day after tomorrow|tomorrow|tonight|today|this weekend|next week|""" +
@@ -32,8 +54,16 @@ object ReminderRules {
     /** The alert offset the sentence asks for, in minutes; null when it names none. */
     fun offsetMinutes(text: String): Int? {
         val m = OFFSET.find(text) ?: return null
-        val n = m.groupValues[1].lowercase(Locale.ROOT).let { if (it in setOf("a", "an", "one")) 1L else it.toLong() }
-        return (if (m.groupValues[2].startsWith("d", true)) n * 24 * 60 else n * 60).toInt()
+        val w = m.groupValues[1].lowercase(Locale.ROOT)
+        val unit = m.groupValues[2].lowercase(Locale.ROOT)
+        if (w == "half an") return 30
+        val n = if (w in setOf("a", "an", "one")) 1L else w.toLong()
+        return (n * when {
+            unit.startsWith("w") -> 7 * 24 * 60
+            unit.startsWith("d") -> 24 * 60
+            unit.startsWith("h") -> 60
+            else -> 1
+        }).toInt()
     }
 
     /**

@@ -23,6 +23,11 @@ import java.io.File
  * route's line or a planned journey (bus legs in the route colour, walks dashed). Tap a dot to pick it.
  */
 class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Place) -> Unit) {
+    companion object {
+        /** Rapid KL green and the stations' violet, as on the tags in lists (R6). */
+        const val RAPID = 0xFF0F6E2C.toInt()
+        const val RAIL = 0xFF6A3FB0.toInt()
+    }
 
     val view: MapView
 
@@ -60,12 +65,16 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (pendingFit != null) view.post { applyFit() } }
     }
 
+    /** Told when a finger drags the map (a trip's "follow me" stops following then). */
+    var onDrag: (() -> Unit)? = null
+
     /** Inside a scroll view: while a finger is on the map, the map pans and the page does not scroll. */
     @SuppressLint("ClickableViewAccessibility")
     private fun keepTouches(v: MapView) {
         v.setOnTouchListener { m, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> m.parent?.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_DOWN -> m.parent?.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_MOVE -> { m.parent?.requestDisallowInterceptTouchEvent(true); onDrag?.invoke() }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> m.parent?.requestDisallowInterceptTouchEvent(false)
             }
             false
@@ -83,6 +92,38 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         c.drawCircle(px / 2f, px / 2f, px / 2f, paint)
         paint.color = fill
         c.drawCircle(px / 2f, px / 2f, px / 2f - ctx.dp(2), paint)
+        return BitmapDrawable(ctx.resources, bmp)
+    }
+
+    /** A Rapid KL stop: a small rounded square (R6), [fill] inside a white edge. */
+    private fun squareIcon(fill: Int, sizeDp: Int): BitmapDrawable {
+        val px = ctx.dp(sizeDp)
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val r = px * 0.22f
+        paint.color = 0xFFFFFFFF.toInt()
+        c.drawRoundRect(0f, 0f, px.toFloat(), px.toFloat(), r, r, paint)
+        paint.color = fill
+        val e = ctx.dp(2).toFloat()
+        c.drawRoundRect(e, e, px - e, px - e, r * 0.7f, r * 0.7f, paint)
+        return BitmapDrawable(ctx.resources, bmp)
+    }
+
+    /** An LRT / MRT station: the train sign on a violet badge (R6). */
+    private fun railIcon(sizeDp: Int): BitmapDrawable {
+        val px = ctx.dp(sizeDp)
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = 0xFFFFFFFF.toInt()
+        c.drawRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.3f, px * 0.3f, paint)
+        paint.color = RAIL
+        val e = ctx.dp(2).toFloat()
+        c.drawRoundRect(e, e, px - e, px - e, px * 0.25f, px * 0.25f, paint)
+        ctx.getDrawable(R.drawable.ic_train)?.mutate()?.let { t ->
+            val m = (px * 0.2f).toInt(); t.setBounds(m, m, px - m, px - m); t.setTint(0xFFFFFFFF.toInt()); t.draw(c)
+        }
         return BitmapDrawable(ctx.resources, bmp)
     }
 
@@ -127,6 +168,7 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         val key = (journey?.key ?: "r:${route?.id}") + "|${from?.id}|${to?.id}"
         val moved = key != shownKey
         shownKey = key
+        last = { show(d, route, journey, from, to) }
         view.overlays.clear()
         val fit = ArrayList<GeoPoint>()
 
@@ -139,7 +181,11 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
                 }
                 is ShuttleModel.Leg.Walk -> {
                     val a = pt(leg.from); val b = pt(leg.to)
-                    if (a != null && b != null) { view.overlays.add(line(listOf(a, b), Ui.DIM, 3, true)); fit.add(a); fit.add(b) }
+                    if (a != null && b != null) {
+                        // the footpaths when the walking map has been read (WalkRouter), else a straight dashed line
+                        val path = walkPath(a, b)
+                        view.overlays.add(line(path ?: listOf(a, b), Ui.DIM, 3, true)); fit.add(a); fit.add(b)
+                    }
                 }
             }
         } else if (route != null) {
@@ -157,7 +203,10 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
             val chosen = p.id == from?.id || p.id == to?.id
             val icon = when {
                 chosen -> dotIcon(if (p.id == from?.id) Ui.GREEN else Ui.RED, 0xFFFFFFFF.toInt(), 18)
+                p.isRail -> railIcon(20)
                 !p.isStop -> dotIcon(0xFFFFFFFF.toInt(), Ui.ORANGE, 12)
+                // Rapid KL stops are green squares, UM shuttle stops round dots (R6)
+                p.isRapid -> squareIcon(if (p.id in onRoute) RAPID else 0xFF7FA98A.toInt(), if (p.id in onRoute) 12 else 10)
                 p.id in onRoute -> dotIcon(0xFFFFFFFF.toInt(), Ui.CYAN, 12)
                 else -> dotIcon(0xFFFFFFFF.toInt(), 0xFF8A8F98.toInt(), 10)
             }
@@ -187,13 +236,109 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         }
         // names beside the dots: from/to first, then stops on the line, faculties, the rest (any that would overlap are left out)
         val ranked = d.places.values.filter { pt(it) != null }.sortedBy { p ->
-            when { p.id == from?.id || p.id == to?.id -> 0; p.id in onRoute -> 1; !p.isStop -> 2; else -> 3 }
+            when { p.id == from?.id || p.id == to?.id -> 0; p.id in onRoute -> 1; p.isRail -> 1; !p.isStop -> 2; else -> 3 }
         }
         view.overlays.add(LabelOverlay(ranked.map { Triple(pt(it)!!, label(it), it.id == from?.id || it.id == to?.id) }))
         view.overlays.add(CopyrightOverlay(ctx).apply { setTextColor(Ui.DIM) })
         view.invalidate()
 
         if (moved && fit.isNotEmpty()) { pendingFit = fit; applyFit() }
+    }
+
+    /** Shows [points] (and what lies between) instead of what [show] chose: a trip's current step. */
+    fun fitTo(points: List<GeoPoint>) {
+        if (points.isEmpty()) return
+        pendingFit = points; applyFit()
+    }
+
+    /** Live buses on top of what [show] drew (a started trip): the route's colour, its number, a white edge. */
+    fun addBuses(buses: List<Triple<GeoPoint, String, Int>>) {
+        view.overlays.removeAll { it is Marker && it.id == "live" }
+        for ((g, label, color) in buses) view.overlays.add(Marker(view).apply {
+            id = "live"
+            position = g
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            setIcon(busIcon(label, color))
+            title = "$label, live"
+            infoWindow = null
+            setOnMarkerClickListener { _, _ -> true }
+        })
+        view.invalidate()
+    }
+
+    /** Where you are (a started trip): a blue dot in a faint circle as wide as the fix is unsure; on top of the rest. */
+    fun setMe(g: GeoPoint?, accM: Float) {
+        view.overlays.removeAll { (it is Marker && it.id == "me") || (it is org.osmdroid.views.overlay.Polygon && it.id == "me") }
+        if (g != null) {
+            view.overlays.add(org.osmdroid.views.overlay.Polygon(view).apply {
+                id = "me"
+                points = org.osmdroid.views.overlay.Polygon.pointsAsCircle(g, accM.coerceIn(8f, 150f).toDouble())
+                fillPaint.color = 0x334285F4; outlinePaint.color = 0x664285F4; outlinePaint.strokeWidth = ctx.dp(1).toFloat()
+                infoWindow = null
+                setOnClickListener { _, _, _ -> false }
+            })
+            view.overlays.add(Marker(view).apply {
+                id = "me"
+                position = g
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                setIcon(dotIcon(0xFF4285F4.toInt(), 0xFFFFFFFF.toInt(), 20))
+                title = "You"
+                infoWindow = null
+                setOnMarkerClickListener { _, _ -> true }
+            })
+        }
+        view.invalidate()
+    }
+
+    /** Draws what [show] drew last again (the walking paths have been read since), where the map is now. */
+    private var last: (() -> Unit)? = null
+    fun redraw() { last?.invoke() }
+
+    /** Walks already worked out, by their two ends. */
+    private val walks = HashMap<String, List<GeoPoint>?>()
+
+    private fun walkPath(a: GeoPoint, b: GeoPoint): List<GeoPoint>? {
+        val g = WalkRouter.loaded() ?: return null
+        if (!g.covers(a.latitude, a.longitude) || !g.covers(b.latitude, b.longitude)) return null
+        return walks.getOrPut("${a.latitude},${a.longitude}>${b.latitude},${b.longitude}") {
+            WalkRouter.route(g, a.latitude, a.longitude, b.latitude, b.longitude)?.let { r -> r.lat.indices.map { GeoPoint(r.lat[it], r.lng[it]) } }
+        }
+    }
+
+    /** "Walk me there": the way to walk (blue), and where it ends (a red dot); null clears it. */
+    fun setWalk(points: List<GeoPoint>?, end: GeoPoint?) {
+        view.overlays.removeAll { (it is Polyline && it.id == "walk") || (it is Marker && it.id == "walkEnd") }
+        // under the dots: before the first marker
+        val at = view.overlays.indexOfFirst { it is Marker }.let { if (it < 0) view.overlays.size else it }
+        if (points != null && points.size >= 2) view.overlays.add(at, line(points, 0xFF1A73E8.toInt(), 6, false).apply { id = "walk" })
+        if (end != null) view.overlays.add(Marker(view).apply {
+            id = "walkEnd"; position = end
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            setIcon(dotIcon(Ui.RED, 0xFFFFFFFF.toInt(), 18))
+            infoWindow = null
+            setOnMarkerClickListener { _, _ -> true }
+        })
+        view.invalidate()
+    }
+
+    /** Keeps [g] in the middle of the map (zoomed in to street level the first time). */
+    fun centreOn(g: GeoPoint) {
+        if (view.zoomLevelDouble < 16.0) view.controller.setZoom(17.0)
+        view.controller.animateTo(g)
+    }
+
+    /** A bus: a rounded badge with its route number. */
+    private fun busIcon(label: String, color: Int): BitmapDrawable {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = ctx.dp(11).toFloat(); typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val w = (paint.measureText(label) + ctx.dp(22)).toInt(); val h = ctx.dp(22)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        paint.color = 0xFFFFFFFF.toInt(); c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), h / 2f, h / 2f, paint)
+        paint.color = color; val e = ctx.dp(2).toFloat(); c.drawRoundRect(e, e, w - e, h - e, h / 2f - e, h / 2f - e, paint)
+        ctx.getDrawable(R.drawable.lk_bus)?.mutate()?.let { ic -> val s = ctx.dp(12); val t = (h - s) / 2; ic.setBounds(ctx.dp(5), t, ctx.dp(5) + s, t + s); ic.setTint(0xFFFFFFFF.toInt()); ic.draw(c) }
+        paint.color = 0xFFFFFFFF.toInt()
+        c.drawText(label, ctx.dp(19).toFloat(), h / 2f - (paint.descent() + paint.ascent()) / 2, paint)
+        return BitmapDrawable(ctx.resources, bmp)
     }
 
     /**
@@ -206,7 +351,8 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         val inner = paren?.groupValues?.get(1).orEmpty()
         val kk = p.aka.filter { Regex("""KK\d+""").matches(it) }
         val s = when {
-            inner.matches(Regex("""KL\d+""")) -> base
+            // a Rapid KL stop's code (KL1109, PJ251, SA14) is dropped: its name is what people know
+            inner.matches(Regex("""[A-Z]{2}\d+""")) -> base
             inner.isNotEmpty() && inner == inner.uppercase() -> inner
             base.startsWith("Faculty of ") -> base.removePrefix("Faculty of ") + if (inner.isNotEmpty()) " ($inner)" else ""
             base.endsWith(" RC") && kk.isNotEmpty() -> base.removeSuffix(" RC") + " (" + kk.joinToString("/") + ")"

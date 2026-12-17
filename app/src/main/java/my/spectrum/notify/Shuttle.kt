@@ -29,10 +29,11 @@ object Shuttle {
         synchronized(this) {
             cache?.let { return it }
             val app = ctx.applicationContext
-            val bundled = ShuttleModel.parse(app.assets.open("bus.json").bufferedReader().use { it.readText() })
+            val transit = transit(app)
+            val bundled = ShuttleModel.parse(app.assets.open("bus.json").bufferedReader().use { it.readText() }, transit)
             // the downloaded copy wins when it is not older; a broken one counts as none
             val stored = prefs(app).getString("json", null)?.let { s ->
-                try { ShuttleModel.parse(s).takeIf { it.routes.isNotEmpty() && it.generatedAt >= bundled.generatedAt } }
+                try { ShuttleModel.parse(s, transit).takeIf { it.routes.isNotEmpty() && it.generatedAt >= bundled.generatedAt } }
                 catch (_: Exception) { null }
             }
             return withMine(app, stored ?: bundled).also { cache = it }
@@ -43,8 +44,13 @@ object Shuttle {
     private fun withMine(ctx: Context, d: ShuttleModel.Data): ShuttleModel.Data {
         val mine = MyPlaces.places(ctx, d.places.values)
         if (mine.isEmpty()) return d
-        return ShuttleModel.Data(d.generatedAt, d.source, d.officialUrl, d.phone, d.email, d.notes,
-            d.places + mine.associateBy { it.id }, d.routes, d.faculties)
+        return d.with(places = d.places + mine.associateBy { it.id })
+    }
+
+    /** The train changes, platforms and fares kept by hand (assets/transit_*.json); a missing or broken file is left out. */
+    private fun transit(app: Context): Transit {
+        fun read(name: String): String? = try { app.assets.open(name).bufferedReader().use { it.readText() } } catch (_: Exception) { null }
+        return Transit.parse(read("transit_links.json"), read("transit_platforms.json"), read("transit_fares.json"))
     }
 
     /** Your places changed: the next [data] reloads them. */
@@ -64,7 +70,7 @@ object Shuttle {
                 conn.disconnect()
             }
             val now = data(ctx)
-            val fresh = ShuttleModel.parse(text)
+            val fresh = ShuttleModel.parse(text, now.transit)
             if (fresh.routes.isEmpty() || fresh.generatedAt <= now.generatedAt) return
             prefs(ctx).edit().putString("json", text).apply()
             synchronized(this) { cache = withMine(ctx, fresh) }
@@ -75,7 +81,8 @@ object Shuttle {
     // ------------------------------------------------------------------ your settings
 
     /** Where your day starts (usually your residential college's stop); "" = not set. */
-    fun homeId(ctx: Context): String = prefs(ctx).getString("home", "") ?: ""
+    /** Your home stop; one saved before its Rapid KL stop was merged into a UM stop is read as that stop. */
+    fun homeId(ctx: Context): String = (prefs(ctx).getString("home", "") ?: "").let { if (it.isEmpty()) it else data(ctx).resolve(it) }
     fun setHomeId(ctx: Context, id: String) = prefs(ctx).edit().putString("home", id).apply()
 
     /** Minutes before you must set off that the leave-by alert comes; 0 = off. */
@@ -89,7 +96,7 @@ object Shuttle {
     /** Your last trips planned on the Shuttle screen, newest first, as (from id, to id). */
     fun recentTrips(ctx: Context): List<Pair<String, String>> =
         (prefs(ctx).getString("recent", "") ?: "").split(";").mapNotNull { t ->
-            t.split(">").takeIf { it.size == 2 && it[0].isNotEmpty() && it[1].isNotEmpty() }?.let { Pair(it[0], it[1]) }
+            t.split(">").takeIf { it.size == 2 && it[0].isNotEmpty() && it[1].isNotEmpty() }?.let { Pair(data(ctx).resolve(it[0]), data(ctx).resolve(it[1])) }
         }
 
     fun addRecentTrip(ctx: Context, from: String, to: String) {

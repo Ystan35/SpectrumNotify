@@ -23,7 +23,9 @@ object CalendarSync {
     fun hasPermission(ctx: Context) = PERMS.all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     /** Weekly events repeat forever; the calendar app shows the rest. */
-    fun rrule(e: Events.Event): String? = if (e.repeat == Events.REPEAT_WEEKLY) "FREQ=WEEKLY" else null
+    fun rrule(e: Events.Event): String? = if (e.repeat != Events.REPEAT_WEEKLY) null
+        // the last week's day, to its end (UTC, as the calendar wants it)
+        else "FREQ=WEEKLY" + (e.until?.let { ";UNTIL=" + it.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) + "T235959Z" } ?: "")
 
     /** Repeating events need a DURATION instead of an end time (RFC 5545): whole days for all-day, else seconds. */
     fun duration(e: Events.Event): String = if (e.allDay) "P${e.days}D" else "PT${(e.endTime - e.startTime) * 60}S"

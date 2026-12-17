@@ -93,7 +93,7 @@ class NextClassWidget : AppWidgetProvider() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val loggedIn = Prefs(ctx).token.isNotEmpty()
+            val loggedIn = Prefs(ctx).loggedIn
             // the next class still to come or running: today's, else tomorrow's first (shown under "Tomorrow")
             val next = try { Checker.overview(ctx).classes.firstOrNull() } catch (_: Exception) { null }
             val font = ctx.resources.configuration.fontScale

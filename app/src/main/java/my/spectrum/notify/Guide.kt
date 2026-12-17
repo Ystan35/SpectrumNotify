@@ -37,6 +37,8 @@ object Guide {
             "Your next deadlines. Tap one to mark it done or hide it. Hidden tasks are listed in Settings, where you can bring each one back."),
         Step(MainActivity::class.java, "guide:refresh", "Check now",
             "The app checks Spectrum on its own. Tap here, or pull the page down, to check right away."),
+        Step(MainActivity::class.java, "guide:ask", "Meet Oli",
+            "This is Oli. Tap to ask, hold to talk, drag to move."),
         Step(MainActivity::class.java, "toolboxBtn", "Text size and your links",
             "Make the text bigger or smaller, and open your shortcuts such as Spectrum and MySiswa."),
         Step(CoursesActivity::class.java, "guide:course", "Everything for one course",
@@ -79,8 +81,12 @@ object Guide {
     /** Installed fresh, not updated from an older version (people updating already know the app). */
     internal fun freshInstall(ctx: Context): Boolean = try {
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-        pi.firstInstallTime == pi.lastUpdateTime
+        // just installed, or the app's data was cleared (App marks that: no version was stored)
+        pi.firstInstallTime == pi.lastUpdateTime || ctx.getSharedPreferences(FRESH, Context.MODE_PRIVATE).getBoolean("fresh", false)
     } catch (_: Exception) { false }
+
+    /** Where App notes "no data from before": the tour starts as on a new install. */
+    internal const val FRESH = "guide_fresh"
 
     /** The tour is not running and will not start: other cards on Home (What's new) may show. */
     fun idle(ctx: Context): Boolean = stage(ctx).let { it == "done" || (it == "" && !freshInstall(ctx)) }
@@ -90,7 +96,7 @@ object Guide {
         val root = a.findViewById<FrameLayout>(android.R.id.content) ?: return
         root.findViewWithTag<View>(OVERLAY)?.let { root.removeView(it) }
         val home = a is MainActivity
-        val loggedIn = Prefs(a).token.isNotEmpty()
+        val loggedIn = Prefs(a).loggedIn
         when (stage(a)) {
             "" -> if (!freshInstall(a)) set(a, "done") else if (home) startOrLogin(a, root, loggedIn)
             "replay" -> if (home) startOrLogin(a, root, loggedIn)

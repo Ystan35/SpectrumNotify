@@ -12,6 +12,8 @@ class App : Application() {
         super.onCreate()
         // the UM course list (2 000+ courses) is parsed once per process; doing it on first use froze Home (ANR)
         Thread { try { Catalog.load(this) } catch (_: Exception) { } }.start()
+        // the encrypted store (login token) takes a while to unlock: open it now, off the main thread, so Home does not wait
+        Thread { try { Prefs(this).token } catch (_: Exception) { } }.start()
         try {
             val p = Prefs(this)
             val code = packageManager.getPackageInfo(packageName, 0).let {
@@ -19,6 +21,8 @@ class App : Application() {
             }
             keepLightOnUpdate(this, p.buildVersionCode, code)
             if (p.buildVersionCode != code) {
+                // nothing stored from before (the data was cleared): start as a new install, with the tour
+                if (p.buildVersionCode == 0) getSharedPreferences(Guide.FRESH, MODE_PRIVATE).edit().putBoolean("fresh", true).apply()
                 p.buildVersionCode = code
                 p.updateSeenCode = 0   // new install/update: allow one update notification for newer versions
                 WhatsNew.onVersionChange(this, code, Guide.freshInstall(this))

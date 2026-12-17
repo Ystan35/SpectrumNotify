@@ -36,12 +36,15 @@ class ViewerActivity : BaseActivity() {
         /** Kinds with a page view; the others have the reading view only. */
         val PAGE_VIEW = setOf("pptx", "ppt", "xlsx", "xls", "docx", "doc")
 
+        /** Pictures, shown as one page (a photo added to an assignment, say). */
+        val IMAGES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+
         const val EXTRA_PATH = "path"
         const val EXTRA_MIME = "mime"
         const val EXTRA_SUB = "sub"
 
         /** Kinds the viewer shows; anything else goes to another app as before. */
-        fun reads(file: File) = file.extension.lowercase().let { it == "pdf" || it in OfficeReader.READS }
+        fun reads(file: File) = file.extension.lowercase().let { it == "pdf" || it in IMAGES || it in OfficeReader.READS }
 
         fun open(ctx: Context, file: File, mime: String, sub: String = "") = ctx.startActivity(Intent(ctx, ViewerActivity::class.java)
             .putExtra(EXTRA_PATH, file.absolutePath).putExtra(EXTRA_MIME, mime).putExtra(EXTRA_SUB, sub))
@@ -83,6 +86,8 @@ class ViewerActivity : BaseActivity() {
     private var fallback = false
 
     private fun show() {
+        // a file read in the background can finish after the screen went (rotated, or closed): nothing to show then
+        if (isDestroyed || drawer.isShutdown) return
         drawer.execute { }   // nothing pending from the other view
         try { src?.close() } catch (_: Exception) { }
         src = null; sheetView = null
@@ -93,6 +98,7 @@ class ViewerActivity : BaseActivity() {
         (fitBtn as? TextView)?.let { it.text = "Fit"; it.contentDescription = "Fit width" }
         when {
             ext == "pdf" -> showPdf()
+            ext in IMAGES -> showImage()
             hasPageView() && !reading && !fallback -> showPageView()
             else -> showOffice()
         }
@@ -106,7 +112,7 @@ class ViewerActivity : BaseActivity() {
             Thread {
                 val grids = try { Sheets.read(file) } catch (t: Throwable) { null }
                 runOnUiThread {
-                    if (isFinishing) return@runOnUiThread
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     if (grids.isNullOrEmpty()) { fallback = true; show(); Toast.makeText(this, "Shown as values: the sheet view couldn't read this file.", Toast.LENGTH_LONG).show() }
                     else showGrids(grids)
                 }
@@ -123,7 +129,7 @@ class ViewerActivity : BaseActivity() {
                 }
             } catch (t: Throwable) { null }
             runOnUiThread {
-                if (isFinishing) return@runOnUiThread
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (pages == null || pages.count == 0) { fallback = true; show(); Toast.makeText(this, "Shown as text: the page view couldn't read this file.", Toast.LENGTH_LONG).show() }
                 else showPages(pages)
             }
@@ -138,6 +144,7 @@ class ViewerActivity : BaseActivity() {
 
     private fun kindName() = when (file.extension.lowercase()) {
         "pdf" -> "PDF"
+        "jpg", "jpeg" -> "JPEG picture"; "png" -> "PNG picture"
         "doc" -> "Word 97–2003"; "docx" -> "Word"
         "xls" -> "Excel 97–2003"; "xlsx" -> "Excel"
         "ppt" -> "PowerPoint 97–2003"; "pptx" -> "PowerPoint"
@@ -168,8 +175,10 @@ class ViewerActivity : BaseActivity() {
         fun item(icon: Int, label: String, onTap: () -> Unit) = iconText(icon, label, Type.LABEL, Ui.CYAN, true).apply {
             val d = compoundDrawablesRelative[0]
             setCompoundDrawablesRelative(null, d, null, null); compoundDrawablePadding = dp(2)
-            gravity = Gravity.CENTER; minHeight = dp(Ui.touch(48)); setPadding(dp(4), dp(4), dp(4), dp(4))
+            gravity = Gravity.CENTER; setPadding(dp(4), dp(4), dp(4), dp(4))
             maxLines = 1; isSingleLine = true
+            // after isSingleLine, which sets the height in lines and would undo it
+            minHeight = dp(Ui.touch(48))
             androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this,
                 10, (Type.LABEL * Ui.fontScale).toInt().coerceAtLeast(11), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             background = rippleBg(Ui.BAR, 0, this@ViewerActivity, Radius.MD); isClickable = true
@@ -206,6 +215,14 @@ class ViewerActivity : BaseActivity() {
     private lateinit var pageLabel: TextView
     private var src: PageSource? = null
     private val drawer = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    private fun showImage() {
+        val s = try { ImagePages(file) } catch (e: Exception) {
+            message("This picture can't be shown here (it may be damaged). Try \"Open in…\".")
+            return
+        }
+        showPages(s)
+    }
 
     private fun showPdf() {
         val s = try { PdfPages(file) } catch (e: Exception) {
@@ -263,6 +280,7 @@ class ViewerActivity : BaseActivity() {
     /** Draws the pages on screen (and one either side), and frees the rest, so a long file stays light. */
     private fun renderVisible() {
         val s = src ?: return
+        if (drawer.isShutdown) return   // the screen has gone
         val top = vScroll.scrollY; val bottom = top + vScroll.height
         var first = -1
         for ((i, iv) in pages.withIndex()) {
@@ -286,10 +304,10 @@ class ViewerActivity : BaseActivity() {
         message("Opening…")
         Thread {
             val doc = try { OfficeReader.read(file) } catch (t: Throwable) {
-                runOnUiThread { message("This file can't be shown here (${t.javaClass.simpleName}). Try \"Open in…\" to use another app.") }
+                runOnUiThread { if (!isDestroyed) message("This file can't be shown here (${t.javaClass.simpleName}). Try \"Open in…\" to use another app.") }
                 return@Thread
             }
-            runOnUiThread { if (!isFinishing) { if (doc.sheets.isNotEmpty()) showSheets(doc.sheets) else showBlocks(doc) } }
+            runOnUiThread { if (!isFinishing && !isDestroyed) { if (doc.sheets.isNotEmpty()) showSheets(doc.sheets) else showBlocks(doc) } }
         }.start()
     }
 

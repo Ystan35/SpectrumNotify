@@ -1,6 +1,7 @@
 package my.spectrum.notify
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -34,6 +35,28 @@ interface PageSource {
     fun size(i: Int): Pair<Float, Float>
     fun draw(i: Int, bmp: Bitmap)
     fun close() {}
+}
+
+/** A picture as one page, decoded at most about 2400 px on its long side so a phone photo fits in memory. */
+class ImagePages(file: File) : PageSource {
+    private val bmp: Bitmap
+    init {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw java.io.IOException("not a picture")
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
+        bmp = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: throw java.io.IOException("not a picture")
+    }
+    override val count = 1
+    override val unit = "Picture"
+    override fun size(i: Int) = bmp.width.toFloat() to bmp.height.toFloat()
+    override fun draw(i: Int, bmp: Bitmap) {
+        bmp.eraseColor(Color.WHITE)
+        Canvas(bmp).drawBitmap(this.bmp, null, android.graphics.Rect(0, 0, bmp.width, bmp.height), Paint(Paint.FILTER_BITMAP_FLAG))
+    }
+    override fun close() { bmp.recycle() }
 }
 
 class PdfPages(file: File) : PageSource {

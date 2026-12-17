@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Oli the owlet, state "speaking" (FloatingOli). Generated; Blender renders can replace these files without code changes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#CFE3F7" android:pathData="M12.5,19 L14.5,10.5 L19.5,15.5 Z"/>
+    <path android:fillColor="#CFE3F7" android:pathData="M35.5,19 L33.5,10.5 L28.5,15.5 Z"/>
+    <path android:fillColor="#CFE3F7" android:pathData="M11.00,28.00 a13,14 0 1,0 26,0 a13,14 0 1,0 -26,0 Z"/>
+    <path android:fillColor="#F3F7FB" android:pathData="M16.50,35.00 a7.5,6 0 1,0 15.0,0 a7.5,6 0 1,0 -15.0,0 Z"/>
+    <path android:fillColor="#A9C9EA" android:pathData="M8.80,31.00 a3,6 0 1,0 6,0 a3,6 0 1,0 -6,0 Z"/>
+    <path android:fillColor="#A9C9EA" android:pathData="M33.20,31.00 a3,6 0 1,0 6,0 a3,6 0 1,0 -6,0 Z"/>
+    <path android:fillColor="#F2A96A" android:pathData="M18.50,41.80 a2,1 0 1,0 4,0 a2,1 0 1,0 -4,0 Z"/>
+    <path android:fillColor="#F2A96A" android:pathData="M25.50,41.80 a2,1 0 1,0 4,0 a2,1 0 1,0 -4,0 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M13.80,24.00 a5.2,5.2 0 1,0 10.4,0 a5.2,5.2 0 1,0 -10.4,0 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M23.80,24.00 a5.2,5.2 0 1,0 10.4,0 a5.2,5.2 0 1,0 -10.4,0 Z"/>
+    <path android:fillColor="#17212C" android:pathData="M17.10,24.40 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0 Z"/>
+    <path android:fillColor="#17212C" android:pathData="M27.10,24.40 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M19.55,23.50 a0.75,0.75 0 1,0 1.5,0 a0.75,0.75 0 1,0 -1.5,0 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M29.55,23.50 a0.75,0.75 0 1,0 1.5,0 a0.75,0.75 0 1,0 -1.5,0 Z"/>
+    <path android:fillColor="#F6B8CB" android:pathData="M13.00,29.40 a2.2,1.4 0 1,0 4.4,0 a2.2,1.4 0 1,0 -4.4,0 Z"/>
+    <path android:fillColor="#F6B8CB" android:pathData="M30.60,29.40 a2.2,1.4 0 1,0 4.4,0 a2.2,1.4 0 1,0 -4.4,0 Z"/>
+    <path android:fillColor="#F2A96A" android:pathData="M22.4,28 L25.6,28 L24,32 Z"/>
+    <path android:fillColor="#8A3E14" android:pathData="M23.3,29.2 L24.7,29.2 L24,30.6 Z"/>
+    <group android:rotation="-12" android:pivotX="24" android:pivotY="12">
+    <path android:fillColor="#22303F" android:pathData="M17,13.2 L17,16.6 Q24,19.6 31,16.6 L31,13.2 Z"/>
+    <path android:fillColor="#17212C" android:pathData="M11.5,12.2 L24,7 L36.5,12.2 L24,17.4 Z"/>
+    <path android:strokeColor="#A9DAFB" android:strokeWidth="1.0" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M24,12.2 L34,13.4 L34,17.6"/>
+    <path android:fillColor="#A9DAFB" android:pathData="M32.90,18.50 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0 Z"/>
+    </group>
+    <path android:strokeColor="#A9DAFB" android:strokeWidth="1.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M40.4,19.5 Q42.8,24 40.4,28.5"/>
+    <path android:strokeColor="#A9DAFB" android:strokeWidth="1.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M43.4,17.4 Q46.8,24 43.4,30.6"/>
+</vector>

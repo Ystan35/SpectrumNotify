@@ -78,6 +78,10 @@ object MyPlaces {
         ShuttleModel.Place("", "", false, "", "", UM_LAT, UM_LNG), ShuttleModel.Place("", "", false, "", "", lat, lng),
     ) ?: 0
 
+    fun metersBetween(aLat: Double, aLng: Double, bLat: Double, bLng: Double): Int = ShuttleModel.meters(
+        ShuttleModel.Place("", "", false, "", "", aLat, aLng), ShuttleModel.Place("", "", false, "", "", bLat, bLng),
+    ) ?: 0
+
     // ------------------------------------------------------------------ Google Maps links
 
     /**

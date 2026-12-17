@@ -137,7 +137,7 @@ class NotificationsActivity : BaseActivity() {
 
     // ------------------------------------------------------------ rendering
     private fun render() {
-        val loggedIn = p.token.isNotEmpty()
+        val loggedIn = p.loggedIn
         val st = NotifyLog.stamp(this)
         if (st != logStamp) {
             logStamp = st
@@ -172,7 +172,9 @@ class NotificationsActivity : BaseActivity() {
 
     private fun renderChips() {
         val notifs = entries.filter { it.kind == "notif" }
-        val counts = filters.map { (k, _) -> if (k.isEmpty()) notifs.size else notifs.count { catOf(it) == k } }
+        // the bubbles count what is new since you last looked, not everything in the list
+        val fresh = notifs.filter { NotifyLog.atOf(it) > seenBefore }
+        val counts = filters.map { (k, _) -> if (k.isEmpty()) fresh.size else fresh.count { catOf(it) == k } }
         val sig = "$filter:${counts.joinToString(",")}"
         if (sig == chipSig) return
         chipSig = sig
@@ -209,7 +211,9 @@ class NotificationsActivity : BaseActivity() {
                 minWidth = dp(16)
                 setPadding(dp(3), 0, dp(3), 0)
                 background = roundBg(if (sel) onFill(Ui.SIGNAL) else Ui.CYAN, 0, this@NotificationsActivity, Radius.PILL)
-            }, FrameLayout.LayoutParams(WRAP, dp(16), Gravity.TOP or Gravity.END))
+                // grows with large text (a fixed 16 dp cut the number off)
+                minHeight = dp(16)
+            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END))
             item.addView(holder, lp(dp(40), dp(26)))
             item.addView(tv(f.second, Type.CAPTION, fg, sel).apply {
                 gravity = Gravity.CENTER

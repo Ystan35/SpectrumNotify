@@ -2,11 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- only asked when you tap "Use my location" on the Shuttle screen -->
+    <!-- asked when you tap "Use my location" on the Shuttle screen, or Start trip -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- a started trip: the bus you wait for stays in a notification, updated from Rapid KL's live feed -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- a started trip follows where you are (also with the screen off) until it ends: asked at Start trip -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Walk me there buzzes at each turn -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
@@ -16,6 +23,8 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- "Alarm" on an event opens the phone's clock app; the calendar permissions are asked when you add an event to the phone calendar -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Android 8 and 9 only: the backup of handed-in files in Documents/sn doc (Android 10 and up needs none) -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Oli's push to talk: asked on the first press of the mic button -->
@@ -24,6 +33,9 @@
     <queries>
         <intent><action android:name="android.intent.action.SET_ALARM" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <!-- Open Grab / Open Bolt under a train trip (RideHailLinks): is each app installed -->
+        <package android:name="com.grabtaxi.passenger" />
+        <package android:name="ee.mtakso.client" />
     </queries>
 
     <application
@@ -73,6 +85,12 @@
         </activity>
         <activity android:name=".MaterialsActivity" android:exported="false" />
         <activity android:name=".ViewerActivity" android:exported="false" />
+        <!-- an assignment's files: attach, scan to PDF, rename, preview, send to Spectrum, backup in Documents/sn doc -->
+        <activity android:name=".SubmitActivity" android:exported="false" />
+        <activity android:name=".TripActivity" android:exported="false" android:launchMode="singleTop" />
+        <activity android:name=".WalkActivity" android:exported="false" />
+        <service android:name=".TripService" android:exported="false" android:foregroundServiceType="dataSync|location" />
+        <activity android:name=".WhereToActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".FeedbackActivity" android:exported="false" />
         <activity android:name=".AssistantActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
 

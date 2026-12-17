@@ -32,6 +32,7 @@ object Events {
         val endDate: LocalDate? = null,   // last day of an all-day event across several days; null = one day
         val calendarId: Long? = null,     // this event's id in the phone calendar, once added; null = not there
         val phone: PhoneRef? = null,      // set on a read-only piece of a phone-calendar event; never stored, never saved
+        val until: LocalDate? = null,     // a weekly event's last week (an occurrence starting after it is not held); null = no end
     ) {
         /** How many days each occurrence lasts. */
         val days: Int get() = if (endDate == null) 1 else (java.time.temporal.ChronoUnit.DAYS.between(date, endDate).toInt() + 1).coerceAtLeast(1)
@@ -40,7 +41,9 @@ object Events {
         fun occursOn(d: LocalDate): Boolean {
             val off = java.time.temporal.ChronoUnit.DAYS.between(date, d)
             if (off < 0) return false
-            return if (repeat == REPEAT_WEEKLY) off % 7 < days else off < days
+            if (repeat != REPEAT_WEEKLY) return off < days
+            // the occurrence this day belongs to started off / 7 weeks after the first
+            return off % 7 < days && (until == null || !date.plusWeeks(off / 7).isAfter(until))
         }
 
         /** Which day of the occurrence [d] is, from 1. */
@@ -64,7 +67,7 @@ object Events {
                 // an occurrence still running counts, so it stays listed until its last day ([days] is how long one
                 // occurrence lasts, not the window: using the window kept every session of the last 59 days, B2)
                 while (d.plusDays(days - 1L).isBefore(now) && guard++ < 520) d = d.plusWeeks(1)
-                while (!d.isAfter(now.plusDays(ahead)) && guard++ < 520) {
+                while (!d.isAfter(now.plusDays(ahead)) && (until == null || !d.isAfter(until)) && guard++ < 520) {
                     out.add(d to LocalTime.of(startTime / 60, startTime % 60))
                     d = d.plusWeeks(1)
                 }
@@ -123,6 +126,7 @@ object Events {
                     o.optBoolean("allDay", false), o.optInt("color", -1),
                     o.optString("endDate").takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it, DATE_FMT) },
                     if (o.has("calId")) o.optLong("calId") else null,
+                    until = o.optString("until").takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it, DATE_FMT) },
                 )
             )
         }
@@ -228,6 +232,7 @@ object Events {
         .put("date", e.date.format(DATE_FMT)).put("start", e.startTime).put("end", e.endTime)
         .put("repeat", e.repeat).put("reminders", JSONArray(e.reminders))
         .put("allDay", e.allDay).put("color", e.color).put("endDate", e.endDate?.format(DATE_FMT) ?: "")
+        .put("until", e.until?.format(DATE_FMT) ?: "")
         .apply { if (e.calendarId != null) put("calId", e.calendarId) }
 
     private val DATE_FMT = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE

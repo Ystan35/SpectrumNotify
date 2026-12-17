@@ -75,7 +75,7 @@ class CoursesActivity : BaseActivity() {
         val learned = Groups.learnedPerCourse(this, st)
         box.removeAllViews()
         if (list.isEmpty()) {
-            val loggedIn = Prefs(this).token.isNotEmpty()
+            val loggedIn = Prefs(this).loggedIn
             box.label("No courses yet", Type.HEADLINE, Ui.TEXT, 24).setTypeface(null, Typeface.BOLD)
             box.label(
                 if (loggedIn) "Your courses appear after the next check of Spectrum."

@@ -95,7 +95,11 @@ object Assistant {
 
     class Parsed(val intent: String, val confidence: Float, val slots: Map<String, String>)
 
+    /** Tests only: what the model would say for a sentence (the TFLite model does not run on the test machine). */
+    @androidx.annotation.VisibleForTesting @Volatile internal var classifyForTest: ((String) -> Parsed)? = null
+
     fun classify(ctx: Context, text: String): Parsed {
+        classifyForTest?.let { return it(text) }
         val m = model(ctx)
         val words = tokens(text)
         val input = arrayOf(encode(m, words.map { it.second }).toIntArray())
@@ -204,6 +208,8 @@ object Assistant {
         if (SET_MODE.containsMatchIn(q) && !REMIND.containsMatchIn(q)) return setMode(ctx, q)
         // "mark quiz 2 as done" / "hide quiz 2": buttons, so nothing changes until you tap
         if ((TASK_DONE.containsMatchIn(q) || TASK_HIDE.containsMatchIn(q)) && !REMIND.containsMatchIn(q)) return taskChange(ctx, q)
+        // "delete call mom", "move call mom to 6pm", "rename gym to swim": your own events, a Yes first, then Undo
+        eventChange(ctx, q)?.let { return it }
         // "where are fsktm" looked for a class called FSKTM: a place named exactly gets the place
         WHERE_IS.find(q)?.let { m -> exactPlace(ctx, m.groupValues[1])?.let { return placeReply(ctx, it) } }
         // "set an alarm for 7am": opens the phone's clock app with the alarm filled in
@@ -228,6 +234,8 @@ object Assistant {
         // ticket SN-G3MT4: "after the lecture, what is the class" was refused as coursework
         if (AFTER_CLASS.containsMatchIn(q) && !DUE.containsMatchIn(q) && p.intent != "add_reminder") return nextClass(ctx, p, after = true)
         // "my next class for cso" went to the model's "classes on a date" and answered "no class today": the next one, any day
+        // ticket SN-XXY6F: "Bus to my next class" (a chip in the Oli card) told the class, not the bus: a trip to it is a trip
+        if (NEXT_CLASS.containsMatchIn(q) && TRAVEL.containsMatchIn(q) && p.intent != "add_reminder") return route(ctx, p, q)
         if (NEXT_CLASS.containsMatchIn(q) && !DATE_WORDS.containsMatchIn(q) && p.intent != "add_reminder") return nextClass(ctx, p)
         // "remind me to rest until 5" is a reminder, not a free-time question
         if (REST.containsMatchIn(q) && !q.contains("remind", true)) return restTime(ctx)
@@ -409,7 +417,7 @@ object Assistant {
     private fun greet(ctx: Context): Reply {
         val h = ZonedDateTime.now(zone()).hour
         val hello = if (h < 12) "Good morning!" else if (h < 18) "Good afternoon!" else "Good evening!"
-        if (Prefs(ctx).token.isEmpty()) return Reply("$hello I'm Oli. Log in to Spectrum and I can tell you about your day.", suggestions = EXAMPLES.take(3))
+        if (!Prefs(ctx).loggedIn) return Reply("$hello I'm Oli. Log in to Spectrum and I can tell you about your day.", suggestions = EXAMPLES.take(3))
         val today = LocalDate.now(zone())
         val ov = Checker.overview(ctx)
         val left = ov.classes.filter { localDt(it.start).toLocalDate() == today }
@@ -448,6 +456,8 @@ object Assistant {
     private val DATE_WORDS = Regex("""\b(next week|this week|today|tomorrow|(next |this )?(mon|tue|wed|thu|fri|sat|sun)[a-z]*day)\b""", RegexOption.IGNORE_CASE)
     private val DATE_OK = Regex("""\d|today|tonight|tomorrow|week|morning|afternoon|evening|esok|lusa|hari|minggu|(mon|tue|wed|thu|fri|sat|sun|isnin|selasa|rabu|khamis|jumaat|sabtu|ahad)|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec""", RegexOption.IGNORE_CASE)
     private val HANTAR = Regex("""\b(hantar|serah(kan)?)\b""", RegexOption.IGNORE_CASE)
+    /** Asking for a way there: "bus to …", "how do I get to …", "walk to …". */
+    internal val TRAVEL = Regex("""\b(bus|buses|shuttle|bas|directions?|route)\b|\b(get|go|walk|going)\s+to\b|\bhow\s+(do\s+i\s+|to\s+|can\s+i\s+)?(get|go)\b""", RegexOption.IGNORE_CASE)
     private val NEXT_CLASS = Regex("""\bnext\s+(class(es)?|lectures?|tutorials?|labs?|kuliah|subject|session)\b|\b(kelas|kuliah|class)\s+(seterusnya|lepas ni|after this)\b""", RegexOption.IGNORE_CASE)
     private val NEXT_UP = Regex("""\bnext\s+(event|thing|activity|session)s?\b|\bwhat'?s\s+next\b|\bwhat\s+(is|are|do i have)\s+next\b|\bupcoming\s+(event|class)""", RegexOption.IGNORE_CASE)
     // ticket SN-G3MT4: "after the lecture, what is the class" scored schoolwork 0.80; deadline words stay with DUE below
@@ -746,10 +756,20 @@ object Assistant {
         val all = Shuttle.data(ctx).places.values
         fun names(p: ShuttleModel.Place) = (listOf(p.name) + p.aka).map { it.lowercase(Locale.ROOT) }
         all.firstOrNull { p -> names(p).any { it == t } }?.let { return it }
-        val words = t.split(Regex("\\W+")).filter { it.length > 1 }.toSet()
+        // the planner's search: short names (KK8), parts of names, "mid valley" for "Midvalley"
+        rankPlaces(all, t).firstOrNull()?.let { return it }
+        // last try: shared words, but not little ones ("the", "on": ticket SN-WHMDY matched The Vertical from
+        // "usm on the"), and at least half of what was typed, so one stray word is not a place
+        val words = t.split(Regex("\\W+")).filter { it.length > 1 && it !in PLACE_STOP }.toSet()
+        if (words.isEmpty()) return null
         return all.map { p -> p to names(p).maxOf { n -> n.split(Regex("\\W+")).count { it in words } } }
-            .filter { it.second > 0 }.maxByOrNull { it.second }?.first
+            .filter { it.second > 0 && it.second * 2 >= words.size }.maxByOrNull { it.second }?.first
     }
+
+    /** Words that never name a place on their own. */
+    private val PLACE_STOP = setOf("the", "a", "an", "on", "in", "at", "to", "of", "for", "from", "and", "or", "my", "your", "it", "its",
+        "is", "by", "near", "via", "with", "as", "this", "that", "there", "here", "place", "called", "map", "open", "search", "planner",
+        "add", "own", "go", "get", "bus", "shuttle", "stop", "please", "pls", "how", "where", "what", "know", "don't", "dont", "i", "me")
 
     /** A class named in [text] by its short name or title words ("um leader" → UMLEADER), or null. */
     private fun classByWords(ctx: Context, classes: List<Checker.ClassItem>, text: String): Checker.ClassItem? {
@@ -771,8 +791,16 @@ object Assistant {
             ?: ShuttleModel.guessPlace(d, code)
     }
 
+    private val UNKNOWN_PLACE = Regex("""I don'?t know a place called\s+["“]([^"”]+)["”]""", RegexOption.IGNORE_CASE)
+
     internal fun route(ctx: Context, p: Parsed, q: String): Reply {
         if (!Shuttle.enabled(ctx)) return Reply("The UM shuttle is switched off in Settings → UM shuttle.")
+        // Oli's own "I don't know a place called …" pasted back (ticket SN-WHMDY): explain it, don't plan a trip from it
+        UNKNOWN_PLACE.find(q)?.let { m ->
+            return Reply("That was my answer: \"${m.groupValues[1]}\" isn't a stop or building on the UM shuttle map. In the planner, " +
+                "Search the map finds shops, malls and stations anywhere, and you can save a place there as your own.",
+                actions = listOf(Action("Open shuttle planner") { it.startActivity(Intent(it, ShuttleActivity::class.java)) }))
+        }
         val d = Shuttle.data(ctx)
         val (fromWords, toWords) = fromTo(q)
         val toText = toWords ?: p.slots["TO"]
@@ -784,6 +812,8 @@ object Assistant {
         val cls = if (!viaClass) null else p.slots["COURSE"]?.let { k -> classes.firstOrNull { matchesCourse(ctx, it, k) } }
             ?: classByWords(ctx, classes, toText ?: q) ?: classes.firstOrNull()
         val to = if (viaClass) cls?.let { classPlace(ctx, it) } else place(ctx, toText)
+        if (viaClass && cls == null && toText == null) return Reply("I don't see any classes in the next two weeks, so there's no class to plan a bus to. Where do you want to go?",
+            source = synced(ctx), actions = listOf(openTimetable))
         if (viaClass && cls != null && to == null) return Reply(
             "I don't know where ${label(ctx, cls)} (${whenText(cls)}) is on the shuttle map. Set its bus stop in Timetable: tap the class, then Edit class → Nearest bus stop.",
             actions = listOf(openTimetable))
@@ -803,6 +833,9 @@ object Assistant {
                 }),
                 askFromTo = dest)
         }
+        // the same place at both ends (ticket SN-WHMDY: "Shuttle from The Vertical to The Vertical"): ask instead
+        if (from.id == to.id) return Reply("That starts and ends at ${to.name}. Where do you want to go from there?",
+            actions = listOf(Action("Open shuttle planner") { it.startActivity(Intent(it, ShuttleActivity::class.java).putExtra(ShuttleActivity.EXTRA_FROM, from.id)) }))
         val time = p.slots["TIME"]?.let { " Set \"arrive by ${it}\" in the planner." } ?: ""
         return Reply("Shuttle ${if (from != null) "from ${from.name} " else ""}to ${to.name}: the planner shows the next buses and walking time.$time " +
             "Times are from the schedule; buses can run late.",
@@ -885,6 +918,13 @@ object Assistant {
         if (ReminderRules.bareTwelve(q, CLOCK.containsMatchIn(q)) && minutes(p.slots["TIME"])?.let { it == 12 * 60 } != false) {
             return Reply("12 at noon or at midnight?", suggestions = listOf(ReminderRules.withTwelve(q, "12pm"), ReminderRules.withTwelve(q, "12am")))
         }
+        // the model leaves a number after the task out ("submit the tutorial 6b" came back as "submit the tutorial",
+        // ticket SN-WFWLJ): keep "6b", "3", "2a" when it follows the task in what was typed
+        taskText?.let { t ->
+            // not a time ("… the report 9 pm", "… 9:30")
+            Regex(Regex.escape(t) + """\s+([a-z]?\d{1,3}[a-z]?)\b(?!\s*(?:am|pm|a\.m|p\.m|h\b|hrs?\b|[:.]\d))""", RegexOption.IGNORE_CASE)
+                .find(q)?.groupValues?.get(1)?.let { n -> taskText = "$t $n" }
+        }
         // "event: dev fest 2026, ..." names the task better than the model's TASK slot
         var task = (EVENT_NAME.find(q)?.groupValues?.get(1)?.trim() ?: taskText)?.replaceFirstChar { it.uppercase() } ?: "Reminder"
         var mins = minutes(p.slots["TIME"]) ?: CLOCK.find(q)?.value?.let { minutes(it) }
@@ -898,6 +938,27 @@ object Assistant {
                 day = t.toLocalDate(); mins = t.hour * 60 + t.minute
             }
         }
+        // "every Monday", "weekly": a weekly event; "all day": an all-day one (its alert rings at 09:00 that day)
+        val weekly = ReminderRules.weekly(q)
+        val allDay = mins == null && ReminderRules.ALL_DAY.containsMatchIn(q)
+        task = ReminderRules.withoutWeekly(ReminderRules.ALL_DAY.replace(task, " ")).replace(Regex("""\s+"""), " ").trim()
+            .removeSuffix(" on").trim().ifEmpty { "Reminder" }.replaceFirstChar { it.uppercase() }
+        if (weekly != null && weekly != ReminderRules.WEEK && day == null) day = ReminderRules.nextWeekday(weekly, now.toLocalDate()).let { w ->
+            // today's weekday at a time already gone: next week
+            if (w == now.toLocalDate() && mins != null && mins!! <= now.hour * 60 + now.minute) w.plusWeeks(1) else w
+        }
+        val repeat = if (weekly != null) Events.REPEAT_WEEKLY else Events.REPEAT_NONE
+        fun repeatText(d: LocalDate) = if (weekly == null) d.format(DAY_FMT)
+            else "Every ${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)}, from ${d.format(DAY_FMT)},"
+        if (allDay) {
+            val d = day ?: now.toLocalDate()
+            if (d.isBefore(now.toLocalDate())) return Reply("That day has already passed. Which day should it be?")
+            // the alert rings at 09:00 that day, or the days before ("2 days before")
+            val before = ReminderRules.offsetMinutes(q)?.takeIf { it % (24 * 60) == 0 } ?: 0
+            val e = Events.Event(Events.newId(), task, "Added by the assistant", d, 0, 24 * 60, repeat, listOf(before), allDay = true)
+            return Reply("Add this all-day event?\n$task\n${repeatText(d)} all day\nReminder: " +
+                (if (before == 0) "09:00 that day" else "09:00, ${Events.remindLabel(before)} before"), confirm = e)
+        }
         if (mins == null) return Reply("When should I remind you? For example: \"remind me to $task tomorrow at 9am\".".replace("to Reminder ", ""))
         val d = day ?: if (mins!! > now.hour * 60 + now.minute) now.toLocalDate() else now.toLocalDate().plusDays(1)
         var remindMin = if (timeFromText) ReminderRules.offsetMinutes(q) ?: 0 else 0
@@ -908,10 +969,130 @@ object Assistant {
         val lostAlert = remindMin > 0 && usable == 0
         remindMin = usable
         val e = Events.Event(Events.newId(), task, "Added by the assistant", d, mins!!, (mins!! + 30).coerceAtMost(24 * 60 - 1),
-            Events.REPEAT_NONE, listOf(remindMin))
+            repeat, listOf(remindMin))
         val ahead = if (remindMin > 0) "\nReminder: ${Events.remindLabel(remindMin)} before"
             else if (lostAlert) "\nThat alert time has already passed, so there is no alert before it." else ""
-        return Reply("Add this reminder?\n${task}\n${d.format(DAY_FMT)} at ${"%02d:%02d".format(mins!! / 60, mins!! % 60)}$ahead", confirm = e)
+        return Reply("Add this reminder?\n${task}\n${repeatText(d)} at ${"%02d:%02d".format(mins!! / 60, mins!! % 60)}$ahead", confirm = e)
+    }
+
+    // ------------------------------------------------------------ changing your own events (delete, edit)
+
+    /** "delete …", "move … to 6pm", "rename … to …" at the start of the question. */
+    internal val EVENT_VERB = Regex("""^\s*(?:please\s+|pls\s+|can you\s+|could you\s+|tolong\s+)?(delete|remove|cancel|padam(?:kan)?|buang|batal(?:kan)?|move|change|reschedule|postpone|push|rename|edit|tukar|ubah|anjak(?:kan)?)\b""", RegexOption.IGNORE_CASE)
+    private val EVENT_DELETE = setOf("delete", "remove", "cancel", "padam", "padamkan", "buang", "batal", "batalkan")
+    private val EVENT_WORD = Regex("""\b(events?|reminders?|peringatan|acara|appointments?|meetings?)\b""", RegexOption.IGNORE_CASE)
+    private val EVENT_FILLER = setOf("please", "pls", "can", "could", "you", "tolong", "my", "the", "a", "an", "this", "that", "it", "on", "at", "for", "from",
+        "to", "in", "of", "event", "events", "reminder", "reminders", "peringatan", "acara", "saya", "aku", "ke", "pada", "and", "all", "one", "time", "date",
+        "today", "tonight", "tomorrow", "esok", "next", "week", "weekly", "every", "am", "pm", "before", "earlier", "alert", "alarm",
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mon", "tue", "tues", "wed", "thu", "thurs", "fri", "sat", "sun")
+
+    /** The words naming the event: no verb, no filler, no clock or date. */
+    internal fun eventWords(text: String): List<String> =
+        CLOCK.replace(text.lowercase(Locale.ROOT), " ").split(Regex("""[^\p{L}\d]+""")).filter { w ->
+            w.length >= 2 && w !in EVENT_FILLER && w !in EVENT_DELETE && !EVENT_VERB.matches(w) && !w.all { it.isDigit() }
+        }
+
+    /** Your events that [words] name best (every match with the most words in common); on [day] when a day is given. */
+    internal fun eventsNamed(ctx: Context, words: List<String>, day: LocalDate?): List<Events.Event> {
+        val today = LocalDate.now(zone())
+        val live = Events.all(ctx).filter { e -> if (day != null) e.occursOn(day) else e.repeat == Events.REPEAT_WEEKLY || !(e.endDate ?: e.date).isBefore(today) }
+        if (words.isEmpty()) return if (day != null) live else emptyList()
+        val scored = live.map { e -> e to words.count { w -> e.title.lowercase(Locale.ROOT).split(Regex("""[^\p{L}\d]+""")).any { it == w || (w.length >= 4 && it.startsWith(w)) } } }
+            .filter { it.second > 0 }
+        val best = scored.maxOfOrNull { it.second } ?: return emptyList()
+        return scored.filter { it.second == best }.map { it.first }
+    }
+
+    /** "Fri 18 Dec at 17:00", "Every Monday at 09:00", "Sat 19 Dec, all day". */
+    internal fun eventWhen(e: Events.Event): String {
+        val day = if (e.repeat == Events.REPEAT_WEEKLY) "Every " + e.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH) else e.date.format(DAY_FMT)
+        return if (e.allDay) "$day, all day" else "$day at ${"%02d:%02d".format(e.startTime / 60, e.startTime % 60)}"
+    }
+
+    /**
+     * The event as [change] asks ("6pm", "friday", "friday 6pm", "1 hour before", or a new name); null when nothing in it
+     * is a change. A new time keeps the length; a new day moves a weekly event's first week.
+     */
+    internal fun editedEvent(e: Events.Event, change: String, rename: Boolean, today: LocalDate = LocalDate.now(zone())): Events.Event? {
+        if (rename) return change.trim().trim('"', '\'').takeIf { it.isNotEmpty() }?.let { e.copy(title = it.replaceFirstChar { c -> c.uppercase() }) }
+        val time = CLOCK.find(change)?.value?.let { minutes(it) }
+        val offset = ReminderRules.offsetMinutes(change)
+        val day = absDate(change, today) ?: ReminderRules.dayWord(change)?.let { dates(it, today).first }
+        if (time == null && offset == null && day == null) return null
+        var out = e
+        if (day != null) out = out.copy(date = day, endDate = e.endDate?.let { day.plusDays(java.time.temporal.ChronoUnit.DAYS.between(e.date, it)) })
+        if (time != null) {
+            val len = (e.endTime - e.startTime).coerceAtLeast(30)
+            out = out.copy(startTime = time, endTime = (time + len).coerceAtMost(24 * 60 - 1), allDay = false, endDate = null)
+        }
+        if (offset != null) out = out.copy(reminders = listOf(offset))
+        return out
+    }
+
+    /** Puts a deleted or changed event back exactly, in the phone calendar too when it was there. */
+    private fun restoreEvent(ctx: Context, e: Events.Event) {
+        Events.save(ctx, e)
+        if (e.calendarId != null) Thread { Events.syncToPhone(ctx, e.id, true) }.start()
+    }
+
+    private fun eventChange(ctx: Context, q: String): Reply? {
+        val m = EVENT_VERB.find(q) ?: return null
+        val verb = m.groupValues[1].lowercase(Locale.ROOT)
+        val delete = verb in EVENT_DELETE
+        val rename = verb == "rename"
+        // the event is named before " to " ("move call mom to 6pm"); a delete names it in the whole sentence
+        val rest = q.substring(m.range.last + 1)
+        val cut = if (delete) null else Regex("""\s(?:to|ke|kepada|into)\s""", RegexOption.IGNORE_CASE).findAll(rest).lastOrNull()
+        val target = if (cut != null) rest.substring(0, cut.range.first) else rest
+        val change = cut?.let { rest.substring(it.range.last + 1) }
+        val day = absDate(target) ?: ReminderRules.dayWord(target)?.let { dates(it).first }
+        val words = eventWords(target)
+        val found = eventsNamed(ctx, words, day)
+        val openEvents = Action("Open Timetable") { it.startActivity(Intent(it, TimetableActivity::class.java)) }
+        val mine = "Your reminders on this phone"
+        if (found.isEmpty()) {
+            // not about your events at all ("change my occ", "cancel class?"): leave it to the other answers
+            if (!EVENT_WORD.containsMatchIn(q)) return null
+            val named = words.joinToString(" ")
+            return Reply(if (named.isEmpty()) "Which event? Say its name, like \"delete call mom\"." else "I can't find an event called \"$named\" in your reminders. " +
+                "I can only change events you made in this app, not classes from Spectrum or your phone's own calendar.", source = mine, actions = listOf(openEvents))
+        }
+        if (delete) {
+            fun del(e: Events.Event) = confirmedUndo(if (found.size == 1) "Delete" else "Delete ${e.title} (${eventWhen(e)})",
+                "Delete \"${e.title}\", ${eventWhen(e)}?" + (if (e.repeat == Events.REPEAT_WEEKLY) " Every week of it goes." else "") +
+                    (if (e.calendarId != null) " It also leaves your phone calendar." else "")) { a ->
+                Events.delete(a, e.id); { restoreEvent(a, e) }
+            }
+            val e = found.first()
+            return if (found.size == 1) Reply("Delete this event?\n${e.title}\n${eventWhen(e)}" +
+                (if (e.repeat == Events.REPEAT_WEEKLY) "\nIt repeats every week: all of them go." else "") +
+                (if (e.calendarId != null) "\nIt also leaves your phone calendar." else ""), source = mine, actions = listOf(del(e), openEvents))
+            else Reply("Which one should I delete?", source = mine, actions = found.take(4).map { del(it) })
+        }
+        if (change == null) return Reply("What should I change? For example: \"move ${found.first().title.lowercase(Locale.ROOT)} to 6pm\", \"… to Friday\", " +
+            "\"… to 1 hour before\" or \"rename ${found.first().title.lowercase(Locale.ROOT)} to …\".", source = mine, actions = listOf(openEvents))
+        val edits = found.mapNotNull { e -> editedEvent(e, change, rename)?.let { e to it } }
+        if (edits.isEmpty()) return Reply("I didn't catch the change. Give a time (6pm), a day (Friday), an alert (1 hour before), or say \"rename … to …\".",
+            source = mine, actions = listOf(openEvents))
+        fun ch(pair: Pair<Events.Event, Events.Event>) = pair.let { (old, new) ->
+            val what = buildList {
+                if (old.title != new.title) add("\"${old.title}\" → \"${new.title}\"")
+                if (eventWhen(old) != eventWhen(new)) add("${eventWhen(old)} → ${eventWhen(new)}")
+                if (old.reminders != new.reminders) add("Reminder: ${new.reminders.firstOrNull()?.let { if (it == 0) "at the start" else Events.remindLabel(it) + " before" } ?: "none"}")
+            }.joinToString("\n")
+            Triple(old, new, what)
+        }
+        val now = ZonedDateTime.now(zone())
+        val changes = edits.map { ch(it) }.filter { (_, new, _) ->
+            new.repeat == Events.REPEAT_WEEKLY || new.allDay || new.date.atTime(new.startTime / 60, new.startTime % 60).atZone(zone()).isAfter(now) }
+        if (changes.isEmpty()) return Reply("That time has already passed. When should it be instead?", source = mine)
+        fun act(t: Triple<Events.Event, Events.Event, String>) = confirmedUndo(if (changes.size == 1) "Change" else "Change ${t.first.title} (${eventWhen(t.first)})",
+            "Change \"${t.first.title}\"?\n${t.third}" + (if (t.first.calendarId != null) "\nYour phone calendar follows." else "")) { a ->
+            Events.save(a, t.second); { restoreEvent(a, t.first) }
+        }
+        val t = changes.first()
+        return if (changes.size == 1) Reply("Change this event?\n${t.first.title}\n${t.third}", source = mine, actions = listOf(act(t)))
+            else Reply("Which one should I change?", source = mine, actions = changes.take(4).map { act(it) })
     }
 
     // ------------------------------------------------------------ finding a file (R8)
@@ -1162,7 +1343,7 @@ object Assistant {
         val p = Prefs(ctx)
         val logIn = Action("Log in") { it.startActivity(Intent(it, LoginWebActivity::class.java)) }
         val account = Action("Open Account") { it.startActivity(Intent(it, SettingsActivity::class.java)) }
-        return if (p.token.isEmpty()) Reply("Tap Log in and sign in with your normal UM account on the Spectrum page. " +
+        return if (!p.loggedIn) Reply("Tap Log in and sign in with your normal UM account on the Spectrum page. " +
             "Your password goes to UM only; this app keeps just the login it gets back, on this phone.", actions = listOf(logIn))
         else Reply("You're already logged in" + (if (p.userName.isNotEmpty()) " as ${p.userName}" else "") +
             ". To log out or switch accounts, open Settings → Account.", actions = listOf(account))
@@ -1225,12 +1406,14 @@ object Assistant {
             val undo = run(a)
             var undone = false
             val chat = a as? AssistantActivity
-            if (chat != null) chat.say(Reply("Done.", actions = listOf(Action("Undo") { b ->
+            val done = Reply("Done.", actions = listOf(Action("Undo") { b ->
                 if (undone) return@Action
                 undone = true
                 undo()
                 android.widget.Toast.makeText(b, "Undone", android.widget.Toast.LENGTH_SHORT).show()
-            }))) else android.widget.Toast.makeText(a, "Done", android.widget.Toast.LENGTH_SHORT).show()
+            }))
+            // the full chat or the floating card says it, with the Undo; elsewhere a toast
+            if (chat != null) chat.say(done) else if (!FloatingOli.say(a, done)) android.widget.Toast.makeText(a, "Done", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1243,7 +1426,10 @@ object Assistant {
      * The colour mode a sentence asks for: 0 = follow the phone, 1 = light, 2 = dark; null when it is not a request.
      * A question ("where is the setting for dark mode") still goes to the Settings answer.
      */
-    internal fun colourModeAsk(q: String): Int? {
+    internal fun colourModeAsk(q0: String): Int? {
+        // "darkmode", "dark-mode", "lightmode" as two words (ticket SN-ULHDN: "darkmode" was read as light, as "dark"
+        // inside one word was not seen)
+        val q = q0.replace(Regex("""\b(dark|night|light|day)[-_]?(mode|theme)\b""", RegexOption.IGNORE_CASE), "$1 $2")
         if (COLOUR_QUESTION.containsMatchIn(q) || REMIND.containsMatchIn(q)) return null
         val modeWords = Regex("""\b(mode|theme|colou?rs?|tema)\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
         if (modeWords && COLOUR_PHONE.containsMatchIn(q)) return 0

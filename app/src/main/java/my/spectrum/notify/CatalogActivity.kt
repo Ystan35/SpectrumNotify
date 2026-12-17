@@ -100,9 +100,22 @@ class CatalogActivity : BaseActivity() {
                 Toast.makeText(this, "Choose your Occ", Toast.LENGTH_SHORT).show()
             } else {
                 val occ = occs[chosen]
-                save(c, occ)
-                Toast.makeText(this, "Added ${c.code} Occ $occ", Toast.LENGTH_LONG).show()
-                finish()
+                val add = { replace: Boolean ->
+                    if (replace) mineByHand(c.code).map { it.grp }.distinct().forEach { Timetable.deleteManual(this, it) }
+                    save(c, occ)
+                    Toast.makeText(this, (if (replace) "Replaced your ${c.code} classes with" else "Added ${c.code}") + " Occ $occ", Toast.LENGTH_LONG).show()
+                    finish()
+                }
+                // classes of this course you added by hand would stay next to the UM ones (two different lectures): ask
+                val byHand = mineByHand(c.code)
+                if (byHand.isEmpty()) add(false)
+                else android.app.AlertDialog.Builder(this, Ui.dialogTheme)
+                    .setTitle("Replace your ${c.code} classes?")
+                    .setMessage("You added " + byHand.distinctBy { "${it.day}|${it.start}" }.take(4).joinToString("; ") { Timetable.clashText(it) } +
+                        " by hand. Replace them with Occ $occ from the UM timetable, or keep both?")
+                    .setPositiveButton("Replace") { _, _ -> add(true) }
+                    .setNegativeButton("Keep both") { _, _ -> add(false) }
+                    .show()
             }
         }
     }
@@ -118,6 +131,10 @@ class CatalogActivity : BaseActivity() {
             "${k.label}: $times" + ch.detail().let { if (it.isNotEmpty()) "  ($it)" else "" }
         }
     }
+
+    /** This course's classes you added by hand (not from the UM timetable). */
+    private fun mineByHand(code: String): List<Slot> =
+        Timetable.manual(this).filter { it.course.equals(code, true) && !it.grp.startsWith(prefix(code)) }
 
     /** Occ saved earlier for this course, so the list opens on it. */
     private fun previousOcc(code: String): String =
