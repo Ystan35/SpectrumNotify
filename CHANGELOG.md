@@ -2,6 +2,19 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.47.0 (versionCode 119)
+Getting there by train: every Rapid KL line, which way to go, and where to change. (Built as 0.44.0, not released on its own; it joins the 0.46.1 line here.)
+- **Every Rapid KL train line:** the Ampang, Sri Petaling, Kelana Jaya, Kajang and Putrajaya lines, the KL Monorail and the BRT Sunway line, both ways, every station, from Rapid KL's official timetable. Trips can now go across the city by train, not only near UM.
+- **Train steps:** each train is a step of its own with its line number and colour from the official Klang Valley map ("5 Kelana Jaya line towards Gombak · 4 stops"), when to be at the station, then "Get off at …". A platform is shown only once it has been checked at the station; until then the direction says which side to take.
+- **Changing lines:** changes come from the official map, not from how close two stations are. Inside the gates it says "Change to the Kajang line inside the station"; at a connecting station it says to go out through the gates and how long the walk is ("walk about 5 min through NU Sentral to Monorail KL Sentral"). The trip screen and notification say the same ("then change to the KL Monorail").
+- **Open Grab, Open Bolt:** under a train trip's steps, two buttons open Grab or Bolt with your destination filled in (or just the app, or its Play Store page if it is not installed). No fares are shown for either.
+- **Better order:** trips with the same arrival list the one with fewer changes first.
+- **Finding a station:** the name you typed comes first ("LRT Ampang" before LRT Ampang Park, "Putrajaya Sentral" before Sri Damansara Sentral), with or without "LRT"/"MRT" in front, and the group with the best match is listed first ("KL Sentral" shows the stations before UM Central, whose Rapid KL code is KL1109). "Show 3 more: LRT and MRT stations" keeps its capitals.
+- **Line chips you can read:** each chip's number is dark or white, whichever stands out more on the line's colour (the Monorail's lime and the Ampang line's orange now have dark numbers).
+- **Small fixes:** the BRT Sunway line says "a bus every ~4 min"; Recent trips keeps the trip you planned, not the half-way pair while you change the start and then the destination; the trip screen no longer shows End trip when no trip is running; and far from KL (a phone abroad, or an old location) the distance to the stop is the short way round (it said "23674.1 km east" from California).
+- **Walk me there with trains:** a walk in a train trip (to the station, or out to your destination) has Walk me there, like the walks in a bus trip.
+- **Behind the scenes:** tools/gtfs_to_bus.py adds every Rapid KL line from the rail feed (--rail) and KTM Komuter (--ktm, not shipped yet: the copy at hand was out of date), with each line's map number and colour. The changes between stations are a hand list (assets/transit_links.json, 52 from the official map); platforms (assets/transit_platforms.json) and fares (assets/transit_fares.json) ship empty. Fares are on hold: the trip has a place for each paid part and a fare row with a tap-for-breakdown, both hidden while the fare file is empty. The planner works out train rides stop by stop as a trip needs them (a whole day of trains would be about a million rides), always tries trips with two changes, and keeps them only when they beat the best so far.
+
 ## 0.46.1 (versionCode 118)
 Events that have ended leave your events lists instead of staying there greyed out.
 - **Ended events drop off:** on Home's Your events and the Events list in the Timetable tab, an event goes as soon as its end time passes (an all-day event after its last day). Before, Home kept it greyed with "Done" until midnight. One that has started but not ended still shows, and the day and month calendars still show the whole day.

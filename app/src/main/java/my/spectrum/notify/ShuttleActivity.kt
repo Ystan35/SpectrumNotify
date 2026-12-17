@@ -37,6 +37,8 @@ class ShuttleActivity : BaseActivity() {
         /** fromId / toId of your current location (not a place in bus.json). */
         const val ME = "@me"
         private const val REQ_LOCATION = 41
+        /** How long a trip stays on screen before it goes into Recent trips. */
+        private const val RECENT_AFTER_MS = 8_000L
         private const val REQ_WHERE_FROM = 42
         private const val REQ_NOTIFY = 45
         private const val REQ_WHERE_TO = 44
@@ -261,8 +263,18 @@ class ShuttleActivity : BaseActivity() {
         fromId = from
         toId = to
         chosenJ = 0
-        if (from.isNotEmpty() && to.isNotEmpty() && from != to) Shuttle.addRecentTrip(this, from, to)
+        // a trip goes into Recent trips once it has stayed on screen a while (or you leave with it), so changing one
+        // end and then the other does not save the half-way pair ("Universiti → USJ7")
+        handler.removeCallbacks(saveRecent)
+        recentPending = from.isNotEmpty() && to.isNotEmpty() && from != to
+        if (recentPending) handler.postDelayed(saveRecent, RECENT_AFTER_MS)
         render()
+    }
+
+    private var recentPending = false
+    private val saveRecent = Runnable {
+        recentPending = false
+        if (fromId.isNotEmpty() && toId.isNotEmpty() && fromId != toId) Shuttle.addRecentTrip(this, fromId, toId)
     }
 
     override fun onResume() {
@@ -278,6 +290,8 @@ class ShuttleActivity : BaseActivity() {
     override fun onPause() {
         super.onPause()
         map.onPause()
+        // leaving with a trip on screen (Start trip, Walk me there, another app): it counts as planned
+        if (recentPending) { handler.removeCallbacks(saveRecent); saveRecent.run() }
         handler.removeCallbacks(tick)
         handler.removeCallbacks(live)
     }
@@ -334,7 +348,8 @@ class ShuttleActivity : BaseActivity() {
             val r = leg.ride
             val a = place(d, r.route.stops[r.fromIdx])
             val b = place(d, r.route.stops[r.toIdx])
-            if (r.route.frequent) "🚌 ${r.route.label} (every ~${r.wait} min): be at $a by ${ShuttleModel.fmt(r.depart)} → $b, ~${ShuttleModel.fmt(r.arrive)}"
+            if (r.route.isRail) "🚆 ${ShuttleModel.railStep(d, r)} (line ${r.route.mapNo}, every ~${r.wait} min): be at $a by ${ShuttleModel.fmt(r.depart)} → $b, ~${ShuttleModel.fmt(r.arrive)}"
+            else if (r.route.frequent) "🚌 ${r.route.label} (every ~${r.wait} min): be at $a by ${ShuttleModel.fmt(r.depart)} → $b, ~${ShuttleModel.fmt(r.arrive)}"
             else "🚌 ${r.route.label} ${ShuttleModel.fmt(r.depart)} from $a → $b, ~${ShuttleModel.fmt(r.arrive)}"
         }
     }
@@ -551,7 +566,7 @@ class ShuttleActivity : BaseActivity() {
             card.addView(tv(head, Type.BODY_L, Ui.TEXT, true))
             // the ride at a glance: walk › bus › walk
             card.addView(tv(j.legs.joinToString("  ›  ") { l ->
-                when (l) { is ShuttleModel.Leg.Walk -> "🚶 ${l.end - l.start}${nb}min"; is ShuttleModel.Leg.Bus -> l.ride.route.label.removePrefix("Route ") }
+                when (l) { is ShuttleModel.Leg.Walk -> "🚶 ${l.end - l.start}${nb}min"; is ShuttleModel.Leg.Bus -> glance(l.ride.route) }
             }, Type.LABEL, Ui.DIM).apply { setPadding(0, dp(2), 0, 0) })
             // roughly how long until the first bus comes, and until you have to set off (within the next day)
             // the soonest way's first bus, live where Rapid KL reports it (today only): it replaces the timetable's guess;
@@ -565,7 +580,14 @@ class ShuttleActivity : BaseActivity() {
                     (if (m <= 0) "now" else "in $m min"), Type.LABEL, liveInk(), true).apply { setPadding(0, dp(4), 0, 0); compoundDrawablePadding = dp(6) })
             }
             // the chosen way, step by step
-            if (on) card.addView(steps(d, j, day))
+            if (on) {
+                // the fare row: hidden while no fares are loaded (fares are on hold); tap for what each part costs
+                val fare = ShuttleModel.fare(d, j)
+                if (fare.shown) card.addView(fareRow(d, fare))
+                card.addView(steps(d, j, day))
+                // a train trip: or take a car the whole way (the app opens with the destination set; no fares)
+                if (j.buses.any { it.ride.route.isRail }) card.addView(rideHail(to))
+            }
             // start it: the bus you wait for stays in a notification (live where Rapid KL reports it), and a screen
             // with the map shows where the buses are
             if (on && !j.walkOnly && day == today) card.addView(button("Start trip", Emphasis.PRIMARY, Ui.SIGNAL) { startTrip(d, j, from, to, day) }.apply {
@@ -623,10 +645,63 @@ class ShuttleActivity : BaseActivity() {
         } else go()
     }
 
-    /** A way's steps as a numbered line down the side: walk, bus (where to get on and off), walk. Walks have Walk me there. */
+    /** The ride at a glance: "T789", or a train by its number on the official map and name ("5 Kelana Jaya"). */
+    private fun glance(r: ShuttleModel.Route): String =
+        if (r.isRail && r.mapNo.isNotEmpty()) "${r.mapNo}\u00A0${r.name.removeSuffix(" line")}" else r.label.removePrefix("Route ")
+
+    /** A train line's chip: its number on the official map in the line's colour ("5" on red). */
+    private fun lineChip(r: ShuttleModel.Route): TextView {
+        val c = r.color
+        return tv(r.mapNo, Type.CAPTION, ShuttleModel.chipText(c), true).apply {
+            gravity = Gravity.CENTER
+            minWidth = dp(22)
+            setPadding(dp(5), dp(1), dp(5), dp(1))
+            background = GradientDrawable().apply { cornerRadius = dp(4).toFloat(); setColor(c) }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
+    /** One numbered step: what to do, an optional second line, and a line chip for a train. */
+    private class Step(val text: String, val sub: String = "", val line: ShuttleModel.Route? = null,
+                       val walk: ShuttleModel.Leg.Walk? = null, val nextBus: ShuttleModel.Leg.Bus? = null)
+
+    /** The steps of a way: walks, buses, and for a train where to get on (line, direction, platform), where to get off and how to change. */
+    private fun stepList(d: ShuttleModel.Data, j: ShuttleModel.Journey): List<Step> {
+        val out = ArrayList<Step>()
+        j.legs.forEachIndexed { i, leg ->
+            when (leg) {
+                is ShuttleModel.Leg.Walk -> {
+                    val prev = (j.legs.getOrNull(i - 1) as? ShuttleModel.Leg.Bus)?.ride?.route
+                    val next = (j.legs.getOrNull(i + 1) as? ShuttleModel.Leg.Bus)?.ride?.route
+                    out.add(Step(ShuttleModel.changeStep(d, leg, prev, next)
+                        ?: ("Walk ${leg.end - leg.start} min to ${leg.to.name}" + (leg.meters?.let { " ($it m)" } ?: "")),
+                        walk = leg, nextBus = j.legs.getOrNull(i + 1) as? ShuttleModel.Leg.Bus))
+                }
+                is ShuttleModel.Leg.Bus -> {
+                    val r = leg.ride
+                    val a = place(d, r.route.stops[r.fromIdx]); val b = place(d, r.route.stops[r.toIdx])
+                    if (r.route.isRail) {
+                        out.add(Step(ShuttleModel.railStep(d, r), "From $a: be there by ${ShuttleModel.fmt(r.depart)} (a ${ShuttleModel.vehicle(r.route)} every ~${r.wait} min)", r.route))
+                        out.add(Step("Get off at $b", "~${ShuttleModel.fmt(r.arrive)}"))
+                        return@forEachIndexed
+                    }
+                    val stopsN = r.toIdx - r.fromIdx
+                    val way = r.route.towards.takeIf { it.isNotEmpty() }?.let { " towards $it" } ?: ""
+                    out.add(Step(if (r.route.frequent) "${r.route.label}$way from $a: be there by ${ShuttleModel.fmt(r.depart)} (every ~${r.wait} min). Get off at $b, ~${ShuttleModel.fmt(r.arrive)}"
+                    else "${r.route.label} at ${ShuttleModel.fmt(r.depart)} from $a" + (if (stopsN > 0) ", $stopsN stop${if (stopsN == 1) "" else "s"}" else "") +
+                        ". Get off at $b, ~${ShuttleModel.fmt(r.arrive)}"))
+                }
+            }
+        }
+        return out
+    }
+
+    /** A way's steps as a numbered line down the side: walk, bus (where to get on and off), walk; a train gets its
+     *  line chip, a walk has Walk me there. */
     private fun steps(d: ShuttleModel.Data, j: ShuttleModel.Journey, day: LocalDate): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
-        j.legs.forEachIndexed { i, leg ->
+        val list = stepList(d, j)
+        list.forEachIndexed { i, st ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val num = tv("${i + 1}", Type.CAPTION, Ui.TEXT, true).apply {
                 gravity = Gravity.CENTER
@@ -634,37 +709,54 @@ class ShuttleActivity : BaseActivity() {
             }
             val rail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
             rail.addView(num, LinearLayout.LayoutParams(dp(24), dp(24)))
-            if (i < j.legs.size - 1) rail.addView(View(this).apply { setBackgroundColor(Ui.BORDER_STRONG) }, LinearLayout.LayoutParams(dp(2), 0, 1f))
+            if (i < list.size - 1) rail.addView(View(this).apply { setBackgroundColor(Ui.BORDER_STRONG) }, LinearLayout.LayoutParams(dp(2), 0, 1f))
             row.addView(rail, LinearLayout.LayoutParams(dp(28), ViewGroup.LayoutParams.MATCH_PARENT).apply { rightMargin = dp(10) })
-            val text = when (leg) {
-                is ShuttleModel.Leg.Walk -> "Walk ${leg.end - leg.start} min to ${leg.to.name}" + (leg.meters?.let { " ($it m)" } ?: "")
-                is ShuttleModel.Leg.Bus -> {
-                    val r = leg.ride
-                    val a = place(d, r.route.stops[r.fromIdx]); val b = place(d, r.route.stops[r.toIdx])
-                    val stopsN = r.toIdx - r.fromIdx
-                    val way = r.route.towards.takeIf { it.isNotEmpty() }?.let { " towards $it" } ?: ""
-                    if (r.route.frequent) "${r.route.label}$way from $a: be there by ${ShuttleModel.fmt(r.depart)} (every ~${r.wait} min). Get off at $b, ~${ShuttleModel.fmt(r.arrive)}"
-                    else "${r.route.label} at ${ShuttleModel.fmt(r.depart)} from $a" + (if (stopsN > 0) ", $stopsN stop${if (stopsN == 1) "" else "s"}" else "") +
-                        ". Get off at $b, ~${ShuttleModel.fmt(r.arrive)}"
-                }
-            }
-            val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(2), 0, dp(10)) }
+            val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            st.line?.takeIf { it.mapNo.isNotEmpty() }?.let { head.addView(lineChip(it), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) }) }
+            head.addView(tv(st.text, Type.LABEL, Ui.TEXT, st.line != null), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            body.addView(head)
+            if (st.sub.isNotEmpty()) body.addView(tv(st.sub, Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(2), 0, 0) })
+            body.contentDescription = (st.line?.let { "Line ${it.mapNo}. " } ?: "") + st.text + if (st.sub.isNotEmpty()) ". ${st.sub}" else ""
             // a walk worth guiding (not the few metres across a station forecourt): turn-by-turn along the footpaths,
             // and whether you make the bus after it
-            val guide = leg is ShuttleModel.Leg.Walk && leg.to.lat != null && (leg.meters ?: 999) >= 60
-            body.addView(tv(text, Type.LABEL, Ui.TEXT).apply { setPadding(0, dp(2), 0, dp(if (guide) 4 else 10)) })
-            if (guide && leg is ShuttleModel.Leg.Walk) {
-                val nextBus = j.legs.getOrNull(i + 1) as? ShuttleModel.Leg.Bus
+            val leg = st.walk
+            if (leg != null && leg.to.lat != null && (leg.meters ?: 999) >= 60) {
+                val nextBus = st.nextBus
                 val busAt = nextBus?.let { day.atStartOfDay(zone()).toInstant().toEpochMilli() + it.ride.depart * 60_000L }
                 body.addView(chip("Walk me there", false, size = Type.LABEL, padH = 12) {
                     WalkActivity.open(this, leg.to, leg.from, busAt, nextBus?.ride?.route?.label?.removePrefix("Route "))
                 }.apply { contentDescription = "Walk me there: turn by turn to ${leg.to.name}" },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
             }
             row.addView(body, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         return col
+    }
+
+    /** The fare row (only when fares are loaded): "RM 4.40 · student RM 2.20"; tap for each paid part, its source and date. */
+    private fun fareRow(d: ShuttleModel.Data, f: ShuttleModel.Fare): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }
+        val head = tv("Fare: " + ShuttleModel.fareSummary(f), Type.LABEL, Ui.TEXT, true)
+        val more = tv(ShuttleModel.fareBreakdown(d, f).joinToString("\n"), Type.CAPTION, Ui.DIM).apply { visibility = View.GONE; setPadding(0, dp(4), 0, 0) }
+        box.addView(head); box.addView(more)
+        box.isClickable = true
+        box.contentDescription = head.text.toString() + ". Tap for each part of the fare."
+        box.setOnClickListener { more.visibility = if (more.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        return box
+    }
+
+    /** Open Grab / Open Bolt, with the destination filled in where the apps take it (see [RideHailLinks]). */
+    private fun rideHail(to: ShuttleModel.Place): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, 0) }
+        row.addView(button("Open Grab", Emphasis.SECONDARY) { RideHailLinks.openGrab(this, to) }.apply {
+            contentDescription = "Open Grab with ${to.name} as the drop-off"
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+        row.addView(button("Open Bolt", Emphasis.SECONDARY) { RideHailLinks.openBolt(this, to) }.apply {
+            contentDescription = "Open Bolt with ${to.name} as the drop-off"
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        return row
     }
 
     /** "AB comes in ~14 min · leave in 7 min" (shown after a timer icon); [offset] = minutes from now to midnight of the planned day. */

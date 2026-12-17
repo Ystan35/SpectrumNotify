@@ -117,7 +117,7 @@ object TripTracker {
             val left = r.arrive - nowMin
             val next = legs.getOrNull(i + 1)
             return Status("On ${r.route.label} to $off", (if (left <= 2) "Get off at $off now" else "Get off at $off, about ${ShuttleModel.fmt(r.arrive)}") +
-                (next?.let { " · then " + stepText(d, it) } ?: ""), at(r.arrive), false, i, if (left <= 2) "off$i" else null, false)
+                (next?.let { " · then " + stepText(d, it, legs.getOrNull(i + 2)) } ?: ""), at(r.arrive), false, i, if (left <= 2) "off$i" else null, false)
         }
         if (cur is ShuttleModel.Leg.Bus) return waiting(d, cur, busComes(cur), nowMin, ::at, i)
         // walking: to a stop for the next bus, or to where you are going
@@ -130,10 +130,12 @@ object TripTracker {
         val c = busComes(nb)
         val walkMin = w.end - w.start
         val stop = stopName(d, nb.ride.route, nb.ride.fromIdx)
+        val change = changeTo(d, w, nb)
         val leaveAt = (c?.first ?: nb.ride.depart) - walkMin
         val leaveIn = leaveAt - nowMin
         val busLine = busLine(nb, c, nowMin, stop)
-        return Status(busLine, (if (leaveIn <= 0) "Leave now: walk $walkMin min to $stop" else "Leave in $leaveIn min: walk $walkMin min to $stop"),
+        val doing = if (change != null) "Change to the $change: walk $walkMin min to $stop" else "walk $walkMin min to $stop"
+        return Status(busLine, (if (leaveIn <= 0) "Leave now: $doing" else "Leave in $leaveIn min: $doing"),
             if (c != null) at(c.first) else null, c?.second == true, i, if (leaveIn <= 0) "leave$i" else null, false)
     }
 
@@ -148,7 +150,11 @@ object TripTracker {
         }
     }
 
-    private fun far(m: Double) = if (m >= 950) "%.1f km".format(m / 1000) else "${(m / 10).toInt() * 10} m"
+    private fun far(m: Double) = when {
+        m >= 100_000 -> "%,d km".format(java.util.Locale.ROOT, (m / 1000).toInt())
+        m >= 950 -> "%.1f km".format(java.util.Locale.ROOT, m / 1000)
+        else -> "${(m / 10).toInt() * 10} m"
+    }
 
     /** The status from where you are ([TripGps]): walking (how far, which way), at the stop, on the bus, arrived. */
     private fun located(ctx: Context, d: ShuttleModel.Data, t: Trip, f: TripGps.Fix, nowMin: Int, nowS: Long, at: (Int) -> Long): Status {
@@ -172,7 +178,7 @@ object TripTracker {
                 val r = cur.ride
                 val stop = stopName(d, r.route, r.fromIdx)
                 val off = stopName(d, r.route, r.toIdx)
-                val next = legs.getOrNull(i + 1)?.let { " · then " + stepText(d, it) } ?: ""
+                val next = legs.getOrNull(i + 1)?.let { " · then " + stepText(d, it, legs.getOrNull(i + 2)) } ?: ""
                 if (p.boarded) {
                     val seq = TripGps.rideStops(r)
                     val left = seq.size - 1 - p.pos
@@ -211,7 +217,8 @@ object TripTracker {
                 // the walk as it really is from here where the paths are known, else the planner's estimate
                 val walkMin = path(cur.to)?.minutes ?: (cur.end - cur.start)
                 val leaveIn = (c?.first ?: nb.ride.depart) - walkMin - nowMin
-                return Status(busLine(nb, c, nowMin, stop), (if (leaveIn <= 0) "Walk to $stop now" else "Leave in $leaveIn min for $stop") + (way?.let { ": $it" } ?: ""),
+                val change = changeTo(d, cur, nb)?.let { "Change to the $it. " } ?: ""
+                return Status(busLine(nb, c, nowMin, stop), change + (if (leaveIn <= 0) "Walk to $stop now" else "Leave in $leaveIn min for $stop") + (way?.let { ": $it" } ?: ""),
                     c?.let { at(it.first) }, c?.second == true, i, if (leaveIn <= 0) "leave$i" else null, false)
             }
         }
@@ -234,10 +241,17 @@ object TripTracker {
             c?.let { at(it.first) }, c?.second == true, i, if (m != null && m <= 2) "bus$i" else null, false)
     }
 
-    /** One step in a line: "walk 5 min to LRT Universiti", "LRT Kelana Jaya line to LRT USJ 7". */
-    fun stepText(d: ShuttleModel.Data, l: ShuttleModel.Leg): String = when (l) {
-        is ShuttleModel.Leg.Walk -> "walk ${l.end - l.start} min to ${l.to.name}"
+    /** One step in a line: "walk 5 min to LRT Universiti", "LRT Kelana Jaya line to LRT USJ 7", "change to the KL Monorail" ([after] = the step after it). */
+    fun stepText(d: ShuttleModel.Data, l: ShuttleModel.Leg, after: ShuttleModel.Leg? = null): String = when (l) {
+        is ShuttleModel.Leg.Walk -> changeTo(d, l, after)?.let { "change to the $it" } ?: "walk ${l.end - l.start} min to ${l.to.name}"
         is ShuttleModel.Leg.Bus -> "${l.ride.route.label} to ${stopName(d, l.ride.route, l.ride.toIdx)}"
+    }
+
+    /** The line a walk changes to, when it is a change between two stations on the map ("KL Monorail"); else null. */
+    private fun changeTo(d: ShuttleModel.Data, w: ShuttleModel.Leg.Walk, after: ShuttleModel.Leg?): String? {
+        val r = (after as? ShuttleModel.Leg.Bus)?.ride?.route ?: return null
+        if (!r.isRail || !w.from.isRail || !w.to.isRail || d.transit.link(w.from.id, w.to.id) == null) return null
+        return r.name.ifEmpty { r.label }
     }
 
     /** Each alert once: returns true the first time [key] is seen for this trip. */
