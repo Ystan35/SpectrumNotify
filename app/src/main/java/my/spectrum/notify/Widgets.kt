@@ -23,13 +23,22 @@ object Cat {
     // the class alerts Notifier.push really sends (Alerts, Checker, Receivers); NotifyTitlesTest runs every push title
     // through here, so a renamed title fails the build instead of landing under "Update"
     private val CLASS_RE = Regex(
-        "^(Class in|Upcoming class in|Online link posted|Leave by \\S+ for |Upcoming: )|" +
-            "( has started: sign your attendance|: signed your attendance\\?| posted a meeting link)$"
+        "^(Class in|Upcoming class in|Recorded class today: |Tomorrow: |Your lecturers' notes: \\d+ |Online link posted|Leave by \\S+ for |Upcoming: )|" +
+            "( has started: sign your attendance|: signed your attendance\\?| posted a meeting link|" +
+            // a lecturer's note (Notes.tell)
+            ": your lecturer changed \\d+ class(es)?|: your lecturer's note about your class|" +
+            ": .+ on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \\d{1,2} [A-Z][a-z]{2}( and \\d+ more)?|" +
+            ": (in class\\? Mark me present|attendance recorded|attendance not signed|check your attendance|" +
+            "class password needed|wrong class password|checking Spectrum…|" +
+            "attendance will be signed at \\d{2}:\\d{2}|attendance will not be signed|nothing was signed))$"
     )
 
+    // the Inbox asks several times per record on every redraw, and the pattern is long
+    private val isClass = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
     fun of(title: String, body: String): String = when {
-        CLASS_RE.containsMatchIn(title) -> CLASS
-        title.startsWith("Due in") -> DEADLINE
+        title.startsWith("Due in") -> DEADLINE   // first: the name after it is free text
+        isClass.getOrPut(title) { if (isClass.size > 400) isClass.clear(); CLASS_RE.containsMatchIn(title) } -> CLASS
         title.startsWith("Good morning") || title == "Classes done for today" || title == "Bring an umbrella" ||
             title.endsWith("to go") || title.endsWith("classes to go") -> DAILY
         NEW_RE.containsMatchIn(title) -> if (body.contains("Announcement:", ignoreCase = true)) NEWS else MATERIAL
@@ -71,14 +80,14 @@ object Cat {
 fun nextClassCountdown(start: Long, end: Long, now: Long): String =
     if (now >= start) "Now · ends " + relIn(end - now) else "Starts " + relIn(start - now)
 
-/** "in 2h 15m", "in 12 min", "in 3 days" */
+/** "in 2h 15m", "in 12 min", "in 3 days"; the spaces inside a time do not break, so it stays on one line. */
 fun relIn(secs: Long): String = when {
     secs < 60 -> "in under a minute"
-    secs < 3600 -> "in ${secs / 60} min"
+    secs < 3600 -> "in ${secs / 60}\u00a0min"
     secs < 86400 -> {
         val h = secs / 3600
         val m = (secs % 3600) / 60
-        if (m == 0L) "in ${h}h" else "in ${h}h ${m}m"
+        if (m == 0L) "in ${h}h" else "in ${h}h\u00a0${m}m"
     }
     else -> daysAway(secs).let { d -> if (d == 1L) "tomorrow" else "in $d days" }
 }
@@ -94,7 +103,7 @@ fun daysAway(secs: Long): Long {
 
 /** Short form for chips: "40 min", "5h", "3d" */
 fun relShort(secs: Long): String = when {
-    secs < 3600 -> "${maxOf(1L, secs / 60)} min"
+    secs < 3600 -> "${maxOf(1L, secs / 60)}\u00a0min"
     secs < 86400 -> "${secs / 3600}h"
     else -> "${(secs + 43200) / 86400}d"
 }

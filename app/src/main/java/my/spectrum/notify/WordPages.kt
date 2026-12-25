@@ -180,17 +180,17 @@ object WordPages {
     fun docx(z: ZipFile): Doc = DocxReader(z).read()
 
     private class DocxReader(val z: ZipFile) {
-        fun text(p: String) = z.getEntry(p)?.let { e -> z.getInputStream(e).use { it.readBytes().toString(Charsets.UTF_8) } }
-        val rels = text("word/_rels/document.xml.rels")?.let { X.parse(it) }?.all("Relationship").orEmpty().associate { it.a("Id").orEmpty() to it.a("Target").orEmpty() }
-        val styles = text("word/styles.xml")?.let { X.parse(it) }
+        fun xml(p: String) = z.getEntry(p)?.let { e -> z.getInputStream(e).use { X.parse(it) } }
+        val rels = xml("word/_rels/document.xml.rels")?.all("Relationship").orEmpty().associate { it.a("Id").orEmpty() to it.a("Target").orEmpty() }
+        val styles = xml("word/styles.xml")
         val styleMap = styles?.all("style").orEmpty().associateBy { it.a("styleId").orEmpty() }
         val defaultPara = styles?.all("style").orEmpty().firstOrNull { it.a("type") == "paragraph" && on(X("", mapOf("val" to (it.a("default") ?: "0")))) == true }?.a("styleId")
         val defR = styles?.path("docDefaults", "rPrDefault", "rPr")
         val defP = styles?.path("docDefaults", "pPrDefault", "pPr")
-        val theme = text("word/theme/theme1.xml")?.let { X.parse(it) }
+        val theme = xml("word/theme/theme1.xml")
         val minorFont = theme?.deep("minorFont")?.firstOrNull()?.kid("latin")?.a("typeface").orEmpty()
         val majorFont = theme?.deep("majorFont")?.firstOrNull()?.kid("latin")?.a("typeface").orEmpty()
-        val numbering = text("word/numbering.xml")?.let { X.parse(it) }
+        val numbering = xml("word/numbering.xml")
         val abstracts = numbering?.all("abstractNum").orEmpty().associateBy { it.a("abstractNumId").orEmpty() }
         val nums = numbering?.all("num").orEmpty().associate { it.a("numId").orEmpty() to it }
         val counters = HashMap<String, IntArray>()
@@ -202,14 +202,16 @@ object WordPages {
             return out
         }
 
+        val pictures = HashMap<String, ByteArray?>()   // one copy of a picture used again and again
+
         fun bytes(id: String?): ByteArray? {
             val t = rels[id ?: return null] ?: return null
             val path = if (t.startsWith("/")) t.drop(1) else "word/" + t.removePrefix("./")
-            return z.getEntry(path)?.let { e -> z.getInputStream(e).use { it.readBytes() } }
+            return pictures.getOrPut(path) { z.getEntry(path)?.let { e -> z.getInputStream(e).use { it.readBytes() } } }
         }
 
         fun read(): Doc {
-            val doc = X.parse(text("word/document.xml") ?: throw IllegalArgumentException("no document part"))
+            val doc = xml("word/document.xml") ?: throw IllegalArgumentException("no document part")
             val body = doc.kid("body") ?: throw IllegalArgumentException("no body")
             val sect = body.kid("sectPr")
             val sz = sect?.kid("pgSz"); val mar = sect?.kid("pgMar")

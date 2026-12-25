@@ -144,7 +144,7 @@ class AssistantActivity : BaseActivity() {
     private fun micAllowed(): Boolean {
         val perm = android.Manifest.permission.RECORD_AUDIO
         if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) return true
-        val dlg = android.app.AlertDialog.Builder(this, Ui.dialogTheme).setTitle("Microphone")
+        val dlg = this.appDialog().setTitle("Microphone")
         if (micDenied && !shouldShowRequestPermissionRationale(perm)) {
             dlg.setMessage("Microphone access is off for Spectrum Notify. Turn it on in the app's settings, under Permissions.")
                 .setPositiveButton("Open settings") { _, _ ->
@@ -171,7 +171,19 @@ class AssistantActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         col = screen("Oli")
         scroll = col.parent as ScrollView
-        val root = scroll.parent as LinearLayout
+        var root = scroll.parent as LinearLayout
+        // the theme's scene fills the chat from under the header: the messages, the box and the line under it lie on it
+        val scene = OliScene.view(this)
+        if (scene != null) {
+            val stage = android.widget.FrameLayout(this)
+            val over = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            stage.addView(scene, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            stage.addView(over, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            root.removeView(scroll)
+            over.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            root.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            root = over
+        }
 
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -179,7 +191,7 @@ class AssistantActivity : BaseActivity() {
             isBaselineAligned = false   // baseline alignment pushed the box down and cut off its bottom edge
             // room below the field so its bottom border is never cut off by the disclaimer under the bar
             setPadding(dp(12), dp(8), dp(8), dp(8))
-            setBackgroundColor(Ui.BG)
+            if (scene == null) setBackgroundColor(Ui.BG)
             clipChildren = false
             clipToPadding = false
         }
@@ -218,8 +230,10 @@ class AssistantActivity : BaseActivity() {
         root.addView(tv("Oli is an AI assistant and can make mistakes. Check important details on Spectrum.", Type.CAPTION, Ui.DIM).apply {
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(4), dp(16), dp(10))
-            setBackgroundColor(Ui.BG)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            if (scene == null) setBackgroundColor(Ui.BG) else OliScene.back(this)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            if (scene != null) { leftMargin = dp(8); rightMargin = dp(8); bottomMargin = dp(6) }
+        })
 
         // a chat re-opened within KEEP_MS continues where it left off; older or first-open starts fresh
         val keep = OliChat.keepOrClear()
@@ -329,8 +343,9 @@ class AssistantActivity : BaseActivity() {
         // a re-shown answer (after a colour-mode switch or rotation) does not offer a reminder that may already be saved or cancelled
         (if (restored) null else r.confirm)?.let { e ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(button("Add reminder", Emphasis.PRIMARY, Ui.SIGNAL) {
+            row.addView(button(r.confirmLabel, Emphasis.PRIMARY, Ui.SIGNAL) {
                 Events.save(this, e)
+                OliChat.lastEvent = e.id
                 OliMood.set(OliMood.DONE)
                 row.visibility = View.GONE
                 show(Assistant.Reply("Added. I'll remind you then. You can change or delete it in Timetable.", source = "Your reminders on this phone"))
@@ -360,7 +375,7 @@ class AssistantActivity : BaseActivity() {
         side.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // under each reply: thumbs, Ask AI again (with a key), Copy, Read aloud; thumbs down is the old "Wrong answer?" (Q5, ticket SN-TTW9E)
         if (!alarm && asked != null) side.addView(replyFooter(r, asked),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // Oli's avatar beside each reply
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(avatar(), LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(8); topMargin = dp(2) })
@@ -377,15 +392,15 @@ class AssistantActivity : BaseActivity() {
     private fun replyFooter(r: Assistant.Reply, asked: String): View =
         oliReplyFooter(this, r, asked, if (Prefs(this).aiKey.isNotEmpty() && !Assistant.fromAi(r)) ({ askAiAgain(asked) }) else null)
 
-    private fun askAiAgain(q: String) {
+    internal fun askAiAgain(q: String) {
         val wait = bubble("Asking your AI…", mine = false)
         Thread {
             val r = Assistant.askAiAgain(this, q)
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 col.removeView(wait)
-                if (r == null) { Toast.makeText(this, "The AI didn't answer. Check Settings → AI assistant.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
-                OliChat.add(OliChat.Msg(false, r.text, r.source, r, q))
+                if (r == null) { Toast.makeText(this, "No AI key is set. See Settings → AI assistant.", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                OliChat.aiAnswered(q, r)
                 show(r, q)
             }
         }.start()

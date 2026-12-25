@@ -6,9 +6,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.TextUtils
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -20,7 +17,7 @@ import android.widget.Toast
 import java.time.LocalDate
 
 /**
- * Weekly timetable. Day view = the chosen weekday as cards; Week view = a scrollable time grid.
+ * Weekly timetable. Day view = the chosen weekday on Home's rail ([DayTimeline]); Week view = a scrollable time grid.
  * One colour per course; the lecture / tutorial / lab tag is text only, so colour always means "which course".
  */
 class TimetableActivity : BaseActivity() {
@@ -40,45 +37,74 @@ class TimetableActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        box = screen("Timetable", navTo = TimetableActivity::class.java, onRefresh = {
-            Scheduler.pollNow(this)
-            Toast.makeText(this, "Checking Spectrum… the timetable updates when it finishes", Toast.LENGTH_SHORT).show()
-        }, actionIcon = R.drawable.ic_add, actionDesc = "Add a class or an event", onAction = { showAddChoice() })
+        box = screen("Timetable", navTo = TimetableActivity::class.java, onRefresh = {}, actionIcon = R.drawable.ic_add, actionDesc = "Add a class or an event", onAction = { showAddChoice() })
     }
 
     override fun onResume() {
         super.onResume()
         recreateIfLookChanged()
+        resumed = true
         render()
+        redrawWhenChanged(::stateSig) { render() }
         LocalDate.now(zone()).let { PhoneCalendar.refresh(this, it, it, force = true) { render() } }
         intent.getStringExtra(EXTRA_SLOT)?.let { k ->
             intent.removeExtra(EXTRA_SLOT)   // once: coming back must not reopen it
             slots.firstOrNull { it.key == k }?.let { s -> mode = 0; day = s.day; render(); slotDetail(s) }
         }
-        Timetable.justHidden?.let { key ->
-            Timetable.justHidden = null
-            undoBar("Class removed from your timetable") { Timetable.unhide(this, key); Timetable.changed(this); render() }
-        }
     }
 
 
-    private fun openEdit(s: Slot?, presetDay: Int = 0) {
-        val i = Intent(this, TimetableEditActivity::class.java)
-        if (s != null) {
-            if (s.manual) i.putExtra(TimetableEditActivity.EXTRA_GRP, s.grp) else i.putExtra(TimetableEditActivity.EXTRA_KEY, s.key)
-        } else if (presetDay != 0) {
-            i.putExtra(TimetableEditActivity.EXTRA_DAY, presetDay)
+    /** The data, and which of today's classes have ended or started: the page is rebuilt only when one of these moves. */
+    private fun stateSig(): String {
+        val now = DayTimeline.minutesNow()
+        val phases = Timetable.on(Timetable.all(this), LocalDate.now(zone())).joinToString("") { if (it.end <= now) "2" else if (it.start <= now) "1" else "0" }
+        // the Day view and the month's day list show them; the Week grid would lose its sideways scroll
+        return dataSig() + if (mode != 1) phases else ""
+    }
+
+    /** Moves the now line in place between redraws. */
+    private var moveNow: (() -> Unit)? = null
+    private val minute = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick: Runnable = object : Runnable {
+        override fun run() {
+            moveNow?.invoke()
+            minute.postDelayed(this, 60_000L - System.currentTimeMillis() % 60_000L + 200)
         }
-        startActivity(i)
+    }
+
+    private var resumed = false
+
+    override fun onPause() {
+        super.onPause()
+        resumed = false
+        minute.removeCallbacks(tick)
+    }
+
+    private fun openEdit(s: Slot?, presetDay: Int = 0) {
+        startActivity(
+            if (s != null) ClassSettingsActivity.intent(this, s.course, s.kind, s.key)
+            else Intent(this, TimetableEditActivity::class.java).apply { if (presetDay != 0) putExtra(TimetableEditActivity.EXTRA_DAY, presetDay) },
+        )
     }
 
     // ------------------------------------------------------------ render
+    private fun today(): LocalDate = LocalDate.now(zone())
+
     private fun render() {
+        draw()
+        markDrawn()
+        // a late redraw (the phone calendar loading) must not restart the minute tick on a screen you have left
+        minute.removeCallbacks(tick)
+        if (resumed) tick.run()
+    }
+
+    private fun draw() {
         slots = Timetable.all(this)
         colours = Timetable.colours(this, slots.map { it.course }.toSet())
         box.removeAllViews()
+        moveNow = null
         // Day and Week show this week: after a far month replaced the phone-calendar snapshot, load it again (fresh: no-op)
-        if (mode != 2) PhoneCalendar.refresh(this, Timetable.dateThisWeek(1), Timetable.dateThisWeek(7)) { render() }
+        if (mode != 2) PhoneCalendar.refresh(this, today(), today().plusDays(6)) { render() }
 
         if (slots.isEmpty() && Events.all(this).isEmpty() && LocalDate.now(zone()).let { PhoneCalendar.cached(this, it.minusDays(62), it.plusDays(120)) }.isEmpty()) {
             renderEmpty()
@@ -89,7 +115,7 @@ class TimetableActivity : BaseActivity() {
         when (mode) {
             0 -> renderDay()
             1 -> renderWeek()
-            else -> MonthGridView.render(this, box, onClass = { slotDetail(it) }) { render() }
+            else -> MonthGridView.render(this, box, onClass = { s, date -> slotDetail(s, date) }) { render() }
         }
         if (mode != 2) renderLegend()
         // shortcut to Settings → Online or in person, with how many courses are in person now (a setting, so it sits last)
@@ -112,7 +138,7 @@ class TimetableActivity : BaseActivity() {
 
     private fun renderEmpty() {
         val loggedIn = Prefs(this).loggedIn
-        box.label("No classes yet", Type.HEADLINE, Ui.TEXT, 24).setTypeface(null, Typeface.BOLD)
+        box.label("No classes yet", Type.HEADLINE, Ui.TEXT, 24).bold()
         box.label(
             if (loggedIn) "Your timetable fills in by itself from the classes Spectrum lists for you. " +
                 "It usually appears after the next check. You can also add your own classes."
@@ -121,11 +147,10 @@ class TimetableActivity : BaseActivity() {
         )
         if (loggedIn) {
             box.btn("Check Spectrum now") {
-                Scheduler.pollNow(this)
-                Toast.makeText(this, "Checking Spectrum...", Toast.LENGTH_SHORT).show()
+                checkNow()
             }
         } else {
-            box.btn("Log in") { startActivity(Intent(this, AccountActivity::class.java)) }
+            box.btn("Log in") { startActivity(Intent(this, LoginWebActivity::class.java)) }
         }
         box.btn("Add a class") { openEdit(null) }
     }
@@ -135,220 +160,148 @@ class TimetableActivity : BaseActivity() {
         val today = LocalDate.now(zone()).dayOfWeek.value
         box.chips(Timetable.DAYS, setOf(day - 1), false, names = Timetable.DAY_FULL) { day = it.first() + 1; render() }
 
-        val list = Timetable.on(slots, Timetable.dateThisWeek(day))
-        val heading = (if (day == today) "Today" else Timetable.DAY_FULL[day - 1]) +
-            if (list.isEmpty()) "" else "  ·  ${list.size} class" + (if (list.size == 1) "" else "es")
-        box.label(heading, Type.BODY_L, Ui.TEXT, 20).setTypeface(null, Typeface.BOLD)
+        val date = Timetable.thisWeek(day)
+        val list = Timetable.on(slots, date)
+        val heading = (if (day == today) "Today" else Timetable.DAY_FULL[day - 1]) + " ${date.dayOfMonth} ${shortMonth(date)}" +
+            if (list.isEmpty()) "" else " · ${list.size} class" + (if (list.size == 1) "" else "es")
+        box.addView(sectionLabel(heading), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(16); bottomMargin = dp(8) })
 
-        // your own events and Oli's reminders for this date (the day view showed classes only)
-        val date = Timetable.dateThisWeek(day)
+        // your own events and Oli's reminders for this date sit on the same rail
         val events = (Events.all(this) + PhoneCalendar.cached(this, date, date)).filter { it.occursOn(date) }.sortedWith(compareBy({ !it.allDay }, { it.startTime }))
-        if (list.isEmpty()) {
-            if (events.isEmpty()) box.label("Nothing scheduled on ${Timetable.DAY_FULL[day - 1]}.", Type.BODY, Ui.DIM, 8)
-            addEventCards(events)
-            box.btn("Add a class on ${Timetable.DAYS[day - 1]}") { openEdit(null, day) }
-            return
-        }
-
-        val nowMin = if (day == today) java.time.LocalTime.now(zone()).let { it.hour * 60 + it.minute } else -1
-        val nextStart = if (nowMin >= 0) list.firstOrNull { it.start > nowMin }?.start ?: -1 else -1
-        for (s in list) {
-            val badge = when {
-                nowMin in s.start until s.end -> "NOW"
-                nowMin >= 0 && s.start == nextStart -> "NEXT"
-                else -> ""
-            }
-            // zoom is for the week grid only; scaling cards here made them overlap or leave gaps
-            box.addView(slotCard(s, badge), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
-        }
-        addEventCards(events)
+        if (list.isEmpty() && events.isEmpty()) box.label("Nothing scheduled on ${Timetable.DAY_FULL[day - 1]}.", Type.BODY, Ui.DIM, 0)
+        val day0 = DayTimeline.build(this, date, list, events,
+            onEvent = { e -> EventsUi.open(this, e, { render() }) }, onClass = null, classBody = ::classBody)
+        box.addView(day0, LinearLayout.LayoutParams(MATCH, WRAP))
+        // the now line's words follow the minute; its place changes with a redraw
+        if (day == today) moveNow = { (day0.findViewWithTag<View>("nowLine")?.parent as? LinearLayout)?.let {
+            (it.getChildAt(0) as TextView).text = "${Timetable.fmtMin(DayTimeline.minutesNow())} now"
+        } }
+        if (list.isEmpty()) box.btn("Add a class on ${Timetable.DAYS[day - 1]}") { openEdit(null, day) }
     }
 
-    /** "Your events" of the day: tap one to edit it. */
-    private fun addEventCards(events: List<Events.Event>) {
+    /** All-day events under the week grid, as rows of the rail: tap one to edit it. */
+    private fun addEventRows(events: List<Events.Event>) {
         if (events.isEmpty()) return
-        box.label(if (events.all { it.phone != null }) "From your calendar" else "Your events", Type.BODY_L, Ui.TEXT, 20).setTypeface(null, Typeface.BOLD)
+        box.addView(sectionLabel(if (events.all { it.phone != null }) "From your calendar" else "Your events"),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(20); bottomMargin = dp(4) })
         for (e in events) {
-            val card = LinearLayout(this).apply {
+            val body = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = roundBg(Ui.BAR, Ui.BORDER, this@TimetableActivity, Radius.MD)
-                isClickable = true
-                pressRipple()
-                setOnClickListener { EventsUi.open(this@TimetableActivity, e, { render() }) }
+                setPadding(0, dp(8), 0, dp(10))
+                addView(tv(e.title, Type.BODY, Ui.TEXT, true))
+                val remind = e.reminders.firstOrNull { it > 0 }?.let { "reminder ${Events.remindLabel(it)} before" }.orEmpty()
+                if (remind.isNotEmpty()) addView(tv(remind, Type.CAPTION, Ui.DIM))
             }
-            val remind = e.reminders.firstOrNull { it > 0 }?.let { " · reminder ${Events.remindLabel(it)} before" } ?: ""
-            card.addView(tv((if (e.allDay) "All day" else EventsUi.fmtMin(e.startTime) + " – " + EventsUi.fmtMin(e.endTime)) + remind, Type.CAPTION, tintText(e.tint(), Ui.BAR, Ui.DIM), true))
-            card.addView(tv(e.title, Type.BODY_L, Ui.TEXT, true).apply { setPadding(0, dp(4), 0, 0) })
-            box.addView(card, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+            box.addView(stopRow("All day", Mark.EVENT, body, e.tint()).apply {
+                minimumHeight = dp(Ui.touch(48))
+                isClickable = true; isFocusable = true
+                pressRipple(Radius.SM)
+                contentDescription = "All day, ${e.title}. Tap to open"
+                setOnClickListener { EventsUi.open(this@TimetableActivity, e, { render() }) }
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
         }
     }
 
-    private fun slotCard(s: Slot, badge: String): View {
-        val c = colours[s.course] ?: Ui.CYAN
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = roundBg(Ui.BAR, Ui.BORDER, this@TimetableActivity, Radius.MD)
-            isClickable = true
-            pressRipple()
-            // the same class popup as Week and Month (Q4); Edit class is one more tap from there
-            setOnClickListener { slotDetail(s) }
-        }
-        val r = dp(14).toFloat()
-        card.addView(View(this).apply {
-            background = GradientDrawable().apply {
-                setColor(c)
-                cornerRadii = floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
-            }
-        }, LinearLayout.LayoutParams(dp(7), MATCH))
-
+    /** One class of the Day view: everything about it, and its buttons. */
+    private fun classBody(s: Slot, mark: Mark): View {
+        val date = Timetable.shownDate(s)   // the day shown
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            isClickable = true
+            // the same class popup as Week and Month (Q4); Edit class is one more tap from there
+            setOnClickListener { slotDetail(s, date) }
         }
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        top.addView(tv("${Timetable.fmtMin(s.start)} – ${Timetable.fmtMin(s.end)}", Type.BODY_L, Ui.TEXT, true), LinearLayout.LayoutParams(0, WRAP, 1f))
-        if (badge.isNotEmpty()) {
-            top.addView(tv(badge, Type.CAPTION, onAccent(), true).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(10), dp(3), dp(10), dp(3))
-                background = GradientDrawable().apply { cornerRadius = dp(Radius.SM).toFloat(); setColor(c) }
-            })
-        }
-        col.addView(top)
-
-        val mid = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, 0)
-        }
-        mid.addView(tv(Shorts.display(this, s.course), Type.BODY_L, c, true), LinearLayout.LayoutParams(0, WRAP, 1f))
-        // the type chip keeps its width; a long course name wraps instead of squeezing it to one letter per line
-        if (s.kind != SlotKind.CLASS) {
-            mid.addView(tv(s.kind.label, Type.CAPTION, Ui.TEXT).apply {
-                maxLines = 1
-                setPadding(dp(8), dp(2), dp(8), dp(2))
-                background = roundBg(0, Ui.BORDER, this@TimetableActivity, Radius.SM)
-            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(10) })
-        }
-        col.addView(mid)
-
-        val dur = s.end - s.start
-        val durS = (if (dur >= 60) "${dur / 60}h" else "") + (if (dur % 60 != 0) (if (dur >= 60) " " else "") + "${dur % 60}m" else "")
-        val room = roomOf(s)
-        val lecturer = choiceOf(s)?.detail() ?: ""
-        // Spectrum classes: the course title as Home shows it, not Spectrum's raw event name ("Attendance - … (2026/2027 Group 3)")
-        val full = Courses.all(this).firstOrNull { it.code.equals(s.course, true) }?.name?.takeIf { it.isNotEmpty() }
-            ?: Catalog.find(this, s.course)?.name ?: ""
+        val dim = mark == Mark.DONE
+        col.addView(courseTag(Shorts.display(this, s.course), colours[s.course] ?: Ui.CYAN), LinearLayout.LayoutParams(WRAP, WRAP))
+        if (mark == Mark.NEXT) col.addView(tv(if (DayTimeline.minutesNow() >= s.start) "Happening now" else "Next", Type.LABEL, Ui.YELLOW, true)
+            .apply { setPadding(0, dp(6), 0, 0) })
+        // the course's name first, then type, end time, length and room, as the month list says it
+        val name = DayTimeline.courseName(s.course, Courses.all(this).firstOrNull { it.code.equals(s.course, true) }?.name?.takeIf { it.isNotEmpty() }
+            ?: Catalog.find(this, s.course)?.name ?: s.title)
+        val named = name.isNotEmpty() && !name.equals(s.course, true) && !name.equals(s.kind.label, true)
+        if (named) col.addView(tv(name, Type.BODY, if (dim) Ui.DIM else Ui.TEXT).apply {
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0)
+        })
+        // location: your override first, else the meeting link (Online) or the room (a class of your own keeps it in its note)
+        val userLoc = Timetable.locationOf(this, s.course)
+        val autoMeeting = meetingOf(s, date)
+        val place = DayTimeline.placeOf(this, s, date)
+        val ownLink = place == "Online" && userLoc.startsWith("online:") && Timetable.meetingLinkOf(this, s.course, preferLecOf(s)).isNotEmpty()
+        val facts = listOf(if (s.kind != SlotKind.CLASS) s.kind.label else "", "to ${Timetable.fmtMin(s.end)}", DayLine.length(s.end - s.start),
+            place, if (ownLink) "your link" else "").filter { it.isNotEmpty() }.joinToString(" · ")
+        col.addView(tv(facts, Type.BODY, if (dim) Ui.DIM else Ui.TEXT).apply { setPadding(0, dp(3), 0, 0) })
         val fromUm = s.grp.startsWith("cat-")
-        // a UM class's note is its room, already on the location line
-        val detail = listOf(if (s.manual) s.title else Timetable.classTitle(s.course, full, s.title), if (fromUm) "" else s.note).filter { it.isNotEmpty() }.joinToString("  ·  ")
+        // what your own entry or Spectrum's note adds beyond the lines above
+        val extra = listOf(if (s.manual) s.title else "", if (fromUm) "" else s.note).filter { e ->
+            e.isNotEmpty() && listOf(name, place, s.kind.label, s.course).none { e.equals(it, true) }
+        }
         val oneOff = if (s.date != null) "This week only" else ""
         val source = when { fromUm -> "UM timetable"; s.manual -> "Added by you"; else -> "From Spectrum" }
-        val meta = listOf(oneOff, detail, durS, source).filter { it.isNotEmpty() }.joinToString("  ·  ")
-        col.addView(tv(meta, Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(6), 0, 0) })
-        // location: user override first; else the auto meeting link (Online) or the catalog room
-        val userLoc = Timetable.locationOf(this, s.course)
-        val autoMeeting = meetingOf(s)
-        val mode = modeOf(s)
-        // the one trusted rule (Timetable.venueOf): a meeting link found on Spectrum no longer means "Online (auto)"
-        val venue = Timetable.venueOf(this, s)
-        val locLine = when {
-            venue == "Online" -> "💻 Online" + (if (userLoc.startsWith("online:") && Timetable.meetingLinkOf(this, s.course, preferLecOf(s)).isNotEmpty()) " · your link" else "")
-            venue.isNotEmpty() -> "📍 $venue"
-            else -> "📍 Tap to set location"
-        }
-        // the venue reads clearly: bold label size; Online in the accent colour
-        val loc = tv(locLine, Type.LABEL, when {
-            userLoc.isEmpty() && room.isEmpty() && autoMeeting.isEmpty() -> Ui.DIM
-            locLine.startsWith("💻") -> Ui.CYAN
-            else -> Ui.TEXT
-        }, true).apply {
-            setPadding(0, dp(2), 0, 0)
-            minHeight = dp(Ui.touch(48)); gravity = Gravity.CENTER_VERTICAL   // 48dp touch target (was about 19dp)
-            isClickable = true
-            background = rippleBg(Ui.BAR, 0, this@TimetableActivity, Radius.SM)
-        }
-        loc.setOnClickListener { editLocation(s, autoMeeting) }
-        col.addView(loc)
-        // attendance field: auto-filled from the course's Spectrum attendance page,
-        // placeholder when nothing is known, tap to paste one or more links
+        val about = (listOf(oneOff) + extra + source).filter { it.isNotEmpty() }.joinToString(" · ")
+        col.addView(tv(about, Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(2), 0, 0) })
+        val status = if (mark == Mark.NEXT) (if (DayTimeline.minutesNow() >= s.start) "Happening now. " else "Next. ")
+            else if (dim) "Ended. " else ""
+        col.contentDescription = status + "${Shorts.display(this, s.course)}" + (if (named) ", $name" else "") +
+            ", ${Timetable.fmtMin(s.start)} to ${Timetable.fmtMin(s.end)}" + (if (s.kind != SlotKind.CLASS) ", ${s.kind.label}" else "") +
+            (if (place.isNotEmpty()) ", $place" else "") + ". $about. Tap for details"
+        // attendance: auto-filled from the course's Spectrum attendance page, a link chooser when nothing is known
         val auto = Links.attendanceUrl(this, courseIdOf(s.course), preferLecOf(s))
         val user = Timetable.attFor(this, s.course, preferLecOf(s))
         val link = user.ifEmpty { auto }
-        val att = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, 0)
-        }
+        val att = FlowRow(this, dp(8))
 
-        val meeting = autoMeeting
-        fun openBtn(label: String, url: String, filled: Boolean): TextView =
-            button(label, if (filled) Emphasis.PRIMARY else Emphasis.SECONDARY, if (filled) Ui.SIGNAL else Ui.CYAN) {
+        fun openBtn(label: String, url: String, filled: Boolean, then: () -> Unit = {}): TextView =
+            button(label, if (filled) Emphasis.PRIMARY else Emphasis.SECONDARY) {
                 try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                 catch (_: Exception) { Toast.makeText(this@TimetableActivity, "Cannot open link", Toast.LENGTH_SHORT).show() }
-            }.apply {
-                // three equal buttons: one line each, the label shrinks a little rather than breaking mid-word
-                setPadding(dp(6), dp(6), dp(6), dp(6))
-                maxLines = 1
-                setAutoSizeTextTypeUniformWithConfiguration(11, (Type.BODY * Ui.fontScale).toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                then()
             }
-        val kind = when (preferLecOf(s)) { true -> "lec"; false -> "tut"; null -> "" }
+        val kind = classKind(s)
         val pick = { AttendancePicker.open(this, s.course, courseIdOf(s.course), if (AttendancePicker.hasBothKinds(this, s.course)) kind else "") { render() } }
-        // the edit icon at the right end of Attendance chooses which attendance page this class uses (the app's
-        // guess can be wrong); holding Attendance does the same
-        if (link.isNotEmpty() && !Timetable.attByLecturer(this, s.course)) att.addView(android.widget.FrameLayout(this).apply {
-            addView(openBtn("Attendance", link, true).apply {
-                setPadding(dp(6), dp(6), dp(Ui.touch(48) + 8), dp(6)) // room for the icon so the label never sits under it
+        // one filled button on a page: the running or next class's
+        val main = mark == Mark.NEXT
+        val meeting = autoMeeting
+        // the pencil in Attendance's frame chooses which attendance page this class uses (the app's guess can be
+        // wrong); holding Attendance does the same
+        if (link.isNotEmpty() && !Timetable.attByLecturer(this, s.course)) {
+            val open = openBtn("Attendance", link, main).apply {
+                setOnClickListener { attendance(s, date, link) }
                 setOnLongClickListener { pick(); true }
                 contentDescription = "Attendance. Hold to choose the attendance page"
-            }, android.widget.FrameLayout.LayoutParams(MATCH, WRAP))
-            addView(android.widget.ImageButton(this@TimetableActivity).apply {
-                tag = "guide:attPencil"
-                setImageResource(R.drawable.ic_edit)
-                setColorFilter(Ui.CYAN)
-                // its own visible circle inside the pill, so a tap on it is clearly not a tap on Attendance
-                background = rippleBg(Ui.BAR, 0, this@TimetableActivity, Radius.PILL)
-                contentDescription = "Choose the attendance page for ${s.course}"
-                setOnClickListener { pick() }
-            }, android.widget.FrameLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48)), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(2) })   // clear of the pill edge
-        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
-        if (meeting.isNotEmpty()) att.addView(openBtn("Join class", meeting, link.isEmpty()), LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
-        // no attendance page found: the link button opens the same chooser (pick one, or paste)
-        if (link.isEmpty()) att.addView(android.widget.ImageButton(this).apply {
-            setImageResource(R.drawable.lk_link)
-            setColorFilter(Ui.CYAN)
-            background = rippleBg(0, Ui.CYAN, this@TimetableActivity, Radius.PILL)
-            contentDescription = "Choose or paste an attendance link for ${s.course}"
-            setOnClickListener { pick() }
-        }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))))
-        if (link.isEmpty() && meeting.isEmpty()) {
-            att.addView(tv("no link yet — tap to paste", Type.CAPTION, Ui.DIM).apply {
-                setPadding(dp(8), 0, 0, 0)
-                maxLines = 1
-            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            }
+            att.addView(withPencil(open, if (main) Emphasis.PRIMARY else Emphasis.SECONDARY, Ui.CYAN, "Choose the attendance page for ${s.course}") { pick() }
+                .apply { getChildAt(childCount - 1).tag = "guide:attPencil" })
         }
-        if (link.isEmpty() && meeting.isEmpty()) {
-            att.isClickable = true
-            att.setOnClickListener { pasteAttendance(s.course) }
+        if (meeting.isNotEmpty()) att.addView(openBtn("Join class", meeting, main && link.isEmpty()) {
+            AttendanceMark.joined(this, s.course, date, s.start, s.end)
+        })
+        // one quiet row for what is still missing: a place, and an attendance page (not for a class that has ended)
+        fun quiet(icon: Int, words: String, said: String, tap: () -> Unit) = iconText(icon, words, Type.LABEL, Ui.CYAN, true).apply {
+            minHeight = dp(Ui.touch(48)); minWidth = dp(Ui.touch(48)); gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(8), 0)
+            isClickable = true; isFocusable = true
+            pressRipple(Radius.SM)
+            contentDescription = said
+            setOnClickListener { tap() }
         }
-        col.addView(att)
-        card.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
-        return card
+        if (place.isEmpty()) att.addView(quiet(R.drawable.ic_place, "Set location", "Set location for ${s.course}") { editLocation(s, autoMeeting, date) })
+        // the chooser lists the attendance pages found and has "Paste a link"
+        if (link.isEmpty() && !dim) att.addView(quiet(R.drawable.lk_link, "Paste link", "Choose or paste an attendance link for ${s.course}") { pick() })
+        col.addView(att, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        return col
     }
 
     private fun courseIdOf(courseCode: String): Long =
         Courses.all(this).firstOrNull { it.code.equals(courseCode, true) }?.id ?: 0L
 
-    private fun userAttLink(course: String): String =
-        getSharedPreferences("timetable", MODE_PRIVATE).getString("att:$course", "") ?: ""
+    /** The room editor for this slot's class on [date]; once saved, [close] the popup so the undo bar shows. */
+    private fun changeRoom(s: Slot, date: LocalDate, close: () -> Unit) {
+        val ts = date.atTime(s.start / 60, s.start % 60).atZone(zone()).toEpochSecond()
+        editRoom(s.course, ts, s) { close(); render() }
+    }
 
-    /** Dialog to paste one or more attendance links (one per line). Empty text clears. */
-    /** Location editor: Online (auto meeting link if found, else paste) or Physical room. */
-    private fun editLocation(s: Slot, autoMeeting: String, after: () -> Unit = {}) {
+    /** Location editor: Online (auto meeting link if found, else paste), or on to the room editor. */
+    private fun editLocation(s: Slot, autoMeeting: String, date: LocalDate, close: () -> Unit = {}, after: () -> Unit = {}) {
         val course = s.course
         val names = listOf("Online class", "Physical room", "Clear")
         val current = Timetable.locationOf(this, course)
@@ -358,33 +311,30 @@ class TimetableActivity : BaseActivity() {
             else -> 2
         }
         val mode = intArrayOf(if (current.isEmpty()) 0 else initial)
-        val linkField = android.widget.EditText(this).apply {
+        val linkField = editText().apply {
             hint = "Meeting link (https://…)"
             // the link this class uses now: yours (lecture / tutorial, else the course's), else the one found
             setText(Timetable.meetingLinkOf(this@TimetableActivity, course, preferLecOf(s)).ifEmpty { autoMeeting })
             setTextIsSelectable(true)
         }
-        val roomField = android.widget.EditText(this).apply {
-            hint = "Room, e.g. DK2"
-            setText(roomOf(s))
-        }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
+        box.label(
+            "Online: the app looks for this course's meeting link automatically" +
+                (if (autoMeeting.isNotEmpty()) " (one was found)" else " (none found — paste the link yourself)") + ". " +
+                "Physical room: change it for this class or for every week.",
+            Type.LABEL, Ui.DIM, 0,
+        )
         box.addView(linkField)
-        box.addView(roomField, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         fun refresh() {
             linkField.visibility = if (mode[0] == 0) android.view.View.VISIBLE else android.view.View.GONE
-            roomField.visibility = if (mode[0] == 1) android.view.View.VISIBLE else android.view.View.GONE
         }
         refresh()
-        android.app.AlertDialog.Builder(this, Ui.dialogTheme)
+        this.appDialog()
             .setTitle("Location — $course")
-            .setMessage(
-                "Online: the app looks for this course's meeting link automatically" +
-                    (if (autoMeeting.isNotEmpty()) " (one was found)" else " (none found — paste the link yourself)") + ". " +
-                    "Physical: the room comes from the UM timetable; type one only for a class it doesn't list."
-            )
             .setView(box)
-            .setSingleChoiceItems(names.toTypedArray(), if (current.isEmpty()) 0 else initial) { _, which -> mode[0] = which; refresh() }
+            .setSingleChoiceItems(names.toTypedArray(), if (current.isEmpty()) 0 else initial) { d, which ->
+                if (which == 1) { d.dismiss(); changeRoom(s, date, close) } else { mode[0] = which; refresh() }
+            }
             .setPositiveButton("Save") { _, _ ->
                 when (mode[0]) {
                     0 -> {
@@ -399,7 +349,7 @@ class TimetableActivity : BaseActivity() {
                         Timetable.setMeetingLink(this, course, if (link.isEmpty() || (link == autoMeeting && !pinned)) "" else link, mlinkKind(s))
                         Timetable.setLocation(this, course, "online:")
                     }
-                    1 -> Timetable.setLocation(this, course, "room:" + roomField.text.toString().trim())
+                    1 -> { changeRoom(s, date, close); return@setPositiveButton }
                     else -> Timetable.setLocation(this, course, "")
                 }
                 Timetable.changed(this)
@@ -412,28 +362,7 @@ class TimetableActivity : BaseActivity() {
 
     // shared with the course page: in Timetable
     private fun choiceOf(s: Slot) = Timetable.choiceOf(this, s)
-    private fun roomOf(s: Slot) = Timetable.roomOf(this, s)
-    private fun modeOf(s: Slot): String = Timetable.classMode(this, s.key, Timetable.thisWeek(s.day))
     private fun umOnline(s: Slot) = Timetable.umOnline(this, s)
-
-    private fun pasteAttendance(course: String) {
-        val field = android.widget.EditText(this).apply {
-            setText(userAttLink(course))
-            hint = "https://spectrum.um.edu.my/mod/attendance/view.php?id=…"
-            setTextIsSelectable(true)
-        }
-        android.app.AlertDialog.Builder(this, Ui.dialogTheme)
-            .setTitle("Attendance links — $course")
-            .setMessage("Paste one or more links (one per line). Leave empty to go back to the automatic one.")
-            .setView(field)
-            .setPositiveButton("Save") { _, _ ->
-                Timetable.setAttendanceLink(this, course, field.text.toString())
-                Timetable.changed(this)
-                render()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
 
     // ------------------------------------------------------------ week view
     private fun renderWeek() {
@@ -442,8 +371,8 @@ class TimetableActivity : BaseActivity() {
         attachPinch(grid)
         box.addView(grid, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14) })
         // all-day events have no time to place in the grid: listed under it
-        val allDay = (Events.all(this) + PhoneCalendar.cached(this, Timetable.dateThisWeek(1), Timetable.dateThisWeek(7))).filter { it.allDay && (1..7).any { d -> it.occursOn(Timetable.dateThisWeek(d)) } }
-        addEventCards(allDay.map { it })
+        val allDay = (Events.all(this) + PhoneCalendar.cached(this, today(), today().plusDays(6))).filter { it.allDay && (1..7).any { d -> it.occursOn(Timetable.thisWeek(d)) } }
+        addEventRows(allDay)
     }
 
     /** +/- buttons next to a zoom % label; persisted for the session. */
@@ -481,25 +410,29 @@ class TimetableActivity : BaseActivity() {
 
     private fun weekGrid(): View {
         val hourH = (dp(56) * zoom).toInt()
-        val colW = (dp(104) * zoom).toInt()
         val headH = dp(30)
         // the hour column fits its widest label at the current text size, on one line ("08:0" over "0" at large text, B5)
         val hourPaint = tv("", Type.CAPTION, Ui.DIM).paint
         val gutterW = maxOf(dp(44), (hourPaint.measureText("00:00") + dp(10)).toInt())
         val today = LocalDate.now(zone()).dayOfWeek.value
         // your events and Oli's reminders sit in the grid beside the classes (timed ones); all-day ones are listed below it
-        val allEvents = Events.all(this) + PhoneCalendar.cached(this, Timetable.dateThisWeek(1), Timetable.dateThisWeek(7))
-        val eventsOn = (1..7).associateWith { d -> allEvents.filter { it.occursOn(Timetable.dateThisWeek(d)) } }
+        val allEvents = Events.all(this) + PhoneCalendar.cached(this, today(), today().plusDays(6))
+        val eventsOn = (1..7).associateWith { d -> allEvents.filter { it.occursOn(Timetable.thisWeek(d)) } }
         val timedEvents = eventsOn.values.flatten().filter { !it.allDay }
         val minH = minOf(8, listOf(slots.minOfOrNull { it.start }, timedEvents.minOfOrNull { it.startTime }).filterNotNull().minOrNull()?.div(60) ?: 8)
         val maxH = maxOf(17, ((listOf(slots.maxOfOrNull { it.end }, timedEvents.maxOfOrNull { it.endTime }).filterNotNull().maxOrNull() ?: 0) + 59) / 60)
         val totalH = headH + (maxH - minH) * hourH + dp(10)
         // Mon–Fri always; Saturday and Sunday only when they have a class or an event this week
         val byDay = (1..7).associateWith { d ->
-            (Timetable.on(slots, Timetable.dateThisWeek(d)).map { WeekItem(it.start, it.end, it, null) } +
+            (Timetable.on(slots, Timetable.thisWeek(d)).map { WeekItem(it.start, it.end, it, null) } +
                 eventsOn[d]!!.filter { !it.allDay }.map { WeekItem(it.startTime, it.endTime, null, it) }).sortedBy { it.start }
         }
         val days = (1..7).filter { it <= 5 || byDay[it]!!.isNotEmpty() || eventsOn[it]!!.isNotEmpty() }
+        // wide enough that a class sharing its column still shows its whole code at the smallest text size (12sp)
+        val codePaint = courseTag("", 0).paint.apply { textSize = sp12() }
+        val colW = maxOf((dp(104) * zoom).toInt(), days.maxOf { d ->
+            lanes(byDay[d]!!) * ((byDay[d]!!.maxOfOrNull { i -> i.slot?.let { codePaint.measureText(it.course) } ?: 0f } ?: 0f).toInt() + dp(29))
+        })
         val gridW = days.size * colW
 
         val gutter = FrameLayout(this)
@@ -519,8 +452,9 @@ class TimetableActivity : BaseActivity() {
                 FrameLayout.LayoutParams(gridW, 1).apply { topMargin = y })
         }
         for ((col, d) in days.withIndex()) {
-            grid.addView(tv(Timetable.DAYS[d - 1], Type.BODY, if (d == today) Ui.CYAN else Ui.TEXT, d == today).apply {
+            grid.addView(tv("${Timetable.DAYS[d - 1]} ${Timetable.thisWeek(d).dayOfMonth}", Type.BODY, if (d == today) Ui.CYAN else Ui.TEXT, d == today).apply {
                 gravity = Gravity.CENTER
+                maxLines = 1
             }, FrameLayout.LayoutParams(colW, headH).apply { leftMargin = col * colW })
         }
 
@@ -546,10 +480,25 @@ class TimetableActivity : BaseActivity() {
                     val w = colW / lanes
                     val top = headH + (s.start - minH * 60) * hourH / 60
                     val h = maxOf(dp(36), (s.end - s.start) * hourH / 60 - dp(2))
-                    grid.addView(s.slot?.let { weekBlock(it, h) } ?: eventBlock(s.event!!),
+                    grid.addView(s.slot?.let { weekBlock(it, w - dp(4), h) } ?: eventBlock(s.event!!),
                         FrameLayout.LayoutParams(w - dp(4), h).apply { leftMargin = col * colW + lane * w + dp(2); topMargin = top })
                 }
                 i = j
+            }
+        }
+
+        if (today in days) {
+            val line = View(this).apply {
+                setBackgroundColor(Ui.pal.nowLine)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val lp = FrameLayout.LayoutParams(colW, dp(3)).apply { leftMargin = days.indexOf(today) * colW }
+            grid.addView(line, lp)
+            moveNow = {
+                val now = DayTimeline.minutesNow()
+                lp.topMargin = headH + (now - minH * 60) * hourH / 60
+                line.visibility = if (now in minH * 60..maxH * 60) View.VISIBLE else View.GONE
+                line.requestLayout()
             }
         }
 
@@ -574,8 +523,11 @@ class TimetableActivity : BaseActivity() {
             peek.visibility = if (hs.width > 0 && col < days.size && shown in dp(4)..(colW - dp(40))) View.VISIBLE else View.GONE
             if (peek.visibility == View.VISIBLE) {
                 val d = days[col]
-                peek.text = Timetable.DAYS[d - 1]
-                peek.setTextColor(if (d == today) Ui.CYAN else Ui.TEXT)
+                // only on a new day: setting text asks for a layout on every scroll frame
+                if (peek.text.toString() != Timetable.DAYS[d - 1]) {
+                    peek.text = Timetable.DAYS[d - 1]
+                    peek.setTextColor(if (d == today) Ui.CYAN else Ui.TEXT)
+                }
             }
         }
         hs.setOnScrollChangeListener { _, _, _, _, _ -> drawPeek() }
@@ -587,19 +539,42 @@ class TimetableActivity : BaseActivity() {
         return wrap
     }
 
+    private fun sp12(): Float = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
+
+    /** The most items of one day (sorted by start) that run at the same time, so how many share the column. */
+    private fun lanes(list: List<WeekItem>): Int {
+        val ends = ArrayList<Int>()
+        for (s in list) {
+            val free = ends.indexOfFirst { it <= s.start }
+            if (free < 0) ends.add(s.end) else ends[free] = s.end
+        }
+        return maxOf(1, ends.size)
+    }
+
     /** One block of the week grid: a class or an event of yours. */
     private class WeekItem(val start: Int, val end: Int, val slot: Slot?, val event: Events.Event?)
+
+    /** A block of the week grid: a tint of its colour with a spine in it, the shape of a class on the rail. */
+    private fun blockBg(c: Int): android.graphics.drawable.Drawable {
+        val r = dp(Radius.SM).toFloat()
+        val fill = GradientDrawable().apply {
+            cornerRadius = r
+            setColor(blend(c, Ui.pal.surface, 0x26))
+            if (Ui.pal.highContrast) setStroke(outline(), c)
+        }
+        val spine = GradientDrawable().apply { setColor(c); cornerRadii = floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r) }
+        return android.graphics.drawable.LayerDrawable(arrayOf(fill, spine)).apply {
+            setLayerGravity(1, Gravity.START or Gravity.FILL_VERTICAL)
+            setLayerWidth(1, dp(4))
+        }
+    }
 
     private fun eventBlock(e: Events.Event): View {
         val c = e.tint()
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(7), dp(6), dp(6), dp(6))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(Radius.SM).toFloat()
-                setColor(Ui.tint(c, 0x40))
-                setStroke(outline(), c)
-            }
+            background = blockBg(c)
+            setPadding(dp(8), dp(5), dp(4), dp(5))
             isClickable = true
             pressRipple(Radius.SM, c)
             setOnClickListener { EventsUi.open(this@TimetableActivity, e, { render() }) }
@@ -608,40 +583,32 @@ class TimetableActivity : BaseActivity() {
         }
     }
 
-    private fun weekBlock(s: Slot, height: Int): View {
+    private fun weekBlock(s: Slot, width: Int, height: Int): View {
         val c = colours[s.course] ?: Ui.CYAN
         val b = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            // even padding inside the outline, so text never touches or crosses the frame
-            setPadding(dp(7), dp(6), dp(6), dp(6))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(Radius.SM).toFloat()
-                setColor(Ui.tint(c, 0x40))
-                setStroke(outline(), c)
-            }
+            background = blockBg(c)
+            setPadding(dp(8), dp(4), dp(4), dp(4))
             isClickable = true
             pressRipple(Radius.SM, c)
-            setOnClickListener { slotDetail(s) }   // tap anywhere: full detail popup
+            setOnClickListener { slotDetail(s, Timetable.shownDate(s)) }   // tap anywhere: full detail popup
         }
-        // line 1: the code, then the type in a lighter tone ("WIX1002 TUT"); the short name only fit as "WIX1002 · …"
-        val head = android.text.SpannableStringBuilder(s.course)
-        if (s.kind != SlotKind.CLASS) {
-            val at = head.length
-            head.append("  ").append(s.kind.tag)
-            head.setSpan(ForegroundColorSpan(Ui.DIM), at, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        b.addView(tv(head, Type.LABEL, Ui.TEXT, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        // venue on every block (narrow ones too), so the week shows where each class is without opening it
-        val loc = Timetable.locationOf(this, s.course)
-        val room = roomOf(s)
+        // line 1: the course tag, then the type in a lighter tone ("WIX1002 TUT"); the short name only fit as "WIX1002 · …"
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val tag = courseTag(s.course, c).apply { maxLines = 1 }
+        val type = if (s.kind != SlotKind.CLASS) tv(s.kind.tag, Type.CAPTION, Ui.TEXT).apply { maxLines = 1; setPadding(dp(4), 0, 0, 0) } else null
+        // room for the two texts: the block less its own padding and the tag's
+        val (showType, shrink) = DayLine.tagFit((width - dp(24)).toFloat(), tag.paint.measureText(s.course),
+            type?.let { it.paint.measureText(s.kind.tag) + it.paddingLeft } ?: 0f)
+        if (shrink < 1f) tag.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, maxOf(sp12(), tag.textSize * shrink))
+        head.addView(tag)
+        if (type != null && showType) head.addView(type)
+        b.addView(head)
         val line = Timetable.venueOf(this, s)
-        // line 2: the venue, bold with its icon; Online in the accent colour with a laptop, so it reads at a glance.
-        // Two lines fit a 1-hour block at 100% (54 dp); the start time is on the grid's axis already.
+        // line 2: the venue with its icon, so the week shows where each class is without opening it.
         // Too short for two lines (zoomed out): the course alone; the venue is still read out and in the popup
         if (line.isNotEmpty() && height >= dp((46 * Ui.fontScale).toInt())) {
-            val online = line == "Online"
-            // dark ink on the coloured block (the accent blue on green read 3.8:1, A3); the laptop icon still marks Online
-            b.addView(iconText(if (online) R.drawable.ic_laptop else R.drawable.ic_place, line, Type.LABEL, Ui.TEXT, true).apply {
+            b.addView(iconText(Timetable.venueIcon(line), line, Type.LABEL, Ui.TEXT, true).apply {
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2) })
         }
@@ -657,140 +624,102 @@ class TimetableActivity : BaseActivity() {
     }
 
     /** The meeting link for this exact class, resolved the same way as on the Home screen. */
-    private fun meetingOf(s: Slot): String = Links.linksForCourse(
+    private fun meetingOf(s: Slot, date: LocalDate): String = if (Timetable.away(Timetable.venueOf(this, s, date))) "" else Links.linksForCourse(
         this, s.course, courseIdOf(s.course), Links.groupTokens(s.title + " " + s.note),
-        preferLecOf(s), s.day, s.start, s.end, online = modeOf(s) == "online",
+        preferLecOf(s), s.day, s.start, s.end, online = Timetable.classMode(this, s.key, date) == "online",
     ).first
 
     /** Which of the course's meeting links this class uses: its lecture or tutorial one when the course has both. */
     private fun mlinkKind(s: Slot): String =
         if (meetingKinds(s.course).size < 2) "" else when (preferLecOf(s)) { true -> "lec"; false -> "tut"; null -> "" }
 
-    /** Popup with the full class detail: name, time, location, lecturer, attendance link(s). */
-    private fun slotDetail(s: Slot) {
+    /** Attendance: the app's own screen for a Spectrum attendance page, else the browser. */
+    private fun attendance(s: Slot, date: LocalDate, url: String) {
+        val screen = AttendanceScreen.intent(this, s, date, courseIdOf(s.course), url)
+        if (screen != null) startActivity(screen) else openUrl(url)
+    }
+
+    /** Everything for one class in a bottom sheet, as on Home. [tapped] = the day tapped; none = the next class not over. */
+    private fun slotDetail(s: Slot, tapped: LocalDate? = null) {
+        val date = Timetable.classDate(s.day, s.date, s.end, tapped)
         val c = colours[s.course] ?: Ui.CYAN
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(22), dp(24), dp(16)) }
-        box.addView(tv(Shorts.display(this, s.course), Type.HEADLINE, c, true))
-        val whenLine = "${Timetable.DAY_FULL[s.day - 1]} · ${Timetable.fmtMin(s.start)} – ${Timetable.fmtMin(s.end)}" +
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(courseTag(Shorts.display(this, s.course), c).apply { textSize = Type.TITLE * Ui.fontScale }, LinearLayout.LayoutParams(WRAP, WRAP))
+        val whenLine = "${Timetable.DAY_FULL[s.day - 1]} ${date.dayOfMonth} ${shortMonth(date)} · ${Timetable.fmtMin(s.start)} – ${Timetable.fmtMin(s.end)}" +
             if (s.kind != SlotKind.CLASS) " · ${s.kind.label}" else ""
-        box.addView(tv(whenLine, Type.BODY, Ui.TEXT, true).apply { setPadding(0, dp(6), 0, 0) })
+        box.addView(tv(whenLine, Type.BODY, Ui.TEXT, true).apply { setPadding(0, dp(6), 0, dp(8)) })
         val loc = Timetable.locationOf(this, s.course)
-        val autoMeeting = meetingOf(s)
+        val autoMeeting = meetingOf(s, date)
         val attUrl = Timetable.attFor(this, s.course, preferLecOf(s)).ifEmpty { Links.attendanceUrl(this, courseIdOf(s.course), preferLecOf(s)) }
-        val room = roomOf(s)
-        val mode = modeOf(s)
+        val room = Timetable.roomOf(this, s, date)
         // the one trusted rule, the same as the week view, Home and the course page
-        val venueNow = Timetable.venueOf(this, s)
+        val venueNow = Timetable.venueOf(this, s, date)
         val locLine = when {
             venueNow == "Online" && loc.startsWith("online:") && Timetable.meetingLinkOf(this, s.course, preferLecOf(s)).isNotEmpty() -> "Online · your link"
             else -> venueNow.ifEmpty { "Set the room or online link" }
         }
-        // one venue line with a pencil: tap to change this class's room (or make the course online)
         lateinit var dlg: android.app.AlertDialog
-        val venue = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(Ui.touch(48))
-            isClickable = true
-            background = rippleBg(0, 0, this@TimetableActivity, Radius.SM)
-            contentDescription = "Venue: $locLine. Tap to change"
-            setOnClickListener { editLocation(s, autoMeeting) { dlg.dismiss(); slotDetail(s) } }
+        // a class with a room goes to the room editor; online or unknown, to the location dialog
+        val change = {
+            if (venueNow.isNotEmpty() && venueNow != "Online") changeRoom(s, date) { dlg.dismiss() }
+            else editLocation(s, autoMeeting, date, { dlg.dismiss() }) { dlg.dismiss(); slotDetail(s, date) }
         }
-        venue.addView(android.widget.ImageView(this).apply {
-            setImageResource(if (locLine.startsWith("Online")) R.drawable.ic_laptop else R.drawable.ic_place)
-            setColorFilter(Ui.CYAN)
-        }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(10) })
-        venue.addView(tv(locLine, Type.BODY_L, if (locLine.startsWith("Online")) Ui.CYAN else Ui.TEXT, true), LinearLayout.LayoutParams(0, WRAP, 1f))
-        venue.addView(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_edit); setColorFilter(Ui.DIM) },
-            LinearLayout.LayoutParams(dp(18), dp(18)))
-        box.addView(venue, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
-        val lecturer = choiceOf(s)?.detail() ?: ""
-        if (lecturer.isNotEmpty()) box.addView(tv(lecturer, Type.LABEL, Ui.DIM).apply { setPadding(dp(30), 0, 0, 0) })
-        // online or in person for this class only: this week's date, or every week (a tutorial can differ from its lecture)
-        val date = Timetable.thisWeek(s.day)
-        val modes = listOf("", "online", "inperson")
-        // "Usually" is the same setting as Usually in Edit class: same name, same choices, and for your own class on
-        // several days it covers every day, as Edit class does
-        val usualKeys = if (s.manual && s.grp.isNotEmpty()) Timetable.manualGroup(this, s.grp).map { it.key }.ifEmpty { listOf(s.key) } else listOf(s.key)
-        fun modeRow(title: String, names: List<String>, d: java.time.LocalDate?) {
-            box.addView(tv(title, Type.LABEL, Ui.TEXT, true).apply { setPadding(0, dp(14), 0, 0) })
-            // this row's own saved choice, not the merged one, so the first chip shows when only the other row is set
-            val now = getSharedPreferences("timetable", MODE_PRIVATE).getString(if (d == null) "cmode:${s.key}" else "cmode:${s.key}:$d", "") ?: ""
-            box.chips(names, setOf(modes.indexOf(now).coerceAtLeast(0)), false, byLength = true) { sel ->
-                val m = modes[sel.firstOrNull() ?: 0]
-                if (d == null) usualKeys.forEach { Timetable.setClassMode(this, it, null, m) } else Timetable.setClassMode(this, s.key, d, m)
-                Timetable.changed(this)
-                render()
-                dlg.dismiss()
-                // chose Online and Join class would have nothing to open: ask for the link now
-                if (m == "online" && meetingOf(s).isEmpty()) editMeetingLink(s.course, mlinkKind(s), ask = true) { render(); slotDetail(s) }
-                else slotDetail(s)
-            }
+        val icon = when {
+            Timetable.away(venueNow) -> 0
+            locLine.startsWith("Online") -> R.drawable.ic_laptop
+            else -> R.drawable.ic_place
         }
-        // "Same as usual" and "Course setting": the two rows can't be mixed up (Q3)
-        modeRow("Next class only (${date.dayOfMonth} ${date.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)})",
-            listOf("Same as usual", "Online", "In person"), date)
-        modeRow("Usually", listOf("Course setting", "Online", "In person"), null)
-        box.addView(tv("Course setting: this course's own setting, now " + when (Timetable.courseMode(this, s.course)) {
-            "online" -> "Online (every class online)"
-            "inperson" -> "In person (every class in its room)"
-            else -> "As timetable (the room or Online the UM timetable lists)"
-        } + ". Change it on the course page.", Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(4), 0, 0) })
+        box.sheetRow(icon, locLine, choiceOf(s)?.detail() ?: "",
+            (if (Timetable.away(venueNow)) venueNow else "Venue: $locLine") + ". Tap to change", change, change)
+        // online or in person for this date only; every week is in Class settings
+        val modes = listOf("", "online", "inperson", "recorded", "none")
+        box.addView(tv("This class only (${date.dayOfMonth} ${shortMonth(date)})", Type.LABEL, Ui.TEXT, true).apply { setPadding(0, dp(14), 0, 0) })
+        // this date's own saved choice, not the merged one
+        val saved = getSharedPreferences("timetable", MODE_PRIVATE).getString("cmode:${s.key}:$date", "") ?: ""
+        box.chips(listOf("Same as usual", "Online", "In person", "Recorded", "No class"), setOf(modes.indexOf(saved).coerceAtLeast(0)), false,
+            byLength = true, perRow = 3) { sel ->
+            val m = modes[sel.firstOrNull() ?: 0]
+            Timetable.setClassMode(this, s.key, date, m)
+            Timetable.keepClassMode(this, s.key, date)
+            Timetable.changed(this)
+            render()
+            dlg.dismiss()
+            // chose Online and Join class would have nothing to open: ask for the link now
+            if (m == "online" && meetingOf(s, date).isEmpty()) editMeetingLink(s.course, mlinkKind(s), ask = true) { render(); slotDetail(s, date) }
+            else slotDetail(s, date)
+        }
         // Spectrum's note, unless it only repeats the room
         if (s.note.isNotEmpty() && !s.grp.startsWith("cat-") && !s.note.equals(room, true)) box.addView(tv(s.note, Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(6), 0, 0) })
-        // action buttons: attendance page (primary), meeting link, course page — whichever exist
-        fun pillBtn(label: String, url: String, filled: Boolean): TextView = TextView(this).apply {
-            text = label
-            textSize = Type.LABEL * Ui.fontScale
-            setTextColor(if (filled) onFill(Ui.SIGNAL) else Ui.CYAN)
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            minHeight = dp(Ui.touch(48))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(Radius.PILL).toFloat()
-                if (filled) setColor(Ui.SIGNAL) else { setColor(0x00000000); setStroke(outline(), Ui.CYAN) }
-            }
-            setOnClickListener {
-                try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                catch (_: Exception) { Toast.makeText(this@TimetableActivity, "Cannot open link", Toast.LENGTH_SHORT).show() }
-            }
+        box.sheetDivider()
+        if (attUrl.isNotEmpty() && !Timetable.attByLecturer(this, s.course)) {
+            val kind = if (AttendancePicker.hasBothKinds(this, s.course)) classKind(s) else ""
+            box.sheetRow(R.drawable.ic_check, "Attendance", editSaid = "Choose the attendance page for ${s.course}", onEdit = {
+                dlg.dismiss()
+                AttendancePicker.open(this, s.course, courseIdOf(s.course), kind) { render(); slotDetail(s, date) }
+            }) { attendance(s, date, attUrl) }
         }
-        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(16), 0, 0) }
-        if (attUrl.isNotEmpty() && !Timetable.attByLecturer(this, s.course)) btnRow.addView(pillBtn("Attendance", attUrl, true), LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
-        val meeting = autoMeeting
-        if (meeting.isNotEmpty()) btnRow.addView(pillBtn("Join class", meeting, attUrl.isEmpty()), LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
+        if (autoMeeting.isNotEmpty()) box.sheetRow(R.drawable.lk_video, "Join class") {
+            openUrl(autoMeeting)
+            AttendanceMark.joined(this, s.course, date, s.start, s.end)
+        }
         val courseUrl = Prefs(this).site.let { if (it.isNotEmpty()) "$it/course/view.php?id=${courseIdOf(s.course)}" else "" }
-        if (courseUrl.isNotEmpty()) btnRow.addView(pillBtn("Course page", courseUrl, attUrl.isEmpty() && meeting.isEmpty()), LinearLayout.LayoutParams(0, WRAP, 1f))
-        if (btnRow.childCount > 0) box.addView(btnRow, LinearLayout.LayoutParams(MATCH, WRAP))
-        // footer: Edit class and Close on one line, the same size, instead of a loose link and a dialog button
-        val foot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL }
-        foot.addView(button("Edit class", Emphasis.TERTIARY) { dlg.dismiss(); openEdit(s) }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(8) })
-        foot.addView(button("Close", Emphasis.TERTIARY) { dlg.dismiss() }, LinearLayout.LayoutParams(WRAP, WRAP))
-        box.addView(foot, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
-        dlg = android.app.AlertDialog.Builder(this, Ui.dialogTheme).setView(box).show()
+        if (courseUrl.isNotEmpty()) box.sheetRow(R.drawable.ic_courses, "Course page") { openUrl(courseUrl) }
+        box.sheetRow(R.drawable.ic_date_range, "Class settings") { dlg.dismiss(); openEdit(s) }
+        dlg = showSheet(box)
     }
+
+    private fun shortMonth(d: LocalDate) = d.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+
+    /** Which attendance page of a course with both kinds this class takes: "lec", "tut" or "". */
+    private fun classKind(s: Slot): String = when (preferLecOf(s)) { true -> "lec"; false -> "tut"; null -> "" }
 
     // ------------------------------------------------------------ legend + hidden classes
     private fun renderLegend() {
         val courses = slots.map { it.course }.toSortedSet()
         box.addView(sectionLabel("Courses").apply { setPadding(0, dp(28), 0, 0) })
-        val sc = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for (c in courses) {
-            val text = SpannableString("●  $c")
-            text.setSpan(ForegroundColorSpan(colours[c] ?: Ui.CYAN), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            row.addView(TextView(this).apply {
-                this.text = text
-                textSize = Type.BODY * Ui.fontScale
-                setTextColor(Ui.TEXT)
-                gravity = Gravity.CENTER
-                minHeight = dp(Ui.touch(48))
-                setPadding(dp(14), 0, dp(14), 0)
-                background = roundBg(Ui.BAR, Ui.BORDER, this@TimetableActivity, Radius.PILL)
-            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(8) })
-        }
-        sc.addView(row)
-        box.addView(sc, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        val row = FlowRow(this, dp(8))
+        for (c in courses) row.addView(courseTag(c, colours[c] ?: Ui.CYAN))
+        box.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         box.label("Tap any class to change its type or colour, or to remove it.", Type.CAPTION, Ui.DIM, 8)
 
         val hidden = Timetable.hiddenCount(this)
@@ -807,7 +736,7 @@ class TimetableActivity : BaseActivity() {
     /** "+" opens a choice: a class (existing editor) or a calendar event. */
     private fun showAddChoice() {
         val names = arrayOf("Add a class", "Add an event")
-        android.app.AlertDialog.Builder(this, Ui.dialogTheme)
+        this.appDialog()
             .setTitle("What do you want to add?")
             .setItems(names) { _, which ->
                 if (which == 0) openEdit(null) else EventsUi.editor(this, null, { render() })

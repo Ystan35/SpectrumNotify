@@ -2,7 +2,9 @@
 <resources>
     <string name="widget_desc">Shows your next class from Spectrum</string>
     <string name="widget_links_desc">Your links on the home screen. Resize it to show more.</string>
+    <string name="widget_in_class_desc">The class running now: time left, and Mark me present.</string>
+    <string name="widget_hand_in_desc">The work due next, with a button to hand it in.</string>
+    <string name="widget_todo_desc">Today\'s to-do list. Tick things off right here.</string>
     <string name="widget_no_class">No classes coming up</string>
     <string name="widget_not_logged_in">Tap to log in</string>
-    <string name="widget_open">Open Spectrum Notify</string>
 </resources>

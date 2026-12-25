@@ -1,7 +1,9 @@
 package my.spectrum.notify
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What Oli reads out of "do this for me" sentences, and what it must leave as plain questions. */
@@ -40,4 +42,44 @@ class OliActionsTest {
     @Test fun modeChangeIsNotAnOccChange() = assertNull(OliActions.occAsk("set gig1017 occ 2 tutorial to online"))
     @Test fun myOccAloneIsNotAVerb() = assertNull(OliActions.occAsk("my occ 2 tutorial is when"))
     @Test fun urlsAreRemovedBeforeReadingTheCourse() = assertEquals("use   for cso", OliActions.withoutUrls("use https://zoom.us/j/abc for cso"))
+
+    @Test fun addingToTheListIsReadBothWaysRound() {
+        assertEquals("buy calculator", OliActions.todoAdd("add buy calculator to my list"))
+        assertEquals("Buy Calculator", OliActions.todoAdd("Please put Buy Calculator on my to-do list."))
+        assertEquals("email Dr Lim", OliActions.todoAdd("add email Dr Lim to the todo list please"))
+        assertEquals("go to the bank", OliActions.todoAdd("add to my list: go to the bank"))
+        assertEquals("print notes", OliActions.todoAdd("can you add print notes to my list?"))
+    }
+
+    @Test fun otherSentencesAddNothing() = listOf(
+        "add an event tomorrow 9am gym", "add https://zoom.us/j/abc for cso", "did you add it to my list?", "add to my list",
+        "add to my to-do list", "add to my list please", "add to my list pls", "add this to my list", "put that on my list",
+        "add it to my list please",
+    ).forEach { assertNull(it, OliActions.todoAdd(it)) }
+
+    @Test fun askingForTheList() = listOf(
+        "what's left today?", "whats left", "what is left to do today", "what's on my to-do list", "show me my list", "my todo list",
+        "to do", "what do I still have to do today?", "what’s left?",
+    ).forEach { assertTrue(it, OliActions.todoList(it)) }
+
+    @Test fun classQuestionsAreNotTheList() = listOf(
+        "how many classes left today", "what classes are left today", "what's left of the semester", "show my timetable", "what do I have today",
+    ).forEach { assertFalse(it, OliActions.todoList(it)) }
+
+    @Test fun sayingSomethingIsDone() {
+        assertEquals("the lab report", OliActions.todoDone("done with the lab report"))
+        assertEquals("the lab report", OliActions.todoDone("I've finished the lab report!"))
+        assertEquals("quiz 2", OliActions.todoDone("mark quiz 2 as done"))
+        assertEquals("pay fees", OliActions.todoDone("tick off pay fees"))
+        assertNull(OliActions.todoDone("done with classes today?"))
+        assertNull(OliActions.todoDone("when will I be done with class"))
+    }
+
+    @Test fun everyWordMustBeInTheTask() {
+        assertTrue(OliActions.namesTask("the lab report", "Lab Report 2"))
+        assertTrue(OliActions.namesTask("calc", "buy calculator"))
+        assertFalse(OliActions.namesTask("quiz 2", "Quiz 1"))
+        assertFalse(OliActions.namesTask("lab report", "lab manual"))
+        assertFalse(OliActions.namesTask("it", "it"))
+    }
 }

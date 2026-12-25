@@ -25,22 +25,21 @@ object AcademicCalendarEditor {
         var semEnd = dt.semEnd
         val F = DateTimeFormatter.ofPattern("d MMM yyyy")
 
-        fun lbl(t: String) { col.label(t, Type.LABEL, Ui.TEXT, 12).setTypeface(null, Typeface.BOLD) }
+        fun lbl(t: String) { col.label(t, Type.LABEL, Ui.TEXT, 12).bold() }
         /** [optional] dates (break, exams) get a Clear button, so a set date can be removed again. */
         fun dateRow(title: String, initial: LocalDate?, optional: Boolean = false, onPick: (LocalDate?) -> Unit) {
             lbl(title)
             var current = initial
             val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-            val b = Button(activity); b.isAllCaps = false
+            val b = Button(activity).apply { asButton(Emphasis.SECONDARY) }
             b.text = initial?.format(F) ?: "Not set"
             b.setOnClickListener {
                 val base = current ?: LocalDate.now(zone())
-                android.app.DatePickerDialog(activity, { _, y, m, d ->
-                    val picked = LocalDate.of(y, m + 1, d)
+                activity.datePicker(base) { picked ->
                     current = picked
                     onPick(picked)
                     b.text = picked.format(F)
-                }, base.year, base.monthValue - 1, base.dayOfMonth).show()
+                }.show()
             }
             row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             if (optional) row.addView(activity.button("Clear", Emphasis.TERTIARY) {
@@ -51,11 +50,8 @@ object AcademicCalendarEditor {
             col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         // label as a text field
-        val labelF = EditText(activity).apply {
-            setText(dt.label); textSize = Type.BODY * Ui.fontScale; setTextColor(Ui.TEXT); setSingleLine()
-            background = roundBg(Ui.BAR, Ui.BORDER, activity, Radius.SM); setPadding(dp(10), dp(9), dp(10), dp(9))
-        }
-        col.label("Semester name", Type.LABEL, Ui.TEXT, 0).setTypeface(null, Typeface.BOLD)
+        val labelF = activity.editText().apply { setText(dt.label); setSingleLine() }
+        col.label("Semester name", Type.LABEL, Ui.TEXT, 0).bold()
         col.addView(labelF, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
 
         // in the order they happen in the semester
@@ -95,7 +91,7 @@ object AcademicCalendarEditor {
         // the reason a save was refused, shown in the dialog so nothing you entered is lost
         val error = col.label("", Type.LABEL, Ui.RED, 12).apply { visibility = android.view.View.GONE }
 
-        val dialog = AlertDialog.Builder(activity, Ui.dialogTheme)
+        val dialog = activity.appDialog()
             .setTitle("Semester dates")
             .setView(scroll)
             .setPositiveButton("Save", null)

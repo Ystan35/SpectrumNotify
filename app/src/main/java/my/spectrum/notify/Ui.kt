@@ -1,7 +1,6 @@
 package my.spectrum.notify
 
 import android.app.Activity
-import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -30,26 +29,31 @@ import android.widget.Toast
 /** Colours follow the phone's light/dark mode unless Settings > Appearance overrides it.
  *  Call Ui.setup(context) (or Activity.applyBars()) before reading them. */
 object Ui {
-    var dark = true
-    var BG = 0
-    var BAR = 0          // card / surface
-    var BORDER = 0       // decorative card edges
-    var BORDER_STRONG = 0 // edges that ARE the control (inputs, unselected chips): 3:1 or more
-    var RAISED = 0       // sheets and pop-ups that sit above a card
-    var RAISED_BORDER = 0
-    var TEXT = 0
-    var DIM = 0
-    var CYAN = 0         // interactive accent (links, outlines, selected chips): slate blue
-    var SIGNAL = 0       // pale-blue fill: the one primary action on a screen and "now" (deep blue text on it)
-    var GREEN = 0
-    var RED = 0
-    var YELLOW = 0
-    var ORANGE = 0
-    var PURPLE = 0
-    // Slate Horizon: the hero (when the class has no colour of its own) runs blue to deep blue
-    // the light stop darkened from #2F6FB5: small white text on it read 4.2:1 (A1)
-    val HERO_A = 0xFF285E9B.toInt()
-    val HERO_B = 0xFF1B3F6B.toInt()
+    /** The chosen preset (Prefs.paletteId); [pal] is its variant for the mode and contrast in use. */
+    var set: PaletteSet = Palettes.harbour
+        private set
+    var pal: Palette = Palettes.harbour.dark
+        private set
+    val dark get() = pal.dark
+    val BG get() = pal.background
+    val BAR get() = pal.surface          // card / surface
+    val BORDER get() = if (pal.highContrast) pal.outline else pal.divider   // card edges
+    val BORDER_STRONG get() = pal.outline // edges that ARE the control (inputs, unselected chips): 3:1 or more
+    val RAISED get() = pal.surfaceRaised // sheets, pop-ups, the bottom bar
+    val RAISED_BORDER get() = BORDER
+    val TEXT get() = pal.text
+    val DIM get() = pal.quietText
+    val CYAN get() = pal.primary         // interactive accent (links, outlines, selected chips)
+    val SIGNAL get() = pal.primary       // the fill of the one primary action on a screen
+    val ACCENT get() = pal.accent        // "next" and "leave now": amber fill, with ON_ACCENT on it
+    val ON_ACCENT get() = pal.onAccent
+    val GREEN get() = pal.signed
+    val RED get() = pal.error
+    val YELLOW get() = pal.accentText
+    val ORANGE get() = pal.accentText
+    val PURPLE get() = pal.due
+    /** Oli's deep disc: the same in every mode, so the owlet's picture reads on it. */
+    val HERO_B get() = set.light.onPrimaryContainer
 
     /** Multiply every textSize by this (1.0 / 1.2 / 1.4 from Settings > Appearance). */
     @Volatile var fontScale = 1.0f
@@ -66,43 +70,11 @@ object Ui {
 
     /** Alert dialogs in the app's colour mode (the plain Dialog_Alert style is always dark). */
     val dialogTheme: Int
-        get() = if (touchDp > 48) (if (dark) R.style.AppDialog_Big else R.style.AppDialog_Light_Big)
-            else if (dark) R.style.AppDialog else R.style.AppDialog_Light
-    init { palette(true, false) }
+        get() = if (dark) R.style.AppDialog else R.style.AppDialog_Light
 
-    /** d = dark mode, hc = Settings > High contrast (brighter text and accents, stronger edges). */
-    private fun palette(d: Boolean, hc: Boolean) {
-        dark = d
-        if (d) {
-            // slate night: the Slate Horizon ramp (#1B3F6B deepest) taken down to a page colour
-            BG = 0xFF0F1722.toInt(); BAR = 0xFF162231.toInt(); BORDER = 0xFF243246.toInt()
-            BORDER_STRONG = 0xFF6483A3.toInt(); RAISED = 0xFF1B2B3E.toInt(); RAISED_BORDER = 0xFF2D4560.toInt()
-            TEXT = 0xFFEAF1F8.toInt(); DIM = 0xFF9FB3C8.toInt(); CYAN = 0xFF7CC4F5.toInt(); SIGNAL = 0xFFA9DAFB.toInt()
-            GREEN = 0xFF5FD5A0.toInt(); RED = 0xFFF88C8C.toInt(); YELLOW = 0xFFEFC878.toInt()
-            ORANGE = 0xFFF2A96A.toInt(); PURPLE = 0xFFD4A5F7.toInt()
-        } else {
-            // cool grey page, lighter raised cards, slate-blue ink.
-            // every text colour reads at 4.5:1 or more on both BG and BAR
-            BG = 0xFFE6EBF1.toInt(); BAR = 0xFFF3F6FA.toInt(); BORDER = 0xFFD3DBE5.toInt()
-            BORDER_STRONG = 0xFF7A8796.toInt(); RAISED = 0xFFFAFBFD.toInt(); RAISED_BORDER = 0xFFCBD4DF.toInt()
-            TEXT = 0xFF17212C.toInt(); DIM = 0xFF4F5C6B.toInt(); CYAN = 0xFF1A5AA0.toInt(); SIGNAL = 0xFFA9DAFB.toInt()
-            GREEN = 0xFF2B7757.toInt(); RED = 0xFFB04747.toInt(); YELLOW = 0xFF85600C.toInt()
-            ORANGE = 0xFF985417.toInt(); PURPLE = 0xFF8446AE.toInt()
-        }
-        if (!hc) return
-        if (d) {
-            // high contrast dark: brighter text/dim, stronger accents (still cool-tinted, never pure white)
-            TEXT = 0xFFFAFDFF.toInt(); DIM = 0xFFC8D9EA.toInt(); CYAN = 0xFFC4E6FD.toInt(); SIGNAL = 0xFFCDE9FD.toInt()
-            GREEN = 0xFF83E8B8.toInt(); RED = 0xFFFFA8A8.toInt(); YELLOW = 0xFFFFD98F.toInt()
-            ORANGE = 0xFFFFC08A.toInt(); PURPLE = 0xFFE2C0FA.toInt()
-            BORDER = 0xFF3C5675.toInt(); BORDER_STRONG = 0xFF8FB0D0.toInt(); RAISED_BORDER = 0xFF6483A3.toInt()
-        } else {
-            // high contrast light: near-black cool text, darker greys and accents
-            TEXT = 0xFF0B131B.toInt(); DIM = 0xFF38444F.toInt(); CYAN = 0xFF124A86.toInt()
-            GREEN = 0xFF1F5C42.toInt(); RED = 0xFF8F3030.toInt(); YELLOW = 0xFF6E4C08.toInt()
-            ORANGE = 0xFF83490F.toInt(); PURPLE = 0xFF6A2F92.toInt()
-            BORDER = 0xFFB3BECB.toInt(); BORDER_STRONG = 0xFF4D5966.toInt(); RAISED_BORDER = 0xFF7A8796.toInt()
-        }
+    internal fun use(d: Boolean, hc: Boolean, id: String? = set.id) {
+        set = Palettes.byId(id)
+        pal = set.of(d, hc)
     }
 
     fun setup(ctx: Context) {
@@ -111,14 +83,14 @@ object Ui {
         touchDp = if (p?.bigTouch == true) 56 else 48
         val hc = p?.highContrast == true
         when (p?.themeMode ?: 0) {
-            1 -> palette(false, hc)
-            2 -> palette(true, hc)
+            1 -> use(false, hc, p?.paletteId)
+            2 -> use(true, hc, p?.paletteId)
             else -> {
                 val night = ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-                palette(night == Configuration.UI_MODE_NIGHT_YES, hc)
+                use(night == Configuration.UI_MODE_NIGHT_YES, hc, p?.paletteId)
             }
         }
-        look = "${p?.themeMode ?: 0}:${p?.textScale ?: 0}:${p?.highContrast == true}:${p?.bigTouch == true}:$dark"
+        look = "${p?.themeMode ?: 0}:${p?.textScale ?: 0}:${p?.highContrast == true}:${p?.bigTouch == true}:$dark:${set.id}"
     }
 
     /** A dp amount for a touch target, honouring the Big touch targets setting. */
@@ -130,6 +102,14 @@ object Ui {
 
 /** The appearance each open screen was built with, so only screens built with an older look rebuild. */
 private val builtLook = java.util.WeakHashMap<Activity, String>()
+
+/** The status bar in [colour], with dark or light icons to suit it. */
+private fun Activity.statusBar(colour: Int) {
+    window.statusBarColor = colour
+    val light = contrast(colour, 0xFF000000.toInt()) > contrast(colour, 0xFFFFFFFF.toInt())
+    val f = window.decorView.systemUiVisibility
+    window.decorView.systemUiVisibility = if (light) f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else f and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+}
 
 /** Applies the appearance settings and colours the system bars to match. */
 fun Activity.applyBars() {
@@ -174,11 +154,11 @@ object Type {
     const val CAPTION = 12f   // help text, timestamps; nothing is smaller
 }
 
-/** Corner radii in dp: small controls, cards, big surfaces, and fully round (clamped to a pill). */
+/** Corner radii in dp: controls, cards, sheets, and fully round (clamped to a pill). */
 object Radius {
-    const val SM = 10   // fields, small tiles
-    const val MD = 16
-    const val LG = 20   // cards and sheets (soft, like the styleguide)
+    const val SM = 8    // buttons, fields, small tiles
+    const val MD = 14   // rows and cards
+    const val SHEET = 22
     const val PILL = 100
 }
 
@@ -216,6 +196,16 @@ fun Context.iconText(icon: Int, text: CharSequence, size: Float, color: Int, bol
         gravity = Gravity.CENTER_VERTICAL
     }
 
+/** TalkBack says "button" for a row or a text that is tapped. Only for views with no delegate of their own. */
+fun View.saysButton() {
+    accessibilityDelegate = object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = Button::class.java.name
+        }
+    }
+}
+
 /** A vector icon in front of a button's label, sized to the text and tinted like it. */
 fun TextView.leadingIcon(res: Int) {
     val px = (textSize * 1.15f).toInt()
@@ -233,46 +223,37 @@ fun Context.sectionLabel(text: String): TextView =
 /** Button emphasis: one PRIMARY per card or screen, SECONDARY for the rest, TERTIARY for quiet text actions. */
 enum class Emphasis { PRIMARY, SECONDARY, TERTIARY }
 
-/** The one button: a pill at least one touch target tall. [accent] tints it (course colour, CYAN by default). */
+/** The one button: at least one touch target tall. [accent] tints it (course colour, CYAN by default). */
 fun Context.button(label: String, emphasis: Emphasis, accent: Int = Ui.CYAN, onClick: () -> Unit): TextView {
     val c = this
-    return tv(label, Type.BODY, if (emphasis == Emphasis.PRIMARY) onFill(accent) else accent, true).apply {
-        gravity = Gravity.CENTER
-        minHeight = c.dp(Ui.touch(48))
-        minWidth = c.dp(Ui.touch(48))
-        // vertical padding so a label that wraps at large text sizes still fits inside the pill
-        setPadding(c.dp(if (emphasis == Emphasis.TERTIARY) 12 else 18), c.dp(6), c.dp(if (emphasis == Emphasis.TERTIARY) 12 else 18), c.dp(6))
-        background = GradientDrawable().apply {
-            cornerRadius = c.dp(Radius.PILL).toFloat()
-            when (emphasis) {
-                Emphasis.PRIMARY -> setColor(accent)
-                Emphasis.SECONDARY -> { setColor(0); setStroke(c.outline(), accent) }
-                Emphasis.TERTIARY -> setColor(0)
-            }
-        }
-        foreground = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(Ui.tint(if (emphasis == Emphasis.PRIMARY) onFill(accent) else accent, 60)),
-            null, GradientDrawable().apply { cornerRadius = c.dp(Radius.PILL).toFloat(); setColor(0xFFFFFFFF.toInt()) },
-        )
+    return tv(label, Type.BODY, accent, true).apply {
+        asButton(emphasis, accent)
         isClickable = true
+        saysButton()
         setOnClickListener { onClick() }
     }
 }
 
 /**
- * The one header: the page title leads (no logo bar above it any more), then the toolbox ("Aa", tabs only)
- * and Oli (tabs), or the theme switch (other screens). The title view is tagged "headerTitle" and the switch "themeBtn".
+ * The one header: the page title leads (no logo bar above it any more), then the toolbox ("Aa", tabs only), the
+ * theme switch and, on tabs, the Settings gear. The title is tagged "headerTitle", the switch "themeBtn" and the gear
+ * "nav:Settings" (the guide finds it by that).
  */
 fun Activity.headerRow(title: String, toolbox: Boolean, back: Boolean = false): LinearLayout {
     val titleRow = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
+    // a tab's header is a band of colour with the status bar; other screens stay on the page colour
+    val band = if (toolbox) Ui.pal.headerBand else Ui.BG
+    val ink = if (toolbox) Ui.pal.onHeaderBand else Ui.TEXT
+    val tint = if (toolbox) Ui.pal.onHeaderBand else Ui.CYAN
+    if (toolbox) { titleRow.setBackgroundColor(band); statusBar(band) }
     if (back) titleRow.addView(ImageButton(this).apply {
         setImageResource(R.drawable.ic_back)
-        setColorFilter(Ui.TEXT)
+        setColorFilter(ink)
         background = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(Ui.tint(Ui.CYAN, 60)), null,
+            android.content.res.ColorStateList.valueOf(Ui.tint(tint, 60)), null,
             roundBg(0xFFFFFFFF.toInt(), 0, this@headerRow, Radius.PILL),
         )
         contentDescription = "Back"
@@ -283,10 +264,10 @@ fun Activity.headerRow(title: String, toolbox: Boolean, back: Boolean = false): 
         text = title
         textSize = Type.HEADLINE * Ui.fontScale
         setTypeface(typeface, android.graphics.Typeface.BOLD)
-        setTextColor(Ui.TEXT)
+        setTextColor(ink)
         if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
         // a tab's title stays on one line at text 1.4 (ticket SN-NVV67: "Timetable" wrapped): it shrinks a little instead
-        if (toolbox && title.isNotEmpty()) {
+        if (title.isNotEmpty() && (toolbox || title.length <= 24)) {
             maxLines = 1
             setAutoSizeTextTypeUniformWithConfiguration(16, (Type.HEADLINE * Ui.fontScale).toInt().coerceAtLeast(17), 1,
                 android.util.TypedValue.COMPLEX_UNIT_SP)
@@ -298,13 +279,14 @@ fun Activity.headerRow(title: String, toolbox: Boolean, back: Boolean = false): 
         textSize = Type.TITLE * Ui.fontScale
         setTypeface(typeface, Typeface.BOLD)
         gravity = Gravity.CENTER
-        setTextColor(Ui.CYAN)
+        setTextColor(tint)
         background = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(Ui.tint(Ui.CYAN, 60)), null,
+            android.content.res.ColorStateList.valueOf(Ui.tint(tint, 60)), null,
             roundBg(0xFFFFFFFF.toInt(), 0, this@headerRow, Radius.PILL),
         )
         contentDescription = "Toolbox: appearance, links${if (Prefs.isUm(context)) ", semester dates" else ""}"
         isClickable = true
+        saysButton()
         setOnClickListener { openToolbox(this) }
         // back after a colour change from the toolbox: open it again where it was, and say what changed
         Ui.reopenToolbox?.let { said ->
@@ -313,20 +295,33 @@ fun Activity.headerRow(title: String, toolbox: Boolean, back: Boolean = false): 
             post { aa.post { openToolbox(aa); aa.announceForAccessibility(said) } }
         }
     }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))))
-    // tabs: the day/night toggle is back where Oli was (Oli floats now, #52 T1): sun in light, moon in dark, the mode
-    // in use. Other screens keep the switch that shows where a tap takes you.
+    // the day/night toggle (#52 T1), the same on every screen: sun in light, moon in dark, the mode in use
     titleRow.addView(ImageButton(this).apply {
         tag = "themeBtn"
-        setImageResource(if (toolbox == Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun)
-        setColorFilter(Ui.CYAN)
+        setImageResource(if (Ui.dark) R.drawable.ic_moon else R.drawable.ic_sun)
+        setColorFilter(tint)
         background = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(Ui.tint(Ui.CYAN, 60)), null,
+            android.content.res.ColorStateList.valueOf(Ui.tint(tint, 60)), null,
             roundBg(0xFFFFFFFF.toInt(), 0, this@headerRow, Radius.PILL),
         )
-        contentDescription = if (toolbox) (if (Ui.dark) "Colour mode: dark. Switch to light" else "Colour mode: light. Switch to dark")
-            else if (Ui.dark) "Switch to light colour mode" else "Switch to dark colour mode"
+        contentDescription = if (Ui.dark) "Colour mode: dark. Switch to light" else "Colour mode: light. Switch to dark"
         setOnClickListener { toggleColourMode() }
     }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))).apply { if (toolbox) leftMargin = dp(4) })
+    if (toolbox && this !is SettingsActivity) titleRow.addView(ImageButton(this).apply {
+        tag = "nav:Settings"
+        setImageResource(R.drawable.ic_settings)
+        setColorFilter(tint)
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(Ui.tint(tint, 60)), null,
+            roundBg(0xFFFFFFFF.toInt(), 0, this@headerRow, Radius.PILL),
+        )
+        contentDescription = "Settings"
+        setOnClickListener {
+            startActivity(Intent(this@headerRow, SettingsActivity::class.java))
+            // the tabs' rule: Back from any tab goes Home
+            if (this@headerRow !is MainActivity) finish()
+        }
+    }, LinearLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48))))
     return titleRow
 }
 
@@ -374,6 +369,7 @@ fun Activity.screen(
     actionDesc: String = "",
     onAction: (() -> Unit)? = null,
     navTo: Class<*>? = null,
+    // not null = the page can be pulled down to check Spectrum (PullLayout runs the check itself)
     onRefresh: (() -> Unit)? = null,
 ): LinearLayout {
     applyBars()
@@ -382,16 +378,23 @@ fun Activity.screen(
         setBackgroundColor(Ui.BG)
     }
 
-    val top = headerRow(title, toolbox = navTo != null, back = navTo == null).apply {
-        setPadding(dp(if (navTo == null) 8 else 20), dp(10), dp(8), dp(6))
+    // Settings is no longer a tab: it keeps the bar and toolbox, and gets a Back arrow
+    val back = navTo == null || navTo == SettingsActivity::class.java
+    val top = headerRow(title, toolbox = navTo != null, back = back).apply {
+        setPadding(dp(if (back) 8 else 20), dp(10), dp(8), dp(6))
     }
     if (actionIcon != 0 && onAction != null) {
         // the page's own action sits right after the title, before the toolbox and theme switch
         top.addView(
             ImageButton(this).apply {
                 setImageResource(actionIcon)
-                setColorFilter(Ui.CYAN)
-                background = rippleBg(Ui.BAR, Ui.BORDER, this@screen, Radius.PILL)
+                // on a tab it sits on the header band
+                setColorFilter(if (navTo != null) Ui.pal.onHeaderBand else Ui.CYAN)
+                // no frame, like the icons beside it
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Ui.tint(if (navTo != null) Ui.pal.onHeaderBand else Ui.CYAN, 60)), null,
+                    roundBg(0xFFFFFFFF.toInt(), 0, this@screen, Radius.PILL),
+                )
                 contentDescription = actionDesc
                 setOnClickListener { onAction() }
             },
@@ -402,12 +405,14 @@ fun Activity.screen(
     root.addView(top)
     val col = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        // tabs: 80dp at the end so the last row scrolls clear of the floating Aa button
-        setPadding(dp(20), dp(4), dp(20), if (navTo != null) dp(80) else dp(32))
+        // tabs: room at the end so the last row scrolls clear of Oli and "back to top"
+        setPadding(dp(20), dp(12), dp(20), if (navTo != null) dp(80) else dp(32))
     }
     val sv = ScrollView(this).apply { addView(col) }
-    if (onRefresh != null) attachPullToRefresh(sv, onRefresh)
-    root.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+    val body: View = if (onRefresh == null) sv else PullLayout(this, sv).also {
+        top.findViewWithTag<View>("headerTitle").accessibilityDelegate = it.refreshAction()
+    }
+    root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     if (navTo != null) addNavBar(root, navTo)
     if (navTo != null) {
         // tabs: the floating toolbox group (Aa + back to top) floats over the page
@@ -462,15 +467,9 @@ fun rippleBg(fill: Int, stroke: Int, ctx: Context, radius: Int = Radius.SM): and
 
 /** kind: 0 = text, 1 = whole number, 2 = time (HH:MM keyboard). */
 fun LinearLayout.field(value: String, hint: String = "", password: Boolean = false, kind: Int = 0): EditText {
-    val et = EditText(context)
+    val et = context.editText()
     et.setText(value)
     et.hint = hint
-    et.setTextColor(Ui.TEXT)
-    et.setHintTextColor(Ui.DIM)
-    et.textSize = Type.BODY_L * Ui.fontScale
-    et.background = rippleBg(Ui.BAR, Ui.BORDER_STRONG, context)
-    et.minHeight = context.dp(Ui.touch(48))
-    et.setPadding(context.dp(12), context.dp(10), context.dp(12), context.dp(10))
     if (password) {
         // a password field switches to monospace: keep the app's own font, hint included (A5)
         val tf = et.typeface
@@ -483,9 +482,6 @@ fun LinearLayout.field(value: String, hint: String = "", password: Boolean = fal
             else -> et.setSingleLine()
         }
     }
-    // setSingleLine() above sets a line count, which drops the TextView minHeight: the view-level minimum holds
-    // (Oli's question box and the course search were 42dp, A7)
-    et.minimumHeight = context.dp(Ui.touch(48))
     addView(et, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         topMargin = context.dp(6)
     })
@@ -498,24 +494,8 @@ fun LinearLayout.btn(text: String, onClick: () -> Unit): Button = btn(text, Emph
 fun LinearLayout.btn(text: String, emphasis: Emphasis, onClick: () -> Unit): Button {
     val b = Button(context)
     b.text = text
-    b.isAllCaps = false
-    b.stateListAnimator = null
-    b.textSize = Type.BODY * Ui.fontScale
-    b.setTypeface(b.typeface, Typeface.BOLD)
-    b.setTextColor(if (emphasis == Emphasis.PRIMARY) onFill(Ui.SIGNAL) else Ui.CYAN)
-    b.background = when (emphasis) {
-        Emphasis.PRIMARY -> rippleBg(Ui.SIGNAL, Ui.SIGNAL, context, Radius.PILL)
-        Emphasis.SECONDARY -> rippleBg(Ui.BAR, Ui.CYAN, context, Radius.PILL)
-        // no fill or edge (sits on any surface); the mask still shows the ripple
-        Emphasis.TERTIARY -> android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(Ui.tint(Ui.CYAN, 60)), null,
-            roundBg(0xFFFFFFFF.toInt(), 0, context, Radius.PILL),
-        )
-    }
+    b.asButton(emphasis)
     b.setOnClickListener { onClick() }
-    // grows with its text: a label that wraps at large text was cut in half by a fixed height (B6)
-    b.minHeight = context.dp(Ui.touch(48)); b.minimumHeight = context.dp(Ui.touch(48))
-    b.setPadding(context.dp(18), context.dp(8), context.dp(18), context.dp(8))
     addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         topMargin = context.dp(10)
     })
@@ -539,7 +519,7 @@ fun LinearLayout.section(title: String, intro: String = "") {
 
 /** One setting: bold name, plain-language explanation, then the input box. */
 fun LinearLayout.setting(title: String, help: String, value: String, hint: String = "", kind: Int = 0): EditText {
-    label(title, Type.BODY_L, Ui.TEXT, 16).setTypeface(null, android.graphics.Typeface.BOLD)
+    label(title, Type.BODY_L, Ui.TEXT, 16).bold()
     label(help, Type.CAPTION, Ui.DIM, 2)
     return field(value, hint, false, kind)
 }
@@ -569,6 +549,22 @@ fun contrast(a: Int, b: Int): Double {
 /** Of two text colours, the one that reads better on [fill]; [usual] on a tie. */
 fun readableOn(fill: Int, usual: Int, other: Int): Int = if (contrast(other, fill) > contrast(usual, fill)) other else usual
 
+/**
+ * "Check now" on a page: the check runs as before, and the words say when it cannot reach your account yet.
+ * [poll] is for tests (WorkManager does not start in them).
+ */
+fun Activity.checkNow(poll: () -> Unit = { Scheduler.checkByHand(this) }) {
+    val p = Prefs(this)
+    val said = when {
+        !p.loggedIn -> "Not logged in"
+        "invalidtoken" in p.lastError -> "Spectrum ended the login. Log in again."
+        !online() -> "No internet connection. The app checks again once you are online."
+        else -> "Checking Spectrum..."
+    }
+    poll()
+    Toast.makeText(this, said, Toast.LENGTH_SHORT).show()
+}
+
 /** [tint] as text on [bg]; [fallback] when it reads under 3:1 (a pale phone-calendar colour). */
 fun tintText(tint: Int, bg: Int, fallback: Int): Int = if (contrast(tint, bg) >= 3.0) tint else fallback
 
@@ -592,8 +588,8 @@ fun routeInk(fill: Int): Int = readableOn(fill or 0xFF000000.toInt(), 0xFFFFFFFF
 /** Text on a fill of any colour (a phone calendar's included): [onAccent] unless the theme's text colour reads better. */
 fun onTint(fill: Int): Int = readableOn(fill, onAccent(), Ui.TEXT)
 
-/** Text on a filled button: deep blue on the pale-blue fill (in both modes), else as [onAccent]. */
-fun onFill(fill: Int): Int = if (fill == Ui.SIGNAL) Ui.HERO_B else onAccent()
+/** Text on a filled button: on-primary on the primary fill, else as [onAccent]. */
+fun onFill(fill: Int): Int = if (fill == Ui.SIGNAL) Ui.pal.onPrimary else onAccent()
 
 /** A selectable chip: filled with the accent when selected, outlined otherwise. */
 fun Context.chip(
@@ -631,6 +627,7 @@ fun Context.chip(
             GradientDrawable().apply { cornerRadius = c.dp(Radius.PILL).toFloat() },
         )
         isClickable = true
+        saysButton()
         setOnClickListener { onClick() }
     }
 }
@@ -658,7 +655,7 @@ fun LinearLayout.segmented(labels: List<String>, selected: Int, onPick: (Int) ->
                 )
             isClickable = true
             isSelected = on
-            contentDescription = l + if (on) ", selected" else ""
+            saysButton()
             setOnClickListener { if (!on) onPick(i) }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
@@ -684,7 +681,9 @@ fun LinearLayout.chips(
     val ctx = context
     val sel = initial.toMutableSet()
     /** More than [perRow] chips wrap onto further rows (0: all on one row). */
-    val per = if (perRow > 0) perRow else labels.size
+    // at large text a long label is cut even at 12sp: two to a row there
+    val crowded = Ui.fontScale * ctx.resources.configuration.fontScale >= 1.3f && labels.any { it.length > 6 }
+    val per = (if (perRow > 0) perRow else labels.size).let { if (crowded) minOf(it, 2) else it }
     val row = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     fun draw() {
         row.removeAllViews()
@@ -701,7 +700,7 @@ fun LinearLayout.chips(
                 // equal-width chips: one line each, a long label shrinks a little instead of wrapping and being
                 // cut off at the chip's bottom ("As the course", "Manual by lecturer")
                 maxLines = 1
-                setAutoSizeTextTypeUniformWithConfiguration(10, (Type.LABEL * Ui.fontScale).toInt().coerceAtLeast(11), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                setAutoSizeTextTypeUniformWithConfiguration(12, (Type.LABEL * Ui.fontScale).toInt().coerceAtLeast(13), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 // the chosen state is spoken, not only shown by colour and bold
                 isSelected = i in sel
                 // isSelected already makes TalkBack say "selected"; only override the spoken name when a fuller one is given
@@ -713,7 +712,7 @@ fun LinearLayout.chips(
         }
         // a short last row keeps the chips the same width as above
         val rest = labels.size % per
-        if (perRow > 0 && rest > 0 && !byLength) repeat(per - rest) { line!!.addView(View(ctx), LinearLayout.LayoutParams(0, 0, 1f).apply { leftMargin = ctx.dp(6) }) }
+        if ((perRow > 0 || crowded) && rest > 0 && !byLength) repeat(per - rest) { line!!.addView(View(ctx), LinearLayout.LayoutParams(0, 0, 1f).apply { leftMargin = ctx.dp(6) }) }
     }
     draw()
     addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -721,6 +720,9 @@ fun LinearLayout.chips(
     })
     return row
 }
+
+/** What TalkBack calls each course colour, in [Palette.course]'s order (the same in every theme, light and dark). */
+private val COLOUR_NAMES = listOf("Teal", "Magenta", "Olive", "Brown", "Blue", "Slate grey", "Rose", "Sage green", "Orange", "Gold")
 
 /**
  * Two rows of round colour swatches, one per palette colour. Returns a function that moves the tick to another index.
@@ -757,7 +759,9 @@ fun LinearLayout.swatches(selected: Int, onPick: (Int) -> Unit): (Int) -> Unit {
                     android.content.res.ColorStateList.valueOf(Ui.tint(onAccent(), 80)), null,
                     GradientDrawable().apply { shape = GradientDrawable.OVAL },
                 )
-                contentDescription = "Colour ${i + 1}" + if (on) ", selected" else ""
+                contentDescription = COLOUR_NAMES.getOrElse(i) { "Colour ${i + 1}" }
+                isSelected = on
+                saysButton()
                 isClickable = true
                 setOnClickListener { cur = i; draw(); onPick(i) }
             }
@@ -782,15 +786,15 @@ class TimeField(private val ctx: Context, minutes: Int, private val onPick: (Int
         textSize = Type.BODY_L * Ui.fontScale
         setTextColor(Ui.TEXT)
         gravity = Gravity.CENTER_VERTICAL
-        minHeight = ctx.dp(48)
+        minHeight = ctx.dp(Ui.touch(48))
         setPadding(ctx.dp(14), 0, ctx.dp(14), 0)
         background = rippleBg(Ui.BAR, Ui.BORDER_STRONG, ctx)
         isClickable = true
         setOnClickListener {
-            TimePickerDialog(ctx, { _, h, m ->
-                set(h * 60 + m)
+            ctx.timePicker(this@TimeField.minutes) {
+                set(it)
                 onPick(this@TimeField.minutes)
-            }, this@TimeField.minutes / 60, this@TimeField.minutes % 60, true).show()
+            }.show()
         }
     }
 
@@ -814,35 +818,40 @@ fun Context.timeField(minutes: Int, onPick: (Int) -> Unit): TimeField = TimeFiel
 /** One tab of the shared bottom bar. */
 class NavTab(val icon: Int, val label: String, val cls: Class<*>, val withDot: Boolean = false)
 
+/** How far Oli's disc stands above the bar, in dp; the page scrolls under this strip. */
+private const val OLI_RAISE = 22
+
 /**
- * The shared bottom navigation bar. [active] is the currently shown tab: it gets a short
- * indicator bar above the icon plus cyan icon/label; the others stay dim until touched
- * (every tab has a ripple, so touch feedback is always visible).
+ * The shared bottom bar: Today, Week, Oli (the raised disc in the middle, wired up by [FloatingOli.attach]), Courses,
+ * Inbox. The active tab has a filled pill behind its icon and a bold label. Settings is the gear in the header.
  */
-fun Activity.bottomNav(active: Class<*>): LinearLayout {
+fun Activity.bottomNav(active: Class<*>): FrameLayout {
     val tabs = listOf(
-        NavTab(R.drawable.ic_home, "Home", MainActivity::class.java),
+        NavTab(R.drawable.ic_home, "Today", MainActivity::class.java),
+        NavTab(R.drawable.ic_timetable, "Week", TimetableActivity::class.java),
         NavTab(R.drawable.ic_courses, "Courses", CoursesActivity::class.java),
-        NavTab(R.drawable.ic_timetable, "Timetable", TimetableActivity::class.java),
-        NavTab(R.drawable.ic_bell, "Notifications", NotificationsActivity::class.java, withDot = true),
-        NavTab(R.drawable.ic_settings, "Settings", SettingsActivity::class.java),
+        NavTab(R.drawable.ic_bell, "Inbox", NotificationsActivity::class.java, withDot = true),
     )
+    val raise = dp(OLI_RAISE)
+    val frame = FrameLayout(this).apply { tag = "navBar"; clipChildren = false; clipToPadding = false }
     val bar = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setBackgroundColor(Ui.BG)
+        setBackgroundColor(Ui.RAISED)
         minimumHeight = dp(64)
-        setPadding(dp(4), dp(2), dp(4), dp(2))
+        setPadding(dp(2), dp(2), dp(2), dp(2))
+        isBaselineAligned = false
     }
+    frame.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = raise })
+    frame.addView(View(this).apply { setBackgroundColor(Ui.BORDER) },
+        FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, outline()).apply { topMargin = raise })
     var dot: View? = null
     val activeIdx = tabs.indexOfFirst { it.cls == active }
-    // one label size for all tabs, reduced only as far as the longest label needs to fit (large text cut "Notifications")
+    // one label size for all: the app's text size (up to 1.4x), shrunk only if the longest would not fit, never under 12sp
     val labelSp = Type.CAPTION * Ui.fontScale
-    // measured with the label's own paint (a bold TextView, as the active tab draws it) and ~8% to spare:
-    // a bare TextPaint came out a little narrower than the drawn label, which cut "Notifications" at large text (B4)
     val probe = TextView(this).apply { textSize = labelSp; setTypeface(typeface, Typeface.BOLD) }.paint
-    val slot = (resources.displayMetrics.widthPixels - dp(8)) / tabs.size.toFloat()
+    val slot = (resources.displayMetrics.widthPixels - dp(4)) / (tabs.size + 1f)
     val fit = minOf(1f, slot / (1.08f * tabs.maxOf { probe.measureText(it.label) }))
+    val sp = maxOf(Type.CAPTION, labelSp * fit)
     fun open(idx: Int) {
         val t = tabs[idx]
         val i = Intent(this, t.cls)
@@ -858,55 +867,60 @@ fun Activity.bottomNav(active: Class<*>): LinearLayout {
     }
     // a sideways swipe on the page opens the neighbouring tab
     (this as? BaseActivity)?.tabSwipe = { dir -> (activeIdx + dir).takeIf { activeIdx >= 0 && it in tabs.indices }?.let { open(it) } }
+    fun label(text: String, strong: Boolean) = TextView(this).apply {
+        this.text = text
+        textSize = sp
+        setTextColor(if (strong) Ui.TEXT else Ui.DIM)
+        if (strong) setTypeface(typeface, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        maxLines = 2   // a very large phone font wraps rather than clips
+    }
+    fun column() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(0, dp(6), 0, dp(6))
+        minimumHeight = dp(Ui.touch(56))
+    }
+    fun cell(v: View) = bar.addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     for ((idx, t) in tabs.withIndex()) {
+        if (idx == 2) cell(column().apply {
+            // under the disc: just its name (the disc itself carries the TalkBack label)
+            addView(View(this@bottomNav), LinearLayout.LayoutParams(1, dp(30)))
+            addView(label("Oli", true).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
+        })
         val isActive = t.cls == active
-        val item = LinearLayout(this).apply {
+        val item = column().apply {
             tag = "nav:" + t.label
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(6), 0, dp(6))
             isClickable = true
             contentDescription = t.label + if (isActive) ", current screen" else ""
-            background = rippleBg(Ui.BG, 0, this@bottomNav, Radius.MD)
+            background = rippleBg(0, 0, this@bottomNav, Radius.MD)
             setOnClickListener { if (!isActive) open(idx) }
         }
-        // short indicator above the active icon (3dp pill, 28dp wide)
-        if (isActive) {
-            item.addView(View(this).apply {
-                background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(if (Ui.dark) Ui.SIGNAL else Ui.CYAN) }
-            }, LinearLayout.LayoutParams(dp(28), dp(4)).apply { bottomMargin = dp(2) })
-        } else {
-            item.addView(View(this), LinearLayout.LayoutParams(dp(28), dp(3)).apply { bottomMargin = dp(3) })
-        }
-        val holder = android.widget.FrameLayout(this)
-        holder.addView(android.widget.ImageView(this).apply {
+        val holder = FrameLayout(this)
+        if (isActive) holder.background = roundBg(Ui.pal.tabPill, Ui.pal.tabPill, this, Radius.PILL)
+        holder.addView(ImageView(this).apply {
             setImageResource(t.icon)
-            setColorFilter(if (isActive) Ui.TEXT else Ui.DIM)
-        }, android.widget.FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+            setColorFilter(if (isActive) Ui.pal.onTabPill else Ui.DIM)
+        }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
         if (t.withDot) {
             dot = View(this).apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.RED) }
                 visibility = View.GONE
             }
-            holder.addView(dot, android.widget.FrameLayout.LayoutParams(dp(10), dp(10), Gravity.TOP or Gravity.END).apply {
-                rightMargin = dp(8)
-            })
+            holder.addView(dot, FrameLayout.LayoutParams(dp(10), dp(10), Gravity.TOP or Gravity.END).apply { rightMargin = dp(10) })
         }
-        item.addView(holder, LinearLayout.LayoutParams(dp(46), dp(28)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        item.addView(TextView(this).apply {
-            text = t.label
-            textSize = labelSp * fit
-            setTextColor(if (isActive) Ui.TEXT else Ui.DIM)
-            if (isActive) setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            maxLines = 1
-            minHeight = dp(16)
-            setPadding(0, dp(2), 0, 0)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        bar.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        item.addView(holder, LinearLayout.LayoutParams(dp(48), dp(28)).apply { bottomMargin = dp(2) })
+        item.addView(label(t.label, isActive), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        cell(item)
     }
-    bar.tag = dot
-    return bar
+    val disc = dp(if (Ui.touchDp > 48) 64 else 58)
+    frame.addView(OwletView(this, disc) { FloatingOli.still(this) }.apply {
+        tag = "guide:ask"
+        contentDescription = "Ask Oli, the assistant"
+        isClickable = true; isFocusable = true
+    }, FrameLayout.LayoutParams(disc, disc, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+    frame.setTag(R.id.nav_dot, dot)
+    return frame
 }
 
 /** A styled dropdown (the same look as the UM-timetable picker). */
@@ -962,73 +976,20 @@ fun Activity.spinner(items: List<String>, selected: Int, onSelect: (Int) -> Unit
     return sp
 }
 
-/** Pull-down-to-refresh for any ScrollView: pull past 120dp at the very top to fire [onRefresh].
- *  Shows a small "pull / release" hint bar that grows with the finger. */
-fun Activity.attachPullToRefresh(sv: ScrollView, onRefresh: () -> Unit) {
-    var startY = 0f
-    var pulling = false
-    var fired = false
-    var hint: TextView? = null
-    var dist = 0f
-    sv.setOnTouchListener { v, ev ->
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                startY = ev.rawY; pulling = sv.scrollY == 0; fired = false; dist = 0f
-                false
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (pulling && !fired) {
-                    if (sv.scrollY > 0) { pulling = false; hint?.let { (it.parent as? ViewGroup)?.removeView(it) }; return@setOnTouchListener false }
-                    dist = ev.rawY - startY
-                    if (dist < 0) {
-                        // going up is a scroll, not a pull: hand it to the page (this used to freeze pages at the top)
-                        pulling = false
-                        hint?.let { (it.parent as? ViewGroup)?.removeView(it) }
-                        hint = null
-                        return@setOnTouchListener false
-                    }
-                    if (dist > dp(24)) {
-                        v.parent?.requestDisallowInterceptTouchEvent(true)
-                        if (hint == null) {
-                            hint = TextView(this).apply {
-                                gravity = Gravity.CENTER
-                                textSize = Type.CAPTION * Ui.fontScale
-                                setTextColor(Ui.CYAN)
-                                minHeight = dp(36)
-                            }
-                            (v.parent as? ViewGroup)?.addView(hint, 0, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(0)))
-                        }
-                        hint?.text = if (dist > dp(120)) "Release to check Spectrum" else "Pull down to check…"
-                        hint?.layoutParams = (hint?.layoutParams ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0)).also { it.height = (dist * 0.5f).toInt().coerceAtMost(dp(60)) }
-                        hint?.requestLayout()
-                    }
-                    return@setOnTouchListener true   // consume while pulling so the list does not fight
-                }
-                false
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (pulling && !fired && dist > dp(120)) {
-                    fired = true
-                    onRefresh()
-                }
-                pulling = false
-                hint?.let { h ->
-                    h.animate().alpha(0f).setDuration(250).withEndAction { (h.parent as? ViewGroup)?.removeView(h) }.start()
-                }
-                hint = null
-                false
-            }
-            else -> false
-        }
-    }
-}
-
-/** The unread dot on the bar's bell tab; returns null if this page's bar has no bell. */
-fun LinearLayout.navBellDot(): View = tag as? View ?: View(this.context)
+/** The unread dot on the bar's Inbox tab. */
+fun View.navBellDot(): View = getTag(R.id.nav_dot) as? View ?: View(context)
 
 /** Standard top divider + nav bar, added to a page column (the weighted-content pattern). */
+/** How long the undo bar stays: the phone's "time to take action" setting, never under 6 s. */
+private fun Context.undoMillis(): Long {
+    val am = getSystemService(android.view.accessibility.AccessibilityManager::class.java) ?: return 6000L
+    return if (Build.VERSION.SDK_INT >= 29) am.getRecommendedTimeoutMillis(6000,
+        android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS or android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT).toLong()
+    else if (am.isTouchExplorationEnabled) 20_000L else 6000L
+}
+
 /**
- * A bar above the bottom navigation: "[message]   UNDO". Disappears after 6 s; tapping Undo runs [onUndo].
+ * A bar above the bottom navigation: "[message]   UNDO". Disappears after 6 s (longer for accessibility, [undoMillis]); tapping Undo runs [onUndo].
  * Used right after Hide / Remove instead of a confirm dialog and "restore it from Settings".
  */
 fun Activity.undoBar(message: String, onUndo: () -> Unit) {
@@ -1039,11 +1000,11 @@ fun Activity.undoBar(message: String, onUndo: () -> Unit) {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(16), dp(4), dp(4), dp(4))
-        background = roundBg(if (Ui.dark) 0xFFE8EAF0.toInt() else 0xFF2A2F3A.toInt(), 0, this@undoBar, Radius.MD)
+        background = roundBg(Ui.TEXT, 0, this@undoBar, Radius.MD)
         elevation = dp(6).toFloat()
         isClickable = true   // the bar itself swallows taps meant for the list behind it
     }
-    val fg = if (Ui.dark) 0xFF12151C.toInt() else 0xFFFFFFFF.toInt()
+    val fg = Ui.BG
     bar.addView(TextView(this).apply {
         text = message
         textSize = Type.BODY * Ui.fontScale
@@ -1054,7 +1015,7 @@ fun Activity.undoBar(message: String, onUndo: () -> Unit) {
     bar.addView(TextView(this).apply {
         text = "UNDO"
         textSize = Type.BODY * Ui.fontScale
-        setTextColor(if (Ui.dark) Ui.HERO_B else 0xFF7CC4F5.toInt())
+        setTextColor(Ui.set.of(!Ui.dark, false).primary)   // the other mode's, on the inverted bar
         setTypeface(typeface, Typeface.BOLD)
         gravity = Gravity.CENTER
         minHeight = dp(Ui.touch(48)); minWidth = dp(Ui.touch(64))
@@ -1063,10 +1024,10 @@ fun Activity.undoBar(message: String, onUndo: () -> Unit) {
         setOnClickListener { bar.removeCallbacks(dismiss); root.removeView(bar); onUndo() }
     })
     root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
-        setMargins(dp(12), 0, dp(12), dp(88))   // clear of the bottom navigation
+        setMargins(dp(12), 0, dp(12), (root.findViewWithTag<View>("navBar")?.height ?: dp(72)) + dp(12))   // clear of the bottom navigation
     })
     bar.announceForAccessibility("$message. Undo available.")
-    bar.postDelayed(dismiss, 6000)
+    bar.postDelayed(dismiss, undoMillis())
 }
 
 /**
@@ -1086,53 +1047,38 @@ fun Activity.askBatteryUnrestricted() {
 fun Context.batteryUnrestricted(): Boolean =
     getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
 
-fun Activity.addNavBar(page: LinearLayout, active: Class<*>) {
-    page.addView(View(this).apply { setBackgroundColor(Ui.BORDER) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
-    page.addView(bottomNav(active), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+fun Activity.addNavBar(page: LinearLayout, active: Class<*>): FrameLayout {
+    val bar = bottomNav(active)
+    // pulled up over the page's last strip, so only Oli's disc stands above the bar
+    page.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = -dp(OLI_RAISE) })
+    return bar
 }
 
 
 // ---------------------------------------------------------------- floating toolbox (all tabs)
 
-/** Tabs: the floating "back to top" button (the toolbox itself is the Aa in the header, see [headerRow]). */
+/** Tabs: the floating "back to top" button (bottom-right, above the bar) and Oli in the bar. */
 fun Activity.attachToolbox(root: FrameLayout, scroll: ScrollView? = null) {
-    // where the old floating Aa sat; "back to top" keeps that corner, just above the bottom bar
-    val fabLp = FrameLayout.LayoutParams(dp(Ui.touch(48)), dp(Ui.touch(48)), Gravity.BOTTOM or Gravity.END).apply {
-        rightMargin = dp(14); bottomMargin = dp(78) - dp(Ui.touch(48)) - dp(10)
-    }
-    // "back to top" ↑ sits just above Aa as one group: it follows Aa when dragged and only shows
-    // once the page is scrolled down about a screen
-    val upSize = dp(Ui.touch(44))
+    val upSize = dp(Ui.touch(48))
     val up = ImageView(this).apply {
         setImageResource(R.drawable.ic_arrow_up)
         setColorFilter(Ui.CYAN)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
-        setPadding(dp(10), dp(10), dp(10), dp(10))
-        background = rippleBg(Ui.BAR, Ui.CYAN, this@attachToolbox, Radius.PILL)
+        setPadding(dp(12), dp(12), dp(12), dp(12))
+        background = rippleBg(Ui.RAISED, Ui.CYAN, this@attachToolbox, Radius.PILL)
         contentDescription = "Back to top"
+        tag = "toTop"
         elevation = dp(6).toFloat()
         visibility = View.GONE
         alpha = 0f
     }
-    val upLp = FrameLayout.LayoutParams(upSize, upSize, Gravity.BOTTOM or Gravity.END)
-    // where the floating owlet is (null = hidden): "back to top" sits just above it, on its side
-    var owl: Triple<Boolean, Int, Int>? = null
-    fun sync() {
-        val o = owl
-        if (o != null) {
-            upLp.gravity = Gravity.BOTTOM or (if (o.first) Gravity.END else Gravity.START)
-            upLp.rightMargin = dp(14) + (o.third - upSize) / 2; upLp.leftMargin = upLp.rightMargin
-            upLp.bottomMargin = o.second + o.third + dp(10)
-        } else {
-            upLp.gravity = Gravity.BOTTOM or Gravity.END
-            upLp.rightMargin = fabLp.rightMargin + (fabLp.width - upSize) / 2
-            upLp.bottomMargin = fabLp.bottomMargin + fabLp.height + dp(10)
-        }
-        if (up.parent != null) root.updateViewLayout(up, upLp)
-    }
-    sync()
+    val upLp = FrameLayout.LayoutParams(upSize, upSize, Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(14); bottomMargin = dp(80) }
     root.addView(up, upLp)
-    FloatingOli.attach(this, root) { owl = it; sync() }
+    root.findViewWithTag<View>("navBar")?.addOnLayoutChangeListener { bar, _, _, _, _, _, _, _, _ ->
+        val m = bar.height - dp(OLI_RAISE) + dp(12)
+        if (upLp.bottomMargin != m) { upLp.bottomMargin = m; up.post { up.requestLayout() } }
+    }
+    FloatingOli.attach(this, root)
     // after the header toggle: back where the page was, and say what changed
     Ui.keepScroll?.let { y -> Ui.keepScroll = null; scroll?.post { scroll.scrollTo(0, y) } }
     Ui.afterRecreate?.let { said -> Ui.afterRecreate = null; root.post { root.announceForAccessibility(said); Toast.makeText(this, said, Toast.LENGTH_LONG).show() } }
@@ -1170,6 +1116,7 @@ fun Activity.showQuickSheet(root: FrameLayout, fabLp: FrameLayout.LayoutParams) 
                 roundBg(0xFFFFFFFF.toInt(), 0, this@showQuickSheet, Radius.SM),
             )
             contentDescription = desc + if (value.isNotEmpty()) ": $value" else ""
+            saysButton()
             setOnClickListener { onTap() }
         }
         r.addView(ImageView(this).apply {
@@ -1203,6 +1150,7 @@ fun Activity.showQuickSheet(root: FrameLayout, fabLp: FrameLayout.LayoutParams) 
                 roundBg(0xFFFFFFFF.toInt(), 0, this@showQuickSheet, Radius.PILL),
             )
             contentDescription = actionDesc
+            saysButton()
             setOnClickListener { onAction() }
         })
         sheet.addView(h)
@@ -1229,11 +1177,13 @@ fun Activity.showQuickSheet(root: FrameLayout, fabLp: FrameLayout.LayoutParams) 
     row(R.drawable.ic_text_size, "Text size", listOf("Normal", "Large", "Extra large")[p.textScale],
         desc = "Text size, tap to change") {
         p.textScale = (p.textScale + 1) % 3
+        Ui.reopenToolbox = "Text size: " + listOf("normal", "large", "extra large")[p.textScale]
         recreate()
     }
     row(R.drawable.ic_palette, "High contrast", if (p.highContrast) "On" else "Off",
         desc = "High contrast, tap to change") {
         p.highContrast = !p.highContrast
+        Ui.reopenToolbox = "High contrast: " + if (p.highContrast) "on" else "off"
         recreate()
     }
     row(R.drawable.ic_settings, "More appearance settings") {
@@ -1271,7 +1221,7 @@ fun Activity.showQuickSheet(root: FrameLayout, fabLp: FrameLayout.LayoutParams) 
     val sheetBox = ScrollView(this).apply {
         tag = "quicksheet"
         isVerticalScrollBarEnabled = false
-        background = roundBg(Ui.RAISED, Ui.RAISED_BORDER, this@showQuickSheet, Radius.LG)
+        background = roundBg(Ui.RAISED, Ui.RAISED_BORDER, this@showQuickSheet, Radius.MD)
         elevation = dp(8).toFloat()
         clipToOutline = true
         addView(sheet)
@@ -1279,7 +1229,7 @@ fun Activity.showQuickSheet(root: FrameLayout, fabLp: FrameLayout.LayoutParams) 
 
     val dim = View(this).apply {
         tag = "quicksheetdim"
-        setBackgroundColor(0x66000000)
+        setBackgroundColor(Ui.tint(Ui.pal.scrim, 0x8C))
         elevation = dp(7).toFloat()
     }
     dim.setOnClickListener { closeQuickSheet(root) }
@@ -1318,6 +1268,135 @@ fun Activity.showQuickSheet(root: FrameLayout, fabLp: FrameLayout.LayoutParams) 
 fun Activity.closeQuickSheet(root: FrameLayout) {
     root.findViewWithTag<View>("quicksheet")?.let { root.removeView(it) }
     root.findViewWithTag<View>("quicksheetdim")?.let { root.removeView(it) }
+}
+
+// ---------------------------------------------------------------- bottom sheets (a class, a deadline)
+
+/** [col] as a bottom sheet floating 12dp off the sides and the gesture bar, at most 85% of the screen; then it scrolls. */
+fun Activity.showSheet(col: LinearLayout): android.app.AlertDialog {
+    col.setPadding(dp(18), dp(16), dp(18), dp(8))
+    col.clipToPadding = false   // the rows reach a little into the side padding
+    val box = object : ScrollView(this) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val cap = (resources.displayMetrics.heightPixels * 0.85f).toInt()
+            val room = View.MeasureSpec.getSize(heightMeasureSpec)   // 0 = no limit given
+            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(if (room in 1 until cap) room else cap, View.MeasureSpec.AT_MOST))
+        }
+    }.apply {
+        background = roundBg(Ui.RAISED, Ui.RAISED_BORDER, this@showSheet, Radius.SHEET)
+        clipToOutline = true
+        addView(col)
+    }
+    val dlg = this.appDialog().setView(box).create()
+    dlg.show()
+    dlg.window?.apply {
+        setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+        addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        setDimAmount(0.55f)
+        setGravity(Gravity.BOTTOM)
+        // a smaller, raised window rather than padding, so a tap beside the sheet still closes it
+        attributes = attributes.apply {
+            width = resources.displayMetrics.widthPixels - dp(24)
+            height = android.view.WindowManager.LayoutParams.WRAP_CONTENT
+            y = dp(12)
+        }
+    }
+    return dlg
+}
+
+/**
+ * One row of a sheet: icon, title and one short line, no box. Without [onTap] it only says something.
+ * [onEdit] adds a pencil of its own at the end, read out as [editSaid], in one frame with the row.
+ */
+fun LinearLayout.sheetRow(
+    icon: Int, title: String, sub: String = "",
+    editSaid: String = "", onEdit: (() -> Unit)? = null, onTap: (() -> Unit)?,
+) {
+    val ctx = context
+    val main = LinearLayout(ctx).apply {
+        tag = "sheetRow"
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = ctx.dp(Ui.touch(48))
+        setPadding(ctx.dp(8), ctx.dp(6), ctx.dp(8), ctx.dp(6))
+        isFocusable = true
+        if (onTap != null) {
+            pressRipple(if (onEdit != null) Radius.MD else Radius.SM)
+            saysButton()
+            setOnClickListener { onTap() }
+        }
+    }
+    main.addView(ImageView(ctx).apply {
+        setImageResource(icon)
+        setColorFilter(Ui.CYAN)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }, LinearLayout.LayoutParams(ctx.dp(22), ctx.dp(22)).apply { rightMargin = ctx.dp(14) })
+    main.addView(LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(ctx.tv(title, Type.BODY_L, Ui.TEXT, true))
+        if (sub.isNotEmpty()) addView(ctx.tv(sub, Type.LABEL, Ui.DIM))
+    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    val row = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        isBaselineAligned = false
+    }
+    row.addView(main, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    if (onEdit != null) {
+        // one frame round the row and its pencil, so it is plain what the pencil changes
+        row.background = roundBg(0, Ui.BORDER, ctx, Radius.MD)
+        row.addPencil(Ui.BORDER, Ui.DIM, editSaid, Radius.MD, onEdit)
+        if (onEdit === onTap) {
+            main.contentDescription = listOf(editSaid, sub).filter { it.isNotEmpty() }.joinToString(". ")
+            row.getChildAt(row.childCount - 1).apply { isFocusable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        }
+    }
+    // the margins let the press highlight and the frame sit out in the sheet's padding, the text stays in line
+    addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        leftMargin = -ctx.dp(8)
+        rightMargin = -ctx.dp(8)
+        if (onEdit != null) { topMargin = ctx.dp(4); bottomMargin = ctx.dp(4) }   // two frames never touch
+    })
+}
+
+/** The end of a framed button or row: a thin upright [line], then the pencil with its own tap and its own words. */
+fun LinearLayout.addPencil(line: Int, ink: Int, said: String, radius: Int, onEdit: () -> Unit) {
+    val ctx = context
+    addView(View(ctx).apply { setBackgroundColor(line) },
+        LinearLayout.LayoutParams(maxOf(1, ctx.dp(1)), ViewGroup.LayoutParams.MATCH_PARENT))
+    addView(ImageButton(ctx).apply {
+        setImageResource(R.drawable.ic_edit)
+        setColorFilter(ink)
+        scaleType = ImageView.ScaleType.CENTER_INSIDE
+        setPadding(ctx.dp(15), ctx.dp(15), ctx.dp(15), ctx.dp(15))   // an 18dp pencil in the 48dp button
+        minimumHeight = ctx.dp(Ui.touch(48))
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(Ui.tint(ink, 60)), null,
+            roundBg(0xFFFFFFFF.toInt(), 0, ctx, radius),
+        )
+        contentDescription = said
+        setOnClickListener { onEdit() }
+    }, LinearLayout.LayoutParams(ctx.dp(Ui.touch(48)), ViewGroup.LayoutParams.MATCH_PARENT))
+}
+
+/** [main] and its pencil in one frame, so it is plain what the pencil changes. */
+fun Context.withPencil(main: TextView, emphasis: Emphasis, accent: Int, said: String, onEdit: () -> Unit): LinearLayout {
+    main.background = null   // the frame draws it
+    return LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        isBaselineAligned = false
+        background = roundBg(if (emphasis == Emphasis.PRIMARY) accent else 0, accent, context)
+        // the weight lets the word wrap before the pencil is pushed out of the frame
+        addView(main, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addPencil(main.currentTextColor, main.currentTextColor, said, Radius.SM, onEdit)
+    }
+}
+
+/** The one thin line in a sheet, between "go somewhere" and "change something". */
+fun LinearLayout.sheetDivider() {
+    addView(View(context).apply { setBackgroundColor(Ui.pal.divider) },
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(1, context.dp(1))).apply {
+            topMargin = context.dp(6); bottomMargin = context.dp(6)
+        })
 }
 
 /** Opens [url] in the browser (an "app:" link acts inside the app); a phone with no browser gets a short message. */
@@ -1389,7 +1468,7 @@ fun Activity.foldCard(title: String, icon: Int, key: String, iconDrawable: andro
     val ctx = this
     val card = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
-        background = roundBg(Ui.BAR, Ui.BORDER, ctx, Radius.LG)
+        background = roundBg(Ui.BAR, Ui.BORDER, ctx, Radius.MD)
     }
     val head = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -1397,7 +1476,7 @@ fun Activity.foldCard(title: String, icon: Int, key: String, iconDrawable: andro
         minimumHeight = dp(Ui.touch(56))
         setPadding(dp(14), dp(6), dp(10), dp(6))
         isClickable = true
-        background = rippleBg(0, 0, ctx, Radius.LG)
+        background = rippleBg(0, 0, ctx, Radius.MD)
     }
     head.addView(ImageView(ctx).apply {
         if (iconDrawable != null) setImageDrawable(iconDrawable) else { setImageResource(icon); setColorFilter(Ui.CYAN) }

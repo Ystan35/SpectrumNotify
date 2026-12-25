@@ -185,7 +185,7 @@ class WhereToActivity : BaseActivity() {
         return android.widget.ImageView(this).apply {
             setImageResource(if (f.osmValue in setOf("restaurant", "fast_food", "cafe", "food_court")) R.drawable.lk_food else R.drawable.lk_map)
             setColorFilter(ink); val pad = dp(7); setPadding(pad, pad, pad, pad)
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(bg) }
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(Radius.SM).toFloat(); setColor(bg) }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
     }
@@ -280,7 +280,7 @@ class WhereToActivity : BaseActivity() {
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(16))
-            background = roundBg(Ui.RAISED, Ui.RAISED_BORDER, this@WhereToActivity, Radius.LG)
+            background = roundBg(Ui.RAISED, Ui.RAISED_BORDER, this@WhereToActivity, Radius.MD)
         }
         val photo = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP; visibility = View.GONE; clipToOutline = true

@@ -1,7 +1,6 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("com.google.gms.google-services")
 }
 
 android {
@@ -12,8 +11,8 @@ android {
         applicationId = "my.spectrum.notify"
         minSdk = 26
         targetSdk = 34
-        versionCode = 119
-        versionName = "0.47.0"
+        versionCode = 126
+        versionName = "0.52.0"
     }
 
     signingConfigs {
@@ -76,7 +75,6 @@ dependencies {
     // lecturers' links open in an in-app browser tab (Custom Tabs, R12)
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
-    implementation("com.google.firebase:firebase-messaging:24.0.0")
     // OpenStreetMap map on the Shuttle screen (no API key; tiles from openstreetmap.org)
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     // the assistant's on-device model (assets/assistant.tflite, trained in tools/assistant)

@@ -12,7 +12,6 @@ import org.json.JSONObject
 import android.graphics.Typeface
 import android.view.MotionEvent
 import kotlin.math.abs
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -31,7 +30,6 @@ import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -41,43 +39,50 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Home screen for students: greeting, "up next" class with countdown and Join button, and deadlines coming up (reminders only).
- * Bottom bar: courses, timetable, notifications (bell), settings. The notification history is in NotificationsActivity;
- * the profile (login) is a section of Settings.
+ * Home ("Today"): the day as one line. Classes and events hang off a time rail with a "now" line; the next class is a
+ * card with its leave-by time and buttons; then the To do card (every deadline, TodoCard.kt), the next day's classes
+ * and your events.
+ * The order is worked out by [DayLine.arrange]. Settings (and the login there) is the gear in the header.
  */
 class MainActivity : BaseActivity() {
     companion object {
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+        /** A course id (Long): open the question about that course's note (NoteCard.kt). The notification sends it. */
+        const val EXTRA_NOTE = "note"
+        /** The To do widget's "+": open the add window. */
+        const val EXTRA_ADD_TODO = "addTodo"
     }
 
     internal lateinit var p: Prefs
     internal val setup = SetupState()
-    private lateinit var scroll: ScrollView
+    internal lateinit var scroll: ScrollView
     private lateinit var content: LinearLayout
     private lateinit var greetTitle: TextView
     private lateinit var greetSub: TextView
     private lateinit var syncLabel: TextView
     private lateinit var refreshBtn: ImageButton
     internal lateinit var setupBox: LinearLayout
-    private lateinit var heroBox: LinearLayout
+    private lateinit var heroBox: LinearLayout   // the day line down to the next class
+    private lateinit var restBox: LinearLayout   // what comes after it today
+    private lateinit var noteCard: NoteCard      // a lecturer's note to answer, between the two
+    private lateinit var nextBox: LinearLayout   // the next day with classes, below the To do card
     internal lateinit var whatsNewBox: LinearLayout
     internal var whatsNewSig = "-"
-    private lateinit var dueSection: LinearLayout
-    private lateinit var dueFold: Fold
+    private lateinit var todoSection: LinearLayout
+    private lateinit var todoFold: Fold
     private lateinit var eventsFold: Fold
     /** The Get set up card's fold, while the card shows (SetupGuide). */
     internal var setupFold: Fold? = null
-    private lateinit var dueRow: LinearLayout
+    private lateinit var todoList: LinearLayout
     private lateinit var eventsSection: LinearLayout
     private lateinit var eventsList: LinearLayout
-    private lateinit var navBar: LinearLayout
     private lateinit var bellDot: View
-    private var themeBtn: ImageButton? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var heroSig = ""
-    private var dueSig = ""
+    private var todoSig = ""
+    private var eventsSig = ""
     private var ov = Checker.Overview(emptyList(), emptyList())
     internal var ovAt = 0L
     private var entries: List<NotifyLog.Entry> = emptyList()
@@ -85,26 +90,28 @@ class MainActivity : BaseActivity() {
     private var refreshing = false
     /** The header toggle redraws the page; a running check would be lost, so it waits. */
     fun isRefreshing() = refreshing
-    private var refreshStart = 0L
-    private var refreshBase = 0L
+    private lateinit var pull: PullLayout
     private var spin: ObjectAnimator? = null
     private lateinit var refreshBar: android.widget.ProgressBar
     private var skelAnim: ObjectAnimator? = null
     private var wasLoading = false
     /** Logged in, but the first check has not finished yet: Home has nothing to show. */
     private fun firstLoad() = p.loggedIn && p.lastRunTs == 0L && p.lastError.isEmpty()
-    private var heroClasses: List<Checker.ClassItem> = emptyList()
-    private var heroPos = 0
-    private var heroDragging = false
-    private var onSlide: ((Int) -> Unit)? = null
+    /** "3 earlier today" opened. */
+    private var showEarlier = false
+    /** The day line's words and bar that move with the clock; refreshed in place, so TalkBack keeps its place. */
+    private val ticks = ArrayList<(Long) -> Unit>()
 
-    /** While a refresh runs, look for its result every second (the 30 s ticker is far too slow). */
-    private val refreshWatch = object : Runnable {
-        override fun run() {
-            if (!refreshing) return
-            if (checkRefreshDone()) render() else handler.postDelayed(this, 1000)
+    private fun <V : TextView> V.ticking(now: Long, words: (Long) -> String): V {
+        text = words(now)
+        ticks.add { t ->
+            val w = words(t)
+            if (text.toString() != w) { text = w }
         }
+        return this
     }
+    /** The now line draws itself once per visit. */
+    private var drawNow = true
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -121,6 +128,8 @@ class MainActivity : BaseActivity() {
         applyBars()
         // the notification permission is asked from the "Get set up" card, with the reason shown first
         buildUi()
+        // rebuilt by Android: the widget's "+" was tapped long ago
+        if (savedInstanceState != null) intent.removeExtra(EXTRA_ADD_TODO)
         handleIntent(intent)
         // auto-detect courses + Occ on open when data is stale; it reads the login token from the encrypted store,
         // which can take seconds to unlock on a slow phone, so not on the main thread
@@ -134,6 +143,12 @@ class MainActivity : BaseActivity() {
         handleIntent(intent)
     }
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (::noteCard.isInitialized) noteCard.touched()
+        SeasonScene.touched()   // wakes the header's scene from its rest
+    }
+
     override fun onResume() {
         super.onResume()
         recreateIfLookChanged()
@@ -141,9 +156,12 @@ class MainActivity : BaseActivity() {
         Timetable.migrateAttPins(this)
         if (Timetable.syncOccs(this).isNotEmpty()) Timetable.changed(this)
         ovAt = 0L
-        java.time.LocalDate.now(zone()).let { PhoneCalendar.refresh(this, it, it.plusDays(7), force = true) { dueSig = ""; render() } }
+        heroSig = ""
+        todoSig = ""   // a course may have been renamed in Courses
+        drawNow = true
+        java.time.LocalDate.now(zone()).let { PhoneCalendar.refresh(this, it, it.plusDays(7), force = true) { todoSig = ""; render() } }
         handler.post(ticker)
-        if (refreshing) handler.post(refreshWatch)
+        pull.sync()
         // the Occ dialog was still open when the screen was rebuilt (you switched apps): bring it back, picks kept
         if (getSharedPreferences("health", MODE_PRIVATE).getBoolean(semFlag("occDialogOpen"), false)) confirmOccDialog(manual = true)
         else confirmOccDialog()
@@ -164,7 +182,6 @@ class MainActivity : BaseActivity() {
     }
 
     override fun onPause() {
-        handler.removeCallbacks(refreshWatch)
         super.onPause()
         handler.removeCallbacks(ticker)
     }
@@ -179,34 +196,37 @@ class MainActivity : BaseActivity() {
     }
 
     // ------------------------------------------------------------ layout
-    private fun buildUi() {
+    internal fun buildUi() {
         val root = FrameLayout(this).apply { setBackgroundColor(Ui.BG) }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, dp(16), dp(16))
+            setPadding(dp(20), dp(8), dp(20), dp(80))   // the last row scrolls clear of Oli and "back to top"
         }
         scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             addView(content)
         }
-        attachPullToRefresh(scroll) { startRefresh() }
         // scrollable column, bottom bar pinned under it (weighted heights so scrolling works)
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // the page scrolls under the floating What's new note (whatsNewBox, added once it exists below)
         val scrollHolder = FrameLayout(this)
-        scrollHolder.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        pull = PullLayout(this, scroll)
+        scrollHolder.addView(pull, FrameLayout.LayoutParams(MATCH, MATCH))
         page.addView(scrollHolder, lp(MATCH, 0, 1f))
 
         // app title row: THE shared header (same implementation as every page)
-        // the greeting is the page title, in the same header as every tab (toolbox + theme switch at its end)
+        // the date is the page title, in the same header as every tab (toolbox, theme switch and Settings at its end)
         val topRow = headerRow("", toolbox = true)
-        themeBtn = topRow.findViewWithTag("themeBtn")
-        greetTitle = topRow.findViewWithTag<TextView>("headerTitle").apply { textSize = Type.DISPLAY * Ui.fontScale }
+        greetTitle = topRow.findViewWithTag<TextView>("headerTitle").apply {
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(16, (Type.HEADLINE * Ui.fontScale).toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
         // pinned above the scrolling page, like every other tab's header (it used to scroll away)
-        topRow.setPadding(dp(16), dp(10), dp(8), dp(6))
-        page.addView(topRow, 0, lp(MATCH, WRAP))
+        topRow.setPadding(dp(20), dp(10), dp(8), dp(6))
+        // a season theme puts its drawing behind the date (Home only; the other tabs stay flat)
+        page.addView(seasonHeader(topRow), 0, lp(MATCH, WRAP))
 
-        // date and sync state under it, with the refresh button; no card of their own
+        // greeting and sync state under it, with the refresh button; no card of their own
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -221,7 +241,10 @@ class MainActivity : BaseActivity() {
             tag = "guide:refresh"
             setImageResource(R.drawable.ic_refresh)
             setColorFilter(Ui.CYAN)
-            background = rippleBg(Ui.BG, Ui.BORDER, this@MainActivity, Radius.PILL)
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Ui.tint(Ui.CYAN, 60)), null,
+                roundBg(0xFFFFFFFF.toInt(), 0, this@MainActivity, Radius.PILL),
+            )
             contentDescription = "Check Spectrum now"
             setOnClickListener { startRefresh() }
         }
@@ -239,28 +262,32 @@ class MainActivity : BaseActivity() {
         // after an update, once: a small note floating above the bottom bar (WhatsNew.kt, R1); empty the rest of the time
         whatsNewBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        // the next class leads; the setup guide comes after it (it used to push the class below the fold)
-        heroBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "guide:hero" }
+        // the day line
+        heroBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(heroBox, lp(MATCH, WRAP))
+        noteCard = NoteCard(this, { ovAt = 0L; heroSig = ""; todoSig = ""; render() })
+        content.addView(noteCard.box, lp(MATCH, WRAP))
+        restBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(restBox, lp(MATCH, WRAP))
 
-        setupBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(setupBox, lp(MATCH, WRAP))   // its gap lives on the card, so an empty box adds none
-
-        // deadlines strip
-        dueSection = LinearLayout(this).apply {
+        // right after today's last stop: what there is to do, and the deadlines further off
+        todoSection = LinearLayout(this).apply {
             tag = "guide:due"
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
         // folds like the Settings cards, with a one-line summary (R2)
-        dueFold = foldCard("Due soon", R.drawable.ic_timer, "due") { render() }
-        dueSection.addView(dueFold.card, lp(MATCH, WRAP).apply { topMargin = dp(16) })
-        dueRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        dueFold.body.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(dueRow)
-        })
-        content.addView(dueSection, lp(MATCH, WRAP))
+        todoFold = foldCard("To do", R.drawable.ic_check, "todo") { render() }
+        todoSection.addView(todoFold.card, lp(MATCH, WRAP).apply { topMargin = dp(16) })
+        todoList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        todoFold.body.addView(todoList)
+        content.addView(todoSection, lp(MATCH, WRAP))
+
+        nextBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(nextBox, lp(MATCH, WRAP))
+        // the setup guide comes after the day (it used to push the class below the fold)
+        setupBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(setupBox, lp(MATCH, WRAP))   // its gap lives on the card, so an empty box adds none
 
         // user-created events, next 7 days: a simple list, tap to edit
         eventsSection = LinearLayout(this).apply {
@@ -277,80 +304,41 @@ class MainActivity : BaseActivity() {
             leftMargin = dp(12); rightMargin = dp(12); bottomMargin = dp(12)
         })
 
-        // shared bottom nav; keep a reference to the bell dot for the unread marker
-        navBar = bottomNav(MainActivity::class.java)
-        bellDot = navBar.navBellDot()
-        page.addView(View(this).apply { setBackgroundColor(Ui.BORDER) }, lp(MATCH, 1))
-        page.addView(navBar, lp(MATCH, WRAP))
+        // shared bottom bar; keep a reference to the Inbox dot for the unread marker
+        bellDot = addNavBar(page, MainActivity::class.java).navBellDot()
         root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        // floating toolbox group (Aa + back to top); Home used to add a second, older Aa on top of it
+        // "back to top" and Oli in the bar
         attachToolbox(root, scroll)
         setContentView(root)
+        topRow.findViewWithTag<View>("headerTitle").accessibilityDelegate = pull.refreshAction()
+        pull.onChange = { render() }
     }
 
     // ------------------------------------------------------------ refresh button
     private fun startRefresh() {
-        if (!p.loggedIn) {
-            startActivity(Intent(this, SettingsActivity::class.java))
-            return
-        }
-        if ("invalidtoken" in p.lastError) {
-            startActivity(Intent(this, LoginWebActivity::class.java))
-            return
-        }
-        if (refreshing) return
-        if (Checker.inQuiet(java.time.ZonedDateTime.now(zone()), p)) {
-            Toast.makeText(this, "Quiet hours (${p.quietStart}:00–${p.quietEnd}:00): checks are paused until they end.", Toast.LENGTH_LONG).show()
-            return
-        }
-        val online = try { getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork != null } catch (_: Exception) { true }
-        if (!online) {
-            Toast.makeText(this, "No internet connection. The app checks again once you are online.", Toast.LENGTH_LONG).show()
-            return
-        }
-        refreshing = true
-        refreshStart = System.currentTimeMillis()
-        refreshBase = lastAttempt()
-        spin = ObjectAnimator.ofFloat(refreshBtn, View.ROTATION, 0f, 360f).apply {
-            duration = 900
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            start()
-        }
-        refreshBar.visibility = View.VISIBLE
-        syncLabel.text = "● Checking Spectrum…"; syncLabel.setTextColor(Ui.CYAN)
-        Scheduler.pollNow(this)
-        handler.removeCallbacks(refreshWatch)
-        handler.postDelayed(refreshWatch, 1000)
+        pull.check()
     }
 
-    /** When the background check last finished (success or failure), written by Checker.run. */
-    private fun lastAttempt(): Long = getSharedPreferences("health", MODE_PRIVATE).getLong("lastAttemptMs", 0L)
-
-    /** True when a running refresh just ended: stops the spinner, reloads the data, says how it went. */
-    private fun checkRefreshDone(): Boolean {
-        if (!refreshing) return false
-        val changed = lastAttempt() != refreshBase
-        val timedOut = System.currentTimeMillis() - refreshStart > 45000
-        if (!changed && !timedOut) return false
-        refreshing = false
-        handler.removeCallbacks(refreshWatch)
+    /** Home's button, bar and line follow the check every page shares ([PullCheck]). True when one just ended. */
+    private fun syncRefresh(): Boolean {
+        val running = PullCheck.running(this)
+        if (running == refreshing) return false
+        refreshing = running
+        if (running) {
+            if (!animationsOff()) spin = ObjectAnimator.ofFloat(refreshBtn, View.ROTATION, 0f, 360f).apply {
+                duration = 900
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                start()
+            }
+            return false
+        }
         spin?.cancel()
         refreshBtn.rotation = 0f
         ovAt = 0L
         heroSig = ""
-        dueSig = ""
-        try { NextClassWidget.updateAll(this) } catch (_: Exception) { }
-        Toast.makeText(
-            this,
-            when {
-                !changed -> "Still checking in the background"
-                p.lastError.isEmpty() -> "Up to date"
-                else -> "Could not reach Spectrum"
-            },
-            Toast.LENGTH_SHORT,
-        ).show()
+        todoSig = ""
         return true
     }
 
@@ -360,18 +348,13 @@ class MainActivity : BaseActivity() {
         bellDot.visibility = if (unread) View.VISIBLE else View.GONE
     }
 
-    /** Sun/moon on the title row: shows what a tap switches to. */
-    private fun updateThemeBtn() {
-        themeBtn?.setImageResource(if (Ui.dark) R.drawable.ic_sun else R.drawable.ic_moon)
-    }
-
     // ------------------------------------------------------------ rendering
     internal fun render() {
-        checkRefreshDone()
+        syncRefresh()
         val loggedIn = p.loggedIn
         val loading = firstLoad()
         // the first check just finished: read its data now, not up to 15 s later
-        if (wasLoading && !loading) { ovAt = 0L; heroSig = ""; dueSig = "" }
+        if (wasLoading && !loading) { ovAt = 0L; heroSig = ""; todoSig = "" }
         wasLoading = loading
         refreshBar.visibility = if (refreshing || loading) View.VISIBLE else View.INVISIBLE
         val nowMs = System.currentTimeMillis()
@@ -387,10 +370,11 @@ class MainActivity : BaseActivity() {
         renderHeader(loggedIn)
         renderWhatsNew()
         renderSetup(loggedIn)
-        renderHero(loggedIn)
-        renderDue()
+        renderDay(loggedIn)
+        noteCard.show(loggedIn && !loading, intent)
+        renderTodo(loggedIn)
         renderEvents()
-        Fold.showHint(this, listOf(setupFold, dueFold, eventsFold))
+        Fold.showHint(this, listOf(todoFold, setupFold, eventsFold))
         renderBell()
     }
 
@@ -398,25 +382,30 @@ class MainActivity : BaseActivity() {
         val h = LocalDateTime.now(zone()).hour
         val hello = if (h < 12) "Good morning" else if (h < 18) "Good afternoon" else "Good evening"
         val name = if (loggedIn) firstName() else ""
-        greetTitle.text = if (name.isEmpty()) hello else "$hello, $name"
-        val today = LocalDateTime.now(zone()).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH))
+        val greeting = if (name.isEmpty()) hello else "$hello, $name"
+        greetTitle.text = LocalDateTime.now(zone()).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH))
         val left = ov.classes.count { isToday(it.start) }
-        greetSub.text = if (!loggedIn) today else
-            today + " · " + (if (left == 0) "No more classes today" else if (left == 1) "1 class left today" else "$left classes left today")
+        // while the first check runs the count is not known yet
+        greetSub.text = if (!loggedIn || firstLoad()) greeting else
+            greeting + " · " + (if (left == 0) "no more classes today" else if (left == 1) "1 class left today" else "$left classes left today")
 
         val ts = p.lastRunTs
         when {
             !loggedIn -> { syncLabel.text = "● Not logged in"; syncLabel.setTextColor(Ui.RED) }
             refreshing || firstLoad() -> { syncLabel.text = "● Checking Spectrum…"; syncLabel.setTextColor(Ui.CYAN) }
             "invalidtoken" in p.lastError -> { syncLabel.text = "● Spectrum ended the login. Tap refresh to log in again."; syncLabel.setTextColor(Ui.RED) }
-            p.lastError.isNotEmpty() -> { syncLabel.text = "● Last check failed. Tap refresh to retry."; syncLabel.setTextColor(Ui.RED) }
+            p.lastError.isNotEmpty() -> {
+                // a failure with no plain words would show as raw text (codes, addresses): leave it out
+                val why = Checker.friendly(p.lastError).takeIf { it != p.lastError }?.let { "$it " }.orEmpty()
+                syncLabel.text = "● Last check failed. ${why}Tap refresh to retry."; syncLabel.setTextColor(Ui.RED)
+            }
             ts == 0L -> { syncLabel.text = "● Not checked yet. Tap refresh."; syncLabel.setTextColor(Ui.DIM) }
             else -> { syncLabel.text = "● Synced ${ago(ts)}"; syncLabel.setTextColor(Ui.GREEN) }
         }
 
     }
 
-    /** Long press on a hero button: the same pickers the Courses page uses, then everything redraws. */
+    /** The pencil beside Join class or Attendance: the same pickers the Courses page uses, then everything redraws. */
     private fun editHeroLink(c: Checker.ClassItem, join: Boolean) {
         val code = c.code.ifEmpty { c.course }
         val pref = Links.prefOf(this, c)
@@ -426,654 +415,535 @@ class MainActivity : BaseActivity() {
         else AttendancePicker.open(this, code, if (c.courseId != 0L) c.courseId else Links.courseIdForCode(this, code), kind, done)
     }
 
-    /** [onEdit]: shows a small pencil and runs on long press, so the link behind the button can be changed from here (ticket SN-CYA4Y). */
-    private fun pill(label: String, filled: Boolean, onEdit: (() -> Unit)? = null, onClick: () -> Unit): TextView =
-        tv(label, Type.BODY, if (filled) onFill(Ui.SIGNAL) else 0xFFFFFFFF.toInt(), true).apply {
-            if (onEdit != null) {
-                val ink = if (filled) onFill(Ui.SIGNAL) else 0xFFFFFFFF.toInt()
-                androidx.core.content.ContextCompat.getDrawable(this@MainActivity, R.drawable.ic_edit)?.mutate()?.let { d ->
-                    d.setTint(ink); d.setBounds(0, 0, dp(12), dp(12))
-                    setCompoundDrawables(null, null, d, null); compoundDrawablePadding = dp(3)
-                }
-                setOnLongClickListener { onEdit(); true }
-                contentDescription = "$label. Long press to change the link"
-            }
-            gravity = Gravity.CENTER
-            minHeight = dp(Ui.touch(48))   // 48dp, 56 with Big touch (was 44, A4)
-            // three in a row: one line each, the label shrinks a little rather than breaking mid-word ("Attendan / ce")
-            maxLines = 1
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            setAutoSizeTextTypeUniformWithConfiguration(9, (Type.BODY * Ui.fontScale).toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(Radius.PILL).toFloat()
-                if (filled) setColor(Ui.SIGNAL) else { setColor(0x00000000); setStroke(outline(), 0xB3FFFFFF.toInt()) }
-            }
-            pressRipple(Radius.PILL, 0xFFFFFFFF.toInt())
-            setOnClickListener { onClick() }
-        }
+    /**
+     * [onEdit]: the button and a pencil share one frame, so the link behind the button can be changed from here
+     * (ticket SN-CYA4Y). The pencil is read out as [editSaid].
+     */
+    private fun action(
+        label: String, emphasis: Emphasis, accent: Int = Ui.CYAN,
+        editSaid: String = "", onEdit: (() -> Unit)? = null, onClick: () -> Unit,
+    ): View {
+        val main = button(label, emphasis, accent, onClick)
+        if (accent == Ui.ACCENT) main.setTextColor(Ui.ON_ACCENT)
+        return if (onEdit == null) main else withPencil(main, emphasis, accent, editSaid, onEdit)
+    }
 
-    /** Grey placeholders in the shape of the class card and the deadline cards, pulsing while the first check runs. */
+    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(10)) }
+
+    /** Grey stops in the shape of the day line, pulsing while the first check runs. */
     private fun skeleton(): View {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val blocks = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun block() = View(this).apply { background = roundBg(Ui.BORDER, Ui.BORDER, this@MainActivity, Radius.LG) }
-        blocks.addView(block(), lp(MATCH, dp(170)))
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(block(), lp(0, dp(110), 1f).apply { rightMargin = dp(10) })
-        row.addView(block(), lp(0, dp(110), 1f))
-        blocks.addView(row, lp(MATCH, WRAP).apply { topMargin = dp(40) })
-        box.addView(tv("Getting your classes and deadlines from Spectrum…", Type.LABEL, Ui.DIM).apply { setPadding(dp(2), 0, 0, dp(10)) })
-        box.addView(blocks, lp(MATCH, WRAP))
+        box.addView(tv("Getting your classes and deadlines from Spectrum…", Type.LABEL, Ui.DIM).apply { setPadding(0, 0, 0, dp(8)) })
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+        for (tall in listOf(24, 96, 24, 24)) {
+            val body = column()
+            body.addView(View(this).apply { background = roundBg(Ui.BORDER, Ui.BORDER, this@MainActivity, Radius.SM) }, lp(dp(160), dp(16)))
+            body.addView(View(this).apply { background = roundBg(Ui.BORDER, Ui.BORDER, this@MainActivity, Radius.SM) }, lp(MATCH, dp(tall)).apply { topMargin = dp(8) })
+            rows.addView(stopRow("", Mark.LATER, body), lp(MATCH, WRAP))
+        }
+        box.addView(rows)
         // with animations off in system settings this ends at once and the blocks stay still
-        skelAnim = ObjectAnimator.ofFloat(blocks, View.ALPHA, 1f, 0.4f).apply {
+        skelAnim = ObjectAnimator.ofFloat(rows, View.ALPHA, 1f, 0.4f).apply {
             duration = 800; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE; start()
         }
         return box
     }
 
-    private fun renderHero(loggedIn: Boolean) {
+
+    /** Your events and the phone calendar's from today for [days] days, one row per event (not one per day it crosses). */
+    private fun eventRows(today: java.time.LocalDate): List<Pair<Events.Event, java.time.LocalDate>> {
+        // heals the list when a far-month load from another screen replaced the cache
+        if (!PhoneCalendar.covers(today, today.plusDays(7))) PhoneCalendar.refresh(this, today, today.plusDays(7)) { heroSig = ""; todoSig = ""; render() }
+        return (Events.all(this) + PhoneCalendar.firstPieces(PhoneCalendar.cached(this, today, today.plusDays(7))))
+            .flatMap { e -> e.upcoming(today, 7).map { (d, _) -> e to d } }
+    }
+
+    private fun dayItems(today: java.time.LocalDate): List<DayLine.Item<Any>> {
+        fun at(d: java.time.LocalDate, min: Int) = d.atStartOfDay(zone()).toEpochSecond() + min * 60L
+        val classes = Checker.classes(this).map {
+            DayLine.Item<Any>(DayLine.Kind.CLASS, it.start, it.end, it, off = Timetable.cancelledAt(this, it.code.ifEmpty { it.course }, it.start))
+        }
+        val events = eventRows(today).map { (e, d) ->
+            val start = if (e.allDay) at(d, 0) else at(d, e.startTime)
+            val end = if (e.allDay) at(d.plusDays(e.days.toLong()), 0)
+                else at(if (e.endTime < e.startTime) d.plusDays(1) else d, e.endTime)
+            DayLine.Item<Any>(DayLine.Kind.EVENT, start, end, e to d, e.allDay)
+        }
+        return classes + events
+    }
+
+    private fun renderDay(loggedIn: Boolean) {
         val now = System.currentTimeMillis() / 1000
-        val next = ov.classes.firstOrNull()
-        val sig = when {
-            !loggedIn -> "out"
-            firstLoad() -> "loading"
-            next == null -> "none:${ov.due.firstOrNull()?.ts}:${ov.due.firstOrNull()?.let { relShort(it.ts - now) }}"
-            // the minute is part of the signature so "Starts in …" and the progress bar stay current
-            else -> ov.classes.joinToString("|") { "${it.start}:${it.end}:${it.link}" } + ":" + now / 60
-        }
-        if (sig == heroSig || heroDragging) return
+        val loading = firstLoad()
+        val offline = loggedIn && !online()
+        val today = java.time.LocalDate.now(zone())
+        val items = if (loading) emptyList() else try { dayItems(today) } catch (_: Exception) { emptyList() }
+        val plan = DayLine.arrange(items, now, zone())
+        // with no class ahead, the header counts what is left to do
+        val left = if (loggedIn && plan.next == null) TodayList.of(this, now, ov.due).count { !it.done } else 0
+        // no clock in the signature: the page is rebuilt when the line or its data changes, not every minute
+        val sig = "$loggedIn$loading$offline$showEarlier$today${DataStamp.settingsVersion(this)}:$left${ov.due.isEmpty()}:" +
+            DayLine.signature<Any>(plan, now) { it.toString() }
+        if (sig == heroSig) { ticks.forEach { it(now) }; return }
         heroSig = sig
+        ticks.clear()
         skelAnim?.cancel(); skelAnim = null
-        if (sig == "loading") { heroBox.removeAllViews(); heroBox.addView(skeleton(), lp(MATCH, WRAP)); return }
-
-        // today's classes become swipeable slides, then tomorrow's — capped at TWO days
-        val slides: List<Checker.ClassItem> = when {
-            !loggedIn || next == null -> if (next != null) listOf(next) else emptyList()
-            else -> {
-                val firstDay = localDt(next.start).toLocalDate()
-                val first = ov.classes.filter { localDt(it.start).toLocalDate() == firstDay }
-                val secondDay = ov.classes
-                    .filter { localDt(it.start).toLocalDate() != firstDay }
-                    .groupBy { localDt(it.start).toLocalDate() }
-                    .toSortedMap()
-                    .entries.firstOrNull()?.value ?: emptyList()
-                first + secondDay
-            }
-        }
-        heroClasses = slides
-        if (heroPos >= slides.size) heroPos = 0
-
-        val white = 0xFFFFFFFF.toInt()
-        val soft = 0xD9FFFFFF.toInt()
-        // per-course gradient: keep the course hue, clamp into a dark band so white text
-        // always reads — deeper in light theme, brighter in dark theme (fail-safe: default gradient)
-        fun shiftColour(c: Int, amount: Float): Int {
-            val rf = ((c shr 16) and 0xFF) / 255f
-            val gf = ((c shr 8) and 0xFF) / 255f
-            val bf = (c and 0xFF) / 255f
-            val max = maxOf(rf, gf, bf); val min = minOf(rf, gf, bf)
-            val l = (max + min) / 2f
-            val sat = if (max == min) 0f else (max - min) / (1f - abs(2f * l - 1f)).coerceAtLeast(0.001f)
-            val h = when (max) {
-                min -> 0f
-                rf -> (((gf - bf) / (max - min)).let { if (it < 0) it + 6f else it }) / 6f
-                gf -> ((bf - rf) / (max - min) + 2f) / 6f
-                else -> ((rf - gf) / (max - min) + 4f) / 6f
-            }
-            val lBase = if (Ui.dark) 0.34f else 0.24f
-            val l2 = (lBase + amount * 0.08f).coerceIn(if (Ui.dark) 0.24f else 0.16f, if (Ui.dark) 0.42f else 0.30f)
-            val s2 = (sat * if (Ui.dark) 0.85f else 1.0f).coerceIn(0.35f, 0.80f)
-            fun hue2(p: Float, q: Float, tIn: Float): Float {
-                var t = tIn
-                if (t < 0) t += 1f
-                if (t > 1) t -= 1f
-                return when {
-                    t < 1f / 6f -> p + (q - p) * 6f * t
-                    t < 1f / 2f -> q
-                    t < 2f / 3f -> p + (q - p) * (2f / 3f - t) * 6f
-                    else -> p
-                }.coerceIn(0f, 1f)
-            }
-            val q = if (l2 < 0.5f) l2 * (1f + s2) else l2 + s2 - l2 * s2
-            val pr = 2f * l2 - q
-            val r2 = (hue2(pr, q, h + 1f / 3f) * 255).toInt().coerceIn(0, 255)
-            val g2 = (hue2(pr, q, h) * 255).toInt().coerceIn(0, 255)
-            val b2 = (hue2(pr, q, h - 1f / 3f) * 255).toInt().coerceIn(0, 255)
-            return 0xFF000000.toInt() or (r2 shl 16) or (g2 shl 8) or b2
-        }
-        @Suppress("UNUSED_PARAMETER")
-        fun heroBg(course: String): GradientDrawable =
-            GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.HERO_A, Ui.HERO_B))
-                .apply { cornerRadius = dp(Radius.LG).toFloat() }
-        // hero labels in plain sentence case ("Next class"), not tracked capitals
-        fun label(t: String) = tv(if (t == t.uppercase()) t.lowercase().replaceFirstChar { it.uppercase() } else t, Type.LABEL, soft, true)
-
-        if (slides.isEmpty()) {
-            heroBox.removeAllViews()
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(20), dp(18), dp(20), dp(20))
-                background = heroBg("")
-            }
-            if (!loggedIn) {
-                card.addView(label("WELCOME"))
-                card.addView(tv("Never miss a class link", Type.HEADLINE, white, true).apply { setPadding(0, dp(6), 0, 0) })
-                card.addView(tv("Log in with your Spectrum account to get class links, deadlines and new materials here.", Type.BODY, soft).apply { setPadding(0, dp(6), 0, dp(14)) })
-                card.addView(pill("Log in", true) { startActivity(Intent(this, LoginWebActivity::class.java)) }.apply { tag = "guide:heroLogin" }, lp(WRAP, WRAP))
-            } else {
-                val due = ov.due.firstOrNull()
-                val today = java.time.LocalDate.now(zone())
-                val inBreak = !AcademicCalendar.inTeaching(this, today)
-                // say which part of the calendar it is (break, revision, exams…), not "semester break" for all of them
-                val period = AcademicCalendar.describe(this, today) ?: "No teaching today"
-                card.addView(label(if (inBreak) "HOLIDAY MODE" else "ALL CLEAR"))
-                card.addView(tv(
-                    if (inBreak) "$period: classes are hidden until teaching resumes" else "No classes coming up",
-                    Type.HEADLINE, white, true,
-                ).apply { setPadding(0, dp(6), 0, 0) })
-                card.addView(tv(
-                    if (due != null) "Next deadline: ${due.name} ${relIn(due.ts - now)}." else "Enjoy the free time. New updates will appear below.",
-                    Type.BODY, soft,
-                ).apply { setPadding(0, dp(6), 0, 0); maxLines = 3; ellipsize = TextUtils.TruncateAt.END })
-            }
-            heroBox.addView(card, lp(MATCH, WRAP))
-            return
-        }
-
-        // container: one gradient card per class; drag sideways to move between classes
-        val pager = HeroPager(this)
-        pager.canGo = { dir -> heroPos + dir in slides.indices }
-        pager.onDragState = { heroDragging = it }
-        pager.onCommit = { dir -> onSlide?.invoke(heroPos + dir) }
-        // dir: +1 = the new card comes from the right, -1 from the left, 0 = no animation
-        fun show(pos: Int, dir: Int = 0) {
-            heroPos = pos.coerceIn(0, slides.size - 1)
-            pager.removeAllViews()
-            val c = slides[heroPos]
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(20), dp(18), dp(20), dp(20))
-                background = heroBg(c.course)
-            }
-            val live = now >= c.start
-            val col = Timetable.colours(this, setOf(c.course))[c.course] ?: white
-            card.addView(label(if (live) "HAPPENING NOW" else if (isToday(c.start)) "UP NEXT TODAY" else "NEXT CLASS").apply {
-            })
-            // the course's own colour as a short strip before its code (the card itself is always blue)
-            card.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(6), 0, 0)
-                addView(View(this@MainActivity).apply {
-                    background = GradientDrawable().apply { cornerRadius = dp(3).toFloat(); setColor(col) }
-                }, lp(dp(6), dp(30)).apply { rightMargin = dp(10) })
-                addView(tv(Shorts.display(this@MainActivity, c.course), Type.DISPLAY, white, true))
-            })
-            val sub = Timetable.classTitle(c.course, c.full, c.name, Catalog.find(this, c.code.ifEmpty { c.course })?.name.orEmpty())
-            if (sub.isNotEmpty()) {
-                card.addView(tv(sub, Type.BODY, soft).apply {
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                    setPadding(0, dp(2), 0, 0)
-                })
-            }
-            // ticket SN-CKHNR: who teaches it, from the UM timetable for your Occ; HCI's event name
-            // already carries "(DR NAZEAN)", so only add the line when the name does not say
-            val who = Timetable.choiceOf(this, Timetable.slotAt(this, c.code.ifEmpty { c.course }, c.start))?.detail().orEmpty()
-            if (who.isNotEmpty() && !nameHasLecturer(c.name, who)) {
-                card.addView(tv(who, Type.BODY, soft).apply {
-                    setPadding(0, dp(2), 0, 0)
-                })
-            }
-            card.addView(tv("${dayLabel(c.start)}, ${hhmm(c.start)}–${hhmm(c.end)}", Type.BODY_L, white, true).apply {
-                setPadding(0, dp(12), 0, 0)
-            })
-            card.addView(
-                tv(if (live) "Ends ${relIn(c.end - now)}" else "Starts ${relIn(c.start - now)}", Type.LABEL, white, true).apply {
-                    setPadding(dp(12), dp(6), dp(12), dp(6))
-                    // a dark fill: the white wash read 3.6:1 behind white text (A1)
-                    background = GradientDrawable().apply { cornerRadius = dp(Radius.PILL).toFloat(); setColor(0x38000000) }
-                },
-                lp(WRAP, WRAP).apply { topMargin = dp(8) },
-            )
-            // getting there: the shuttle to catch, or the walk (tap: the Shuttle screen, or walking directions)
-            if (!live) {
-                val z = localDt(c.start)
-                val trip = try { Shuttle.tripFor(this, c.code.ifEmpty { c.course }, z.toLocalDate(), z.hour * 60 + z.minute) } catch (_: Exception) { null }
-                val line = trip?.let { Shuttle.line(this, it) }
-                if (trip != null && line != null) {
-                    val walking = trip.plan is ShuttleModel.Plan.Walk
-                    val lineText = line.removePrefix("🚌 ").removePrefix("🚶 ")
-                    card.addView(iconText(if (walking) R.drawable.ic_walk else R.drawable.lk_bus, lineText, Type.LABEL, white, true, trailing = R.drawable.ic_chevron_right).apply {
-                        setPadding(dp(12), dp(8), dp(12), dp(8))
-                        background = rippleBg(0x26FFFFFF, 0, this@MainActivity, Radius.MD)
-                        isClickable = true
-                        contentDescription = lineText + ". Tap for " + (if (walking) "walking directions" else "shuttle times")
-                        setOnClickListener {
-                            val walk = Shuttle.walkUrl(trip)
-                            if (walk != null) openUrl(walk)
-                            else {
-                                val ride = (trip.plan as? ShuttleModel.Plan.Bus)?.ride
-                                startActivity(Intent(this@MainActivity, ShuttleActivity::class.java)
-                                    .putExtra(ShuttleActivity.EXTRA_ROUTE, ride?.route?.id)
-                                    .putExtra(ShuttleActivity.EXTRA_FROM, ride?.let { r -> r.route.stops[r.fromIdx] }))
-                            }
-                        }
-                    }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-                }
-            }
-            // where the class is, from trusted data only (your choice, the course setting, the UM timetable);
-            // a link found on Spectrum gives Join class only when the class is not known to be in a room
-            val venue = Timetable.venueAt(this, c.code.ifEmpty { c.course }, c.start)
-            val hasLink = c.link.isJoinable() && (venue == "Online" || venue.isEmpty())
-            if (!hasLink || c.manual) {
-                if (c.manual) card.addView(tv("Attendance for this course is by Teams recording.", Type.LABEL, soft).apply { setPadding(0, dp(10), 0, 0) })
-                else if (venue == "Online") card.addView(iconText(R.drawable.ic_laptop, "Online · no meeting link yet. Tap to add", Type.BODY_L, 0xFFFFFFFF.toInt(), true)
-                    .apply {
-                        setPadding(0, dp(10), 0, dp(6)); minHeight = dp(Ui.touch(48))
-                        contentDescription = "Online. No meeting link yet. Double tap to add one"
-                        isClickable = true; tag = HeroPager.NO_SWIPE
-                        setOnClickListener { editHeroLink(c, join = true) }
-                    })
-                else if (venue.isNotEmpty()) card.addView(iconText(R.drawable.ic_place, venue, Type.BODY_L, 0xFFFFFFFF.toInt(), true)
-                    .apply { setPadding(0, dp(10), 0, 0); contentDescription = "Venue: $venue" })
-                else card.addView(tv("No online link yet. It may be in person, or not posted. The app keeps checking.", Type.LABEL, soft)
-                    .apply { setPadding(0, dp(10), 0, 0) })
-            }
-            // dismissed per course and times: a different clash of yours shows again
-            val noteKey = "${c.code.ifEmpty { c.course }}|${c.hiddenOwn}"
-            val seenNotes = getSharedPreferences("home", MODE_PRIVATE)
-            if (c.hiddenOwn.isNotEmpty() && noteKey !in seenNotes.getStringSet("hiddenOwnSeen", emptySet())!!) {
-                val msg = "Your own ${Shorts.display(this, c.code.ifEmpty { c.course })} entry (${c.hiddenOwn}) is hidden: Spectrum lists this class at the same time."
-                card.addView(iconText(0, msg, Type.CAPTION, soft, trailing = R.drawable.ic_close).apply {
-                    setPadding(0, dp(8), 0, dp(4))
-                    contentDescription = "$msg Double tap to dismiss."
-                    setOnClickListener {
-                        seenNotes.edit().putStringSet("hiddenOwnSeen", seenNotes.getStringSet("hiddenOwnSeen", emptySet())!! + noteKey).apply()
-                        (parent as? android.view.ViewGroup)?.removeView(this)
-                    }
-                })
-            }
-            // horizontal scroll so three pills never get squeezed into wrapping vertically
-            // its own padded zone: a sideways drag that starts here scrolls the buttons, never the card (HeroPager)
-            // equal-width pills, all the same height: no scrolling track, nothing hides off the edge
-            val actionsRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                tag = HeroPager.NO_SWIPE
-            }
-            // a real meeting link exists → Join class is the primary action,
-            // whatever kind of slot the class came from
-            if (hasLink) actionsRow.addView(pill("Join class", true, onEdit = { editHeroLink(c, join = true) }) { openUrl(c.link) }, lp(0, WRAP, 1f).apply { rightMargin = dp(8) })
-            // taken in class by the lecturer: nothing to open, so no Attendance button
-            if (!Timetable.attByLecturer(this, c.code.ifEmpty { c.course })) actionsRow.addView(pill("Attendance", !hasLink, onEdit = { editHeroLink(c, join = false) }) {
-                // the one resolver every screen uses (Links.attendanceFor), then the course page
-                val target = Links.attendanceFor(this@MainActivity, c).ifEmpty { c.courseUrl }
-                if (target.isNotEmpty()) openUrl(target) else Toast.makeText(this@MainActivity, "No attendance page found for ${c.course} yet.", Toast.LENGTH_LONG).show()
-            }, lp(0, WRAP, 1f).apply { rightMargin = dp(8) })
-            actionsRow.addView(pill("Course page", false) { openUrl(c.courseUrl) }, lp(0, WRAP, 1f))
-            card.addView(actionsRow, lp(MATCH, WRAP).apply { topMargin = dp(16) })
-            // countdown progress: how far we are into the wait (or the class itself), fills to 100%
-            val span = if (live) maxOf(1, c.end - c.start) else maxOf(1, (c.start - now) + (c.end - c.start))
-            val done = if (live) now - c.start else (c.start - now).coerceAtLeast(0)
-            val frac = (done.toFloat() / span).coerceIn(0f, 1f)
-            // filled part by weight, so it is a true share of the card width
-            val track = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(0x33FFFFFF) }
-            }
-            track.addView(View(this).apply {
-                background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(0xFFFFFFFF.toInt()) }
-            }, lp(0, dp(4), frac.coerceAtLeast(0.02f)))
-            track.addView(View(this), lp(0, dp(4), (1f - frac).coerceAtLeast(0f)))
-            card.addView(track, lp(MATCH, dp(4)).apply { topMargin = dp(14) })
-            pager.addView(card, lp(MATCH, WRAP))
-            // a plain tap opens the course sheet; sideways drags are taken by the pager
-            card.isClickable = true
-            card.contentDescription = "${c.course}, ${dayLabel(c.start)} ${hhmm(c.start)}. Tap for links and options" +
-                if (slides.size > 1) ", swipe for other classes" else ""
-            card.setOnClickListener { courseSheet(c) }
-            if (dir != 0) {
-                card.translationX = dir * pager.width * 0.35f
-                card.alpha = 0f
-                card.animate().translationX(0f).alpha(1f).setDuration(220)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-            }
-        }
-
-        // nav: explicit arrows + counter + dots, theme-colored, refreshed on slide change
-        val navHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        lateinit var renderNav: () -> Unit
-        renderNav = {
-            navHolder.removeAllViews()
-            if (slides.size > 1) {
-                val nav = LinearLayout(this).apply {
-                    gravity = Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL
-                    setPadding(0, dp(10), 0, 0)
-                }
-                val navStrong = Ui.TEXT
-                val navDim = Ui.DIM
-                fun arrowBtn(icon: Int, desc: String, enabled: Boolean, onClick: () -> Unit): ImageView =
-                    ImageView(this).apply {
-                        setImageResource(icon)
-                        setColorFilter(if (enabled) navStrong else navDim)
-                        scaleType = ImageView.ScaleType.CENTER_INSIDE
-                        setPadding(dp(12), dp(12), dp(12), dp(12))
-                        contentDescription = desc
-                        isEnabled = enabled
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.OVAL
-                            setColor(if (enabled) Ui.tint(if (Ui.dark) 0xFFFFFFFF.toInt() else 0xFF17212C.toInt(), 0x14) else 0x00000000)
-                            setStroke(outline(), if (enabled) Ui.CYAN else Ui.tint(Ui.DIM, 0x66))
-                        }
-                        if (enabled) setOnClickListener { onClick() }
-                    }
-                nav.addView(arrowBtn(R.drawable.ic_chevron_left, "Previous class", heroPos > 0) { pager.slide(-1) }, lp(dp(Ui.touch(48)), dp(Ui.touch(48))))
-                // counted within the day, like "2 classes left today" under the greeting (Q1): "Today · 1 of 2"
-                val dayOf = { i: Int -> localDt(slides[i].start).toLocalDate() }
-                val sameDay = slides.indices.filter { dayOf(it) == dayOf(heroPos) }
-                nav.addView(tv("${dayLabel(slides[heroPos].start)} · ${sameDay.indexOf(heroPos) + 1} of ${sameDay.size}", Type.LABEL, Ui.TEXT, true).apply { setPadding(dp(12), 0, dp(12), 0) }, lp(WRAP, WRAP))
-                nav.addView(arrowBtn(R.drawable.ic_chevron_right, "Next class", heroPos < slides.size - 1) { pager.slide(1) }, lp(dp(Ui.touch(48)), dp(Ui.touch(48))))
-                navHolder.addView(nav, lp(MATCH, WRAP))
-                val dots = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, 0); clipChildren = false }
-                // at most 5 dots (5 x 48dp always fits); a longer list shows a window that follows the current slide
-                val maxDots = 5
-                val firstDot = if (slides.size <= maxDots) 0 else (heroPos - maxDots / 2).coerceIn(0, slides.size - maxDots)
-                val lastDot = minOf(slides.size, firstDot + maxDots)
-                slides.forEachIndexed { i, sl ->
-                    if (i < firstDot || i >= lastDot) return@forEachIndexed
-                    val wrap = FrameLayout(this).apply {
-                        isClickable = true
-                        contentDescription = "Go to class ${i + 1} of ${slides.size}: ${sl.course}, ${dayLabel(sl.start)}"
-                        setOnClickListener { onSlide?.invoke(i) }
-                    }
-                    val d = View(this)
-                    d.background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(if (i == heroPos) Ui.TEXT else Ui.tint(Ui.TEXT, 0x55)) }
-                    wrap.addView(d, FrameLayout.LayoutParams(dp(if (i == heroPos) 22 else 10), dp(4), Gravity.CENTER))
-                    dots.addView(wrap, lp(dp(Ui.touch(48)), dp(Ui.touch(48))))   // 48dp touch target, 56 with Big touch (was 44x28)
-                }
-                navHolder.addView(dots, lp(MATCH, WRAP))
-            }
-        }
-        onSlide = { pos -> val from = heroPos; show(pos, Integer.signum(pos - from)); renderNav() }
-
         heroBox.removeAllViews()
-        heroBox.addView(pager, lp(MATCH, WRAP))
-        heroBox.addView(navHolder, lp(MATCH, WRAP))
-        // FIRST paint: show() must run after the pager is attached, or the card is
-        // invisible until an arrow is pressed (the reported v0.21.2 bug)
-        show(heroPos)
-        renderNav()
+        restBox.removeAllViews()
+        nextBox.removeAllViews()
+        if (loading) { heroBox.addView(skeleton(), lp(MATCH, WRAP)); return }
+
+        if (!loggedIn) heroBox.addView(loggedOutBanner(), lp(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        if (offline) {
+            val banner = offlineBanner(p.lastRunTs) { startRefresh() }
+            banner.findViewWithTag<TextView>("offlineSince").ticking(now) { offlineWords(p.lastRunTs) }
+            heroBox.addView(banner, lp(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        }
+        val next = plan.next
+        val nextToday = next != null && localDt(next.start).toLocalDate() == today
+        val timedToday = plan.done.isNotEmpty() || plan.before.isNotEmpty() || nextToday || plan.after.isNotEmpty()
+        if (!nextToday) heroBox.addView(noClassHeader(loggedIn, plan.done.isNotEmpty(), next, left), lp(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        for (i in plan.allDay) heroBox.addView(stop(i, now, "All day"), lp(MATCH, WRAP))
+
+        // ended classes: the last two show, older ones fold into one line so the next class stays in view
+        val (folded, ended) = DayLine.foldDone(plan.done, showEarlier)
+        if (folded > 0) {
+            val more = tv("$folded ${if (folded == 1) "class" else "classes"} earlier today. Show", Type.LABEL, Ui.CYAN, true).apply {
+                minHeight = dp(Ui.touch(48)); gravity = Gravity.CENTER_VERTICAL
+                isClickable = true; pressRipple(Radius.SM)
+                setOnClickListener { showEarlier = true; heroSig = ""; render() }
+            }
+            heroBox.addView(stopRow("", Mark.DONE, more), lp(MATCH, WRAP))
+        }
+        for (i in ended) heroBox.addView(stop(i, now), lp(MATCH, WRAP))
+        // while a class is on, its own card says so; the line comes back when it ends
+        val classOn = nextToday && next!!.start <= now
+        if (timedToday && !classOn) {
+            val line = nowLine(hhmm(now))
+            (line.getChildAt(0) as TextView).ticking(now) { "${hhmm(it)} now" }
+            heroBox.addView(line, lp(MATCH, WRAP))
+            if (drawNow && !FloatingOli.still(this)) line.findViewWithTag<View>("nowLine").apply {
+                pivotX = 0f; scaleX = 0f
+                animate().scaleX(1f).setDuration(250).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
+            }
+            drawNow = false
+        }
+        for (i in plan.before) heroBox.addView(stop(i, now), lp(MATCH, WRAP))
+        if (nextToday) {
+            heroBox.addView(nextStop(next!!.ref as Checker.ClassItem, now), lp(MATCH, WRAP))
+            for (i in plan.after) restBox.addView(stop(i, now), lp(MATCH, WRAP))
+        }
+
+        val day = plan.nextDay
+        if (day != null) {
+            val name = if (day == today.plusDays(1)) "Tomorrow" else day.format(DateTimeFormatter.ofPattern("EEEE d MMM", Locale.ENGLISH))
+            nextBox.addView(sectionLabel(name), lp(MATCH, WRAP).apply { topMargin = dp(16); bottomMargin = dp(4) })
+            // a cancelled class before that day's first real one keeps its place above the card
+            val card = next?.takeIf { !nextToday }
+            val (above, below) = plan.later.partition { card != null && it.start < card.start }
+            for (i in above) nextBox.addView(stop(i, now), lp(MATCH, WRAP))
+            card?.let { nextBox.addView(nextStop(it.ref as Checker.ClassItem, now), lp(MATCH, WRAP)) }
+            for (i in below) nextBox.addView(stop(i, now), lp(MATCH, WRAP))
+        }
+        if (loggedIn && !nextToday) nextBox.addView(FlowRow(this, dp(8)).apply {
+            addView(action("Add an event", Emphasis.PRIMARY) { EventsUi.editor(this@MainActivity, null, { heroSig = ""; todoSig = ""; render() }, today) })
+            addView(action("Open week", Emphasis.SECONDARY) { startActivity(Intent(this@MainActivity, TimetableActivity::class.java)) })
+        }, lp(MATCH, WRAP).apply { topMargin = dp(12) })
+    }
+
+    /** Above the line when no class is left today: why, and when the next one is. */
+    private fun noClassHeader(loggedIn: Boolean, hadClass: Boolean, next: DayLine.Item<Any>?, left: Int): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        tag = "guide:hero"
+        setPadding(0, dp(8), 0, 0)
+        val today = java.time.LocalDate.now(zone())
+        val inBreak = loggedIn && !AcademicCalendar.inTeaching(this@MainActivity, today)
+        // say which part of the calendar it is (break, revision, exams…), not "semester break" for all of them
+        val period = AcademicCalendar.describe(this@MainActivity, today) ?: "No teaching today"
+        // logged out the app knows nothing about today, so it does not say there is no class
+        if (loggedIn) addView(tv(
+            if (inBreak) "$period: classes are hidden until teaching resumes" else if (hadClass) "No more classes today" else "No classes today",
+            Type.HEADLINE, Ui.TEXT, true,
+        ))
+        val more = when {
+            next != null -> "Your next class is ${dayLabel(next.start)} ${hhmm(next.start)}."
+            left > 0 -> "$left ${if (left == 1) "thing" else "things"} left to do."
+            loggedIn && ov.due.isEmpty() -> "Enjoy the free time. New updates will appear below."
+            else -> ""
+        }
+        if (more.isNotEmpty()) addView(tv(more, Type.BODY, Ui.DIM).apply { setPadding(0, dp(4), 0, 0) })
+    }
+
+    /** A stop that is not the big card: a class or an event. Tap opens what the old cards opened. */
+    private fun stop(i: DayLine.Item<Any>, now: Long, time: String = hhmm(i.start)): View {
+        val body = column()
+        var mark = Mark.LATER
+        var colour = Ui.PURPLE
+        val tap: () -> Unit
+        val said: String
+        when (val r = i.ref) {
+            is Checker.ClassItem -> {
+                val ended = r.end <= now
+                val code = r.code.ifEmpty { r.course }
+                val venue = Timetable.venueAt(this, code, r.start)
+                val live = !ended && now >= r.start && venue != Timetable.NO_CLASS
+                mark = if (ended) Mark.DONE else Mark.LATER
+                val name = Shorts.display(this, r.course)
+                body.addView(courseTag(name, courseColour(r.course)), lp(WRAP, WRAP))
+                val sub = DayTimeline.courseTitle(this, code, r.full, r.name)
+                if (sub.isNotEmpty()) body.addView(tv(sub, Type.BODY, if (ended) Ui.DIM else Ui.TEXT).apply {
+                    maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0)
+                })
+                body.addView(tv("", Type.CAPTION, if (live) Ui.TEXT else Ui.DIM, live).ticking(now) { t ->
+                    (if (ended) "Ended ${hhmm(r.end)}" else if (live) "Now, ends ${relIn(r.end - t)}" else "To ${hhmm(r.end)}") +
+                        (if (venue.isNotEmpty()) " · $venue" else "")
+                })
+                if (!ended && r.link.isJoinable() && (venue == "Online" || venue.isEmpty()))
+                    body.addView(action("Join class", Emphasis.SECONDARY, editSaid = "Change meeting link", onEdit = { editHeroLink(r, join = true) }) { openUrl(r.link); AttendanceMark.joined(this, r) },
+                        lp(WRAP, WRAP).apply { topMargin = dp(6) })
+                tap = { courseSheet(r) }
+                said = "$name, ${hhmm(r.start)} to ${hhmm(r.end)}" + (if (venue.isNotEmpty()) ", $venue" else "") +
+                    (if (ended) ", ended" else if (live) ", happening now" else "")
+            }
+            else -> {
+                val (e, d) = @Suppress("UNCHECKED_CAST") (r as Pair<Events.Event, java.time.LocalDate>)
+                mark = Mark.EVENT
+                colour = e.tint()
+                body.addView(tv(e.title, Type.BODY, Ui.TEXT, true))
+                body.addView(tv(EventsUi.timeRange(e) + if (e.place.isNotEmpty()) " · ${e.place}" else "", Type.CAPTION, Ui.DIM))
+                tap = { EventsUi.open(this, e) { heroSig = ""; todoSig = ""; render() } }
+                said = "Your event: ${e.title}, ${EventsUi.whenLabel(e, d)}"
+            }
+        }
+        return stopRow(time, mark, body, colour).apply {
+            minimumHeight = dp(Ui.touch(48))
+            isClickable = true; isFocusable = true
+            pressRipple(Radius.SM)
+            contentDescription = said
+            setOnClickListener { tap() }
+        }
+    }
+
+    private fun courseColour(course: String): Int = Timetable.colours(this, setOf(course))[course] ?: Ui.CYAN
+
+    /** The next (or running) class: the card with everything you need before leaving. */
+    private fun nextStop(c: Checker.ClassItem, now: Long): View {
+        val live = now >= c.start
+        val code = c.code.ifEmpty { c.course }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = "guide:hero"
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = roundBg(Ui.BAR, Ui.BORDER, this@MainActivity, Radius.MD)
+            elevation = dp(1).toFloat()
+        }
+        val name = Shorts.display(this, c.course)
+        card.addView(courseTag(name, courseColour(c.course)), lp(WRAP, WRAP))
+        val sub = DayTimeline.courseTitle(this, code, c.full, c.name)
+        if (sub.isNotEmpty()) card.addView(tv(sub, Type.TITLE, Ui.TEXT, true).apply {
+            maxLines = 3; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(6), 0, 0)
+        })
+        // ticket SN-CKHNR: who teaches it, from the UM timetable for your Occ; HCI's event name
+        // already carries "(DR LECTURER)", so only add the line when the name does not say
+        val who = Timetable.choiceOf(this, Timetable.slotAt(this, code, c.start))?.detail().orEmpty()
+        if (who.isNotEmpty() && !nameHasLecturer(c.name, who)) card.addView(tv(who, Type.BODY, Ui.DIM).apply { setPadding(0, dp(2), 0, 0) })
+        card.addView(tv("${dayLabel(c.start)}, ${hhmm(c.start)}–${hhmm(c.end)}", Type.BODY_L, Ui.TEXT).apply { setPadding(0, dp(4), 0, 0) })
+        val status: (Long) -> String = { if (live) "Happening now, ends ${relIn(c.end - it)}" else "Starts ${relIn(c.start - it)}" }
+        card.addView(tv("", Type.BODY, Ui.TEXT, true).ticking(now, status))
+        var leaveBy: ((Long) -> String)? = null
+
+        // getting there: when to leave, then the shuttle to catch or the walk
+        var walk: String? = null
+        if (!live) {
+            val z = localDt(c.start)
+            val trip = try { Shuttle.tripFor(this, code, z.toLocalDate(), z.hour * 60 + z.minute) } catch (_: Exception) { null }
+            val line = trip?.let { Shuttle.line(this, it) }
+            if (trip != null && line != null) {
+                walk = Shuttle.walkUrl(trip)
+                trip.leaveAt?.let { at ->
+                    val leave = z.toLocalDate().atStartOfDay(zone()).toEpochSecond() + at * 60L
+                    val words: (Long) -> String = { t ->
+                        if (leave <= t) "Leave now" else "Leave by ${ShuttleModel.fmt(at)}" + if (leave - t < 12 * 3600) ", ${relIn(leave - t)}" else ""
+                    }
+                    leaveBy = words
+                    card.addView(tv("", Type.TITLE, Ui.YELLOW, true).apply { setPadding(0, dp(8), 0, 0) }.ticking(now, words))
+                }
+                val text = line.removePrefix("🚌 ").removePrefix("🚶 ").replace(Regex(""", leave by \d{1,2}:\d{2}"""), "")
+                val bus = walk == null
+                card.addView(iconText(if (bus) R.drawable.lk_bus else R.drawable.ic_walk, text, Type.LABEL, Ui.DIM, trailing = if (bus) R.drawable.ic_chevron_right else 0).apply {
+                    setPadding(0, dp(6), 0, dp(2))
+                    if (bus) {
+                        minHeight = dp(Ui.touch(48))
+                        isClickable = true; pressRipple(Radius.SM)
+                        contentDescription = "$text. Tap for shuttle times"
+                        setOnClickListener {
+                            val ride = (trip.plan as? ShuttleModel.Plan.Bus)?.ride
+                            startActivity(Intent(this@MainActivity, ShuttleActivity::class.java)
+                                .putExtra(ShuttleActivity.EXTRA_ROUTE, ride?.route?.id)
+                                .putExtra(ShuttleActivity.EXTRA_FROM, ride?.let { r -> r.route.stops[r.fromIdx] }))
+                        }
+                    }
+                }, lp(MATCH, WRAP))
+            }
+        }
+        // where the class is, from trusted data only (your choice, the course setting, the UM timetable);
+        // a link found on Spectrum gives Join class only when the class is not known to be in a room
+        val venue = Timetable.venueAt(this, code, c.start)
+        val hasLink = c.link.isJoinable() && (venue == "Online" || venue.isEmpty())
+        fun note(v: View) = card.addView(v.apply { setPadding(0, dp(8), 0, 0) }, lp(MATCH, WRAP))
+        if (c.manual) note(tv("Attendance for this course is by Teams recording.", Type.LABEL, Ui.DIM))
+        AttendanceRow.view(this, c)?.let { note(it) }
+        if (Timetable.isRoom(venue)) note(iconText(R.drawable.ic_place, venue, Type.BODY_L, Ui.TEXT, true).apply { contentDescription = "Venue: $venue" })
+        else if (Timetable.away(venue)) note(tv(venue, Type.BODY_L, Ui.TEXT, true))
+        if (!hasLink && !c.manual) {
+            if (venue == "Online") note(iconText(R.drawable.ic_laptop, "Online · no meeting link yet. Tap to add", Type.BODY, Ui.CYAN, true).apply {
+                minHeight = dp(Ui.touch(48))
+                contentDescription = "Online. No meeting link yet. Double tap to add one"
+                isClickable = true; pressRipple(Radius.SM)
+                setOnClickListener { editHeroLink(c, join = true) }
+            })
+            else if (venue.isEmpty()) note(tv("No online link yet. It may be in person, or not posted. The app keeps checking.", Type.LABEL, Ui.DIM))
+        } else if (venue == "Online") note(iconText(R.drawable.ic_laptop, "Online", Type.BODY, Ui.TEXT))
+        // dismissed per course and times: a different clash of yours shows again
+        val noteKey = "$code|${c.hiddenOwn}"
+        val seenNotes = getSharedPreferences("home", MODE_PRIVATE)
+        if (c.hiddenOwn.isNotEmpty() && noteKey !in seenNotes.getStringSet("hiddenOwnSeen", emptySet())!!) {
+            val msg = "Your own ${Shorts.display(this, code)} entry (${c.hiddenOwn}) is hidden: Spectrum lists this class at the same time."
+            note(iconText(0, msg, Type.CAPTION, Ui.DIM, trailing = R.drawable.ic_close).apply {
+                minHeight = dp(Ui.touch(48))
+                contentDescription = "$msg Double tap to dismiss."
+                setOnClickListener {
+                    seenNotes.edit().putStringSet("hiddenOwnSeen", seenNotes.getStringSet("hiddenOwnSeen", emptySet())!! + noteKey).apply()
+                    (parent as? ViewGroup)?.removeView(this)
+                }
+            })
+        }
+        // buttons wrap to a second line at large text rather than squeezing
+        val actions = FlowRow(this, dp(8))
+        // a real meeting link exists → Join class is the primary action, whatever kind of slot the class came from
+        if (hasLink) actions.addView(action("Join class", Emphasis.PRIMARY, editSaid = "Change meeting link", onEdit = { editHeroLink(c, join = true) }) { openUrl(c.link); AttendanceMark.joined(this, c) })
+        walk?.let { url -> actions.addView(action("Walk me there", Emphasis.PRIMARY, Ui.ACCENT) { openUrl(url) }) }
+        // taken in class by the lecturer: nothing to open, so no Attendance button
+        if (!Timetable.attByLecturer(this, code)) actions.addView(action("Attendance", if (!hasLink && walk == null) Emphasis.PRIMARY else Emphasis.SECONDARY,
+            editSaid = "Change attendance page", onEdit = { editHeroLink(c, join = false) }) {
+            // the one resolver every screen uses (Links.attendanceFor), then the course page
+            val screen = AttendanceScreen.intent(this, c)
+            val target = Links.attendanceFor(this, c).ifEmpty { c.courseUrl }
+            if (screen != null) startActivity(screen) else if (target.isNotEmpty()) openUrl(target)
+            else Toast.makeText(this, "No attendance page found for ${c.course} yet.", Toast.LENGTH_LONG).show()
+        })
+        actions.addView(action("Course page", Emphasis.SECONDARY) { openUrl(c.courseUrl) })
+        card.addView(actions, lp(MATCH, WRAP).apply { topMargin = dp(10) })
+        // how far into the wait (or the class itself)
+        val fraction: (Long) -> Float = { t ->
+            val span = if (live) maxOf(1, c.end - c.start) else maxOf(1, (c.start - t) + (c.end - c.start))
+            val done = if (live) t - c.start else (c.start - t).coerceAtLeast(0)
+            (done.toFloat() / span).coerceIn(0f, 1f)
+        }
+        val (track, show) = progressTrack()
+        val fill: (Long) -> Unit = { t -> show(fraction(t)) }
+        fill(now); ticks.add(fill)
+        card.addView(track, lp(MATCH, dp(4)).apply { topMargin = dp(12) })
+        // a plain tap opens the course sheet
+        card.isClickable = true
+        card.pressRipple(Radius.MD)
+        // the card reads as one item, so its words carry what the lines on it say
+        val place = if (Timetable.isRoom(venue)) "Venue: $venue" else venue
+        val linkNote = when {
+            c.manual -> "Attendance for this course is by Teams recording"
+            hasLink -> ""
+            venue == "Online" -> "No meeting link yet"
+            venue.isEmpty() -> "No online link yet. It may be in person, or not posted"
+            else -> ""
+        }
+        fun say(t: Long) {
+            val words = listOf("$name, ${dayLabel(c.start)} ${hhmm(c.start)}", status(t), leaveBy?.invoke(t).orEmpty(), place, linkNote, "Tap for links and options")
+                .filter { it.isNotEmpty() }.joinToString(". ")
+            if (card.contentDescription?.toString() != words) card.contentDescription = words
+        }
+        say(now); ticks.add { say(it) }
+        card.setOnClickListener { courseSheet(c) }
+        return stopRow(hhmm(c.start), Mark.NEXT, LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(10))
+            addView(card, lp(MATCH, WRAP))
+        })
     }
 
     private var sheetTag: android.app.AlertDialog? = null
     private fun sheetDismiss() { sheetTag?.dismiss(); sheetTag = null }
 
-    /** Everything for one course in a bottom sheet: links + edit row. Tapping the hero card opens it. */
-    private fun courseSheet(c: Checker.ClassItem) {
+    /** Everything for one class in a bottom sheet: where to go, then what to change. Tapping the hero card opens it. */
+    internal fun courseSheet(c: Checker.ClassItem) {
         sheetDismiss()
-        val sheet = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(20))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(Radius.LG).toFloat()
-                setColor(Ui.RAISED)
-                setStroke(dp(1), Ui.RAISED_BORDER)
-            }
-        }
-        val tint = Timetable.colours(this, setOf(c.course))[c.course] ?: Ui.CYAN
-        sheet.addView(tv(Shorts.display(this, c.course), Type.HEADLINE, tint, true))
-        val sub = Timetable.classTitle(c.course, c.full, c.name, Catalog.find(this, c.code.ifEmpty { c.course })?.name.orEmpty())
-        if (sub.isNotEmpty()) sheet.addView(tv(sub, Type.LABEL, Ui.DIM).apply { setPadding(0, dp(2), 0, 0) })
-        val who = Timetable.choiceOf(this, Timetable.slotAt(this, c.code.ifEmpty { c.course }, c.start))?.detail().orEmpty()
+        val sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val code = c.code.ifEmpty { c.course }
+        sheet.addView(courseTag(Shorts.display(this, c.course), courseColour(c.course)), lp(WRAP, WRAP))
+        val sub = DayTimeline.courseTitle(this, code, c.full, c.name)
+        if (sub.isNotEmpty()) sheet.addView(tv(sub, Type.BODY, Ui.DIM).apply { setPadding(0, dp(6), 0, 0) })
+        val who = Timetable.choiceOf(this, Timetable.slotAt(this, code, c.start))?.detail().orEmpty()
         if (who.isNotEmpty() && !nameHasLecturer(c.name, who)) sheet.addView(tv(who, Type.LABEL, Ui.DIM).apply { setPadding(0, dp(2), 0, 0) })
         val nowS = System.currentTimeMillis() / 1000
-        val status = if (nowS >= c.start) "happening now, ends ${relIn(c.end - nowS)}" else "starts ${relIn(c.start - nowS)}"
-        sheet.addView(tv("${dayLabel(c.start)} · ${hhmm(c.start)}–${hhmm(c.end)} · $status", Type.LABEL, Ui.TEXT, true).apply {
+        val status = if (nowS >= c.end) "ended" else if (nowS >= c.start) "happening now, ends ${relIn(c.end - nowS)}" else "starts ${relIn(c.start - nowS)}"
+        sheet.addView(tv("${dayLabel(c.start)} · ${hhmm(c.start)}–${hhmm(c.end)} · $status", Type.BODY, Ui.TEXT, true).apply {
             setPadding(0, dp(6), 0, dp(8))
         })
 
         val d2 = localDt(c.start).dayOfWeek.value
         val s2 = localDt(c.start).let { it.hour * 60 + it.minute }
         val e2 = localDt(c.end).let { it.hour * 60 + it.minute }
-        val (meetingResolved, attResolved, coursePage) = Links.linksForCourse(this, c.code.ifEmpty { c.course }, c.courseId, Links.groupTokens(c.name), preferLec = Links.prefOf(this, c), day = d2, startMin = s2, endMin = e2, online = Timetable.onlineAt(this, c.code.ifEmpty { c.course }, c.start))
+        val (meetingResolved, _, coursePage) = Links.linksForCourse(this, code, c.courseId, Links.groupTokens(c.name), preferLec = Links.prefOf(this, c), day = d2, startMin = s2, endMin = e2, online = Timetable.onlineAt(this, code, c.start))
         // c.link may hold the MEETING link (event description scores 100 in linksForEvent) —
         // the Attendance row must open the attendance PAGE, the Join row the meeting. Keep separate.
+        val venueNow = Timetable.venueAt(this, code, c.start)   // how THIS class is now
+        val away = Timetable.away(venueNow)
         val meeting = c.link.ifEmpty { meetingResolved }
         val att = Links.attendanceFor(this, c)
-        fun row(title: String, subText: String, url: String?) {
-            val r = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = roundBg(Ui.BAR, Ui.BORDER, this@MainActivity, Radius.MD)
-                pressRipple()
-            }
-            r.addView(tv(title, Type.BODY_L, Ui.TEXT, true))
-            r.addView(tv(subText, Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(2), 0, 0); maxLines = 3 })
-            r.isClickable = true
-            r.contentDescription = title
-            r.setOnClickListener {
-                sheetDismiss()
-                if (url != null) openUrl(url)
-            }
-            sheet.addView(r, lp(MATCH, WRAP).apply { topMargin = dp(8) })
+        // every tap closes the sheet first
+        fun row(icon: Int, title: String, line: String = "", editSaid: String = "", onEdit: (() -> Unit)? = null, onTap: (() -> Unit)?) =
+            sheet.sheetRow(icon, title, line, editSaid,
+                onEdit?.let { edit -> { sheetDismiss(); edit() } }, onTap?.let { tap -> { sheetDismiss(); tap() } })
+        if (away) { /* recorded or cancelled: nothing to join */ }
+        else if (meeting.isEmpty()) row(R.drawable.lk_video, "Add meeting link") { editHeroLink(c, join = true) }
+        else row(R.drawable.lk_video, "Join class", meetingName(meeting), "Change meeting link", { editHeroLink(c, join = true) }) { openUrl(meeting); AttendanceMark.joined(this, c) }
+        if (Timetable.attByLecturer(this, code)) row(R.drawable.ic_check, "Attendance", "Taken in class by the lecturer", onTap = null)
+        else if (att.isEmpty()) row(R.drawable.ic_check, "Add attendance page") { editHeroLink(c, join = false) }
+        else {
+            val screen = AttendanceScreen.intent(this, c)
+            row(R.drawable.ic_check, "Attendance", if (screen != null) "See and submit it here" else "Opens the Spectrum page",
+                "Change attendance page", { editHeroLink(c, join = false) }) { if (screen != null) startActivity(screen) else openUrl(att) }
         }
-        if (coursePage.isNotEmpty()) row("Open course page", coursePage, coursePage)
-        if (Timetable.attMode(this, c.code.ifEmpty { c.course }) == "manual") row("Attendance", "Taken in class by the lecturer — no link needed", null)
-        else if (att.isNotEmpty()) row("Attendance", att, att)
-        if (meeting.isNotEmpty()) row("Join class — meeting link", meeting, meeting)
+        if (coursePage.isNotEmpty()) row(R.drawable.ic_courses, "Course page") { openUrl(coursePage) }
+        sheet.sheetDivider()
         // switch the course between online and in person here (same as Settings → Online or in person)
-        val modeCode = c.code.ifEmpty { c.course }
-        val wasInPerson = Timetable.venueAt(this, modeCode, c.start) != "Online"   // how THIS class is now
-        val modeName = Shorts.display(this, modeCode)
+        val wasInPerson = venueNow != "Online" && !away
+        val modeName = Shorts.display(this, code)
         // this week's classes of the course only; the course's own setting (Courses page) is not touched
-        fun setMode(inPerson: Boolean) {
-            val m = if (inPerson) "inperson" else "online"
-            // the week of the class shown (the card may be next week's), not of today
-            val monday = localDt(c.start).toLocalDate().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-            for (s in Timetable.all(this, null).filter { it.course.equals(modeCode, true) })
-                Timetable.setClassMode(this, s.key, monday.plusDays(s.day - 1L), m)
-            // the class on this card: the same key the card reads (Timetable.modeKeyAt), whether or not it matches a UM slot
-            Timetable.setClassMode(this, Timetable.modeKeyAt(this, modeCode, c.start), localDt(c.start).toLocalDate(), m)
+        fun redraw() {
             Timetable.changed(this)
             ovAt = 0L; heroSig = ""; render()
         }
-        sheet.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = roundBg(Ui.BAR, Ui.BORDER, this@MainActivity, Radius.MD)
-            addView(iconText(if (wasInPerson) R.drawable.ic_laptop else R.drawable.ic_place,
-                if (wasInPerson) "Mark online" else "Mark in person", Type.BODY_L, Ui.TEXT, true))
-            addView(tv(
-                if (wasInPerson) "In person now. Online: this week's $modeName classes show Online with Join class."
-                else "Online now. In person: this week's $modeName classes show their room, with no Join class. The course setting stays as it is.",
-                Type.CAPTION, Ui.DIM,
-            ).apply { setPadding(0, dp(2), 0, 0); maxLines = 3 })
-            isClickable = true
-            contentDescription = if (wasInPerson) "Mark $modeName as online" else "Mark $modeName as in person"
-            setOnClickListener {
-                sheetDismiss()
-                setMode(!wasInPerson)
-                undoBar(if (wasInPerson) "$modeName is online this week" else "$modeName is in person this week") { setMode(wasInPerson) }
+        /** Sets the mode and returns how to take it back, to exactly what was there. */
+        fun setMode(inPerson: Boolean): () -> Unit {
+            val m = if (inPerson) "inperson" else "online"
+            // the week of the class shown (the card may be next week's), not of today
+            val monday = localDt(c.start).toLocalDate().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+            // the class on this card: the same key the card reads (Timetable.modeKeyAt), whether or not it matches a UM slot
+            val picks = arrayListOf(Timetable.modeKeyAt(this, code, c.start) to localDt(c.start).toLocalDate())
+            // a recorded or cancelled class is put right alone, and the week's switch leaves the others like that
+            if (!away) for (s in Timetable.all(this, null).filter { it.course.equals(code, true) }) {
+                val d = monday.plusDays(s.day - 1L)
+                if (!Timetable.away(Timetable.venueOf(this, s, d))) picks.add(s.key to d)
             }
-        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-        // edit this class entry: find the real slot (the editor finish()es silently otherwise)
+            val tt = getSharedPreferences("timetable", MODE_PRIVATE)
+            val before = picks.flatMap { (k, d) -> listOf("cmode:$k:$d", "croommode:$k:$d") }.associateWith { tt.getString(it, null) }
+            picks.forEach { (k, d) -> Timetable.setClassMode(this, k, d, m) }
+            redraw()
+            return {
+                val e = tt.edit()
+                for ((k, v) in before) if (v == null) e.remove(k) else e.putString(k, v)
+                e.apply()
+                redraw()
+            }
+        }
+        row(if (wasInPerson) R.drawable.ic_laptop else R.drawable.ic_place, if (wasInPerson) "Mark online" else "Mark in person",
+            if (away) "This class only" else "This week only") {
+            val undo = setMode(!wasInPerson)
+            val span = if (away) "for this class" else "this week"
+            undoBar(if (wasInPerson) "$modeName is online $span" else "$modeName is in person $span") { undo() }
+        }
+        val mine = Timetable.yourRoom(this, Timetable.modeKeyAt(this, code, c.start), localDt(c.start).toLocalDate()).isNotEmpty()
+        row(R.drawable.ic_place, "Change room",
+            listOf(Timetable.roomAt(this, code, c.start), if (mine) "changed by you" else "").filter { it.isNotEmpty() }.joinToString(" · ")) {
+            editRoom(code, c.start) { ovAt = 0L; heroSig = ""; render() }
+        }
+        // the class's settings: find the real slot, so the page opens on its kind
         val day = localDt(c.start).dayOfWeek.value
         val startMin = localDt(c.start).let { it.hour * 60 + it.minute }
-        val editIntent = Intent(this, TimetableEditActivity::class.java)
-        val manualSlot = Timetable.manual(this).firstOrNull {
-            it.course.equals(c.course, true) && it.start == startMin && it.day == day
+        val ofCourse = Timetable.all(this, null).filter { it.course.equals(c.course, true) }
+        // exact time first, else the nearest class of this course that day (a moved or overridden class)
+        val sameDay = ofCourse.filter { it.day == day }
+        val slot = sameDay.firstOrNull { it.start == startMin }
+            ?: sameDay.minByOrNull { abs(it.start - startMin) }?.takeIf { abs(it.start - startMin) <= 180 }
+        row(R.drawable.ic_date_range, if (ofCourse.isNotEmpty()) "Class settings" else "Open timetable",
+            if (ofCourse.isNotEmpty()) "Time, room, reminders, attendance" else "Not in your timetable yet") {
+            startActivity(if (ofCourse.isNotEmpty()) ClassSettingsActivity.intent(this, c.course, slot?.kind, slot?.key.orEmpty())
+                else Intent(this, TimetableActivity::class.java))
         }
-        if (manualSlot != null) {
-            editIntent.putExtra(TimetableEditActivity.EXTRA_GRP, manualSlot.grp)
-        } else {
-            // exact time first, else the nearest class of this course that day (a moved or overridden class)
-            val sameDay = Timetable.all(this, null).filter { it.course.equals(c.course, true) && it.day == day }
-            val learnedSlot = sameDay.firstOrNull { it.start == startMin }
-                ?: sameDay.minByOrNull { abs(it.start - startMin) }?.takeIf { abs(it.start - startMin) <= 180 }
-            if (learnedSlot != null) {
-                if (learnedSlot.manual) editIntent.putExtra(TimetableEditActivity.EXTRA_GRP, learnedSlot.grp)
-                else editIntent.putExtra(TimetableEditActivity.EXTRA_KEY, learnedSlot.key)
-            }
-        }
-        // without a matching entry the editor would close at once; open the timetable instead
-        val canEdit = editIntent.hasExtra(TimetableEditActivity.EXTRA_GRP) || editIntent.hasExtra(TimetableEditActivity.EXTRA_KEY)
-        fun editRow() {
-            val r = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = roundBg(Ui.BAR, Ui.BORDER, this@MainActivity, Radius.MD)
-                pressRipple()
-            }
-            r.addView(tv(if (canEdit) "Edit this class" else "Open timetable", Type.BODY_L, Ui.TEXT, true))
-            r.addView(tv(
-                if (canEdit) "Times, name, attendance mode, colour" else "This class is not in your timetable yet; find or add it there",
-                Type.CAPTION, Ui.DIM,
-            ).apply { setPadding(0, dp(2), 0, 0); maxLines = 3 })
-            r.isClickable = true
-            r.setOnClickListener {
-                sheetDismiss()
-                startActivity(if (canEdit) editIntent else Intent(this, TimetableActivity::class.java))
-            }
-            sheet.addView(r, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-        }
-        editRow()
-        if (c.courseId != 0L) {
-            fun toolRow(title: String, subText: String, go: () -> Unit) {
-                val r = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(14), dp(12), dp(14), dp(12))
-                    background = roundBg(Ui.BAR, Ui.BORDER, this@MainActivity, Radius.MD)
-                    pressRipple()
-                }
-                r.addView(tv(title, Type.BODY_L, Ui.TEXT, true))
-                r.addView(tv(subText, Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(2), 0, 0); maxLines = 3 })
-                r.isClickable = true
-                r.setOnClickListener { sheetDismiss(); go() }
-                sheet.addView(r, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-            }
-            toolRow("Notification pages", "Choose which parts of this course alert you") {
-                startActivity(Intent(this, SectionsActivity::class.java)
-                    .putExtra(SectionsActivity.EXTRA_ID, c.courseId)
-                    .putExtra(SectionsActivity.EXTRA_NAME, sub))
-            }
+        if (c.courseId != 0L) row(R.drawable.ic_bell, "Notification pages") {
+            startActivity(Intent(this, SectionsActivity::class.java)
+                .putExtra(SectionsActivity.EXTRA_ID, c.courseId)
+                .putExtra(SectionsActivity.EXTRA_NAME, sub))
         }
 
-        val dialog = android.app.AlertDialog.Builder(this, Ui.dialogTheme)
-            .setView(sheet)
-            .create()
-        sheetTag = dialog
-        dialog.show()
-        dialog.window?.setLayout(
-            android.view.WindowManager.LayoutParams.MATCH_PARENT,
-            android.view.WindowManager.LayoutParams.WRAP_CONTENT,
-        )
-        dialog.window?.setGravity(android.view.Gravity.BOTTOM)
-        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
-        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        dialog.window?.setDimAmount(0.55f)
+        sheetTag = showSheet(sheet)
     }
 
-    /** One task (deadline) in a bottom sheet, matching the course sheet's look. */
-    private fun dueSheet(d: Checker.DueItem) {
-        sheetDismiss()
-        sheetTag = showDueSheet(d) { ovAt = 0L; dueSig = ""; render() }
-    }
-
-    /** Home "YOUR EVENTS": occurrences in the next 7 days, tap to edit. */
+    /** Home "Your events": the next 7 days after today (today's are on the day line), tap to edit. */
     private fun renderEvents() {
         val today = java.time.LocalDate.now(zone())
-        // heals the list when a far-month load from another screen replaced the cache
-        if (!PhoneCalendar.covers(today, today.plusDays(7))) PhoneCalendar.refresh(this, today, today.plusDays(7)) { dueSig = ""; render() }
-        val now = LocalDateTime.now(zone())
-        val rows = ArrayList<Triple<Events.Event, java.time.LocalDate, Int>>()
-        // a phone event crossing midnight is one row, not one per day
-        for (e in Events.all(this) + PhoneCalendar.firstPieces(PhoneCalendar.cached(this, today, today.plusDays(7)))) {
-            // one that has ended drops off at once (it was greyed with "Done" until midnight before, ticket SN-N3UAY)
-            for ((d, t) in e.upcoming(today, 7)) if (!EventsUi.hasEnded(e, d, now)) rows.add(Triple(e, d, t.hour * 60 + t.minute))
-        }
-        rows.sortWith(compareBy({ it.second }, { it.third }))
+        val rows = eventRows(today).filter { it.second.isAfter(today) }
+            .sortedWith(compareBy({ it.second }, { if (it.first.allDay) 0 else it.first.startTime }))
         eventsSection.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
         if (rows.isEmpty()) return
+        val sig = "$today$rows"
+        if (sig == eventsSig) return
+        eventsSig = sig
         eventsList.removeAllViews()
-        val nowMin = now.hour * 60 + now.minute
-        // "4 events · next Tomorrow 20:00": the next one not started yet (one running now is listed, not "next")
-        val nextEv = rows.firstOrNull { (e, d, m) -> d.isAfter(today) || e.allDay || m >= nowMin }
-        eventsFold.summary("${rows.size} event" + (if (rows.size == 1) "" else "s") + (nextEv?.let { (e, d, m) ->
-            " · next " + EventsUi.fmtDate(d) + if (e.allDay) "" else " " + EventsUi.fmtMin(m) } ?: ""))
-        val shown = rows.take(5)
-        for ((e, d, min) in shown) {
-            val row = LinearLayout(this).apply {
+        val (first, firstDay) = rows.first()
+        eventsFold.summary("${rows.size} event" + (if (rows.size == 1) "" else "s") + " · next " + EventsUi.fmtDate(firstDay) +
+            if (first.allDay) "" else " " + EventsUi.fmtMin(first.startTime))
+        for ((i, row) in rows.take(5).withIndex()) {
+            val (e, d) = row
+            val view = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(14))
-                background = roundBg(Ui.BAR, Ui.BORDER, this@MainActivity, Radius.MD)
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+                minimumHeight = dp(Ui.touch(48))
                 isClickable = true
-                pressRipple()
-                setOnClickListener { EventsUi.open(this@MainActivity, e, { dueSig = ""; render() }) }
+                pressRipple(Radius.SM)
+                setOnClickListener { EventsUi.open(this@MainActivity, e, { heroSig = ""; todoSig = ""; render() }) }
             }
-            row.addView(tv(if (e.allDay) EventsUi.whenLabel(e, d) else EventsUi.fmtDate(d) + " · " + EventsUi.fmtMin(min),
+            view.addView(tv(e.title, Type.BODY_L, Ui.TEXT, true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+            view.addView(tv(if (e.allDay) EventsUi.whenLabel(e, d) else EventsUi.fmtDate(d) + " · " + EventsUi.fmtMin(e.startTime),
                 Type.CAPTION, tintText(e.tint(), Ui.BAR, Ui.DIM), true))
-            row.addView(tv(e.title, Type.BODY, Ui.TEXT, true).apply {
-                setPadding(0, dp(4), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-            })
-            eventsList.addView(row, lp(MATCH, WRAP).apply { bottomMargin = if (min == shown.last().third && d == shown.last().second && e === shown.last().first) 0 else dp(8) })
+            if (i > 0) eventsList.addView(View(this).apply { setBackgroundColor(Ui.BORDER) }, lp(MATCH, maxOf(1, dp(1))))
+            eventsList.addView(view, lp(MATCH, WRAP))
         }
     }
 
-    private fun renderDue() {
+    /** The To do card: today's list (the same one Oli reads out), then the deadlines further off. */
+    private fun renderTodo(loggedIn: Boolean) {
+        // not during the first check: it would say nothing is left before the deadlines are in
+        todoSection.visibility = if (loggedIn && !firstLoad()) View.VISIBLE else View.GONE
+        if (todoSection.visibility == View.GONE) return
         val now = System.currentTimeMillis() / 1000
+        val today = TodayList.of(this, now, ov.due)
+        val handed = today.filter { it.handedIn > 0 }.mapNotNull { it.due?.eventId }.toSet()
         fun done(d: Checker.DueItem) = Checker.isTaskDone(this, d.name, d.eventId, d.ts)
         // finished ones move behind the open ones
-        val items = ov.due.filter { it.ts - now < 14 * 86400 }.take(8).sortedBy { done(it) }
-        // the minute keeps "Due in …" current; done state too (it can change on the Notifications tab)
-        val sig = items.joinToString("|") { "${it.ts}${it.name}${done(it)}" } + ":" + now / 60
-        if (sig == dueSig) return
-        dueSig = sig
-        dueSection.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
-        // "3 due · next in 2h"
-        val open = items.filter { !done(it) }
-        dueFold.summary(if (open.isEmpty()) "All done" else "${open.size} due · next in ${relShort(open.minOf { it.ts } - now)}")
-        dueRow.removeAllViews()
-        for (d in items) {
-            val left = d.ts - now
-            val col = if (left < 86400) Ui.RED else if (left < 3 * 86400) Ui.ORANGE else Ui.GREEN
-            val isDone = done(d)
-            val c = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(14))
-                background = roundBg(Ui.BAR, if (isDone) Ui.CYAN else Ui.BORDER, this@MainActivity, Radius.MD)
-                isClickable = true
-                pressRipple()
-                setOnClickListener { dueSheet(d) }
-            }
-            // urgency stripe across the top edge: readable at a glance without the badge
-            c.addView(View(this).apply {
-                background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(col) }
-            }, lp(MATCH, dp(4)).apply { bottomMargin = dp(10) })
-            // chip text a darker shade of its colour in light mode, so it reads 4.5:1 on its tinted fill (A2)
-            val chipFill = blend(col, Ui.BAR, 0x26)
-            c.addView(tv("Due in ${relShort(left)}", Type.CAPTION, if (Ui.dark) col else darkerFor(col, chipFill), true).apply {
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                background = GradientDrawable().apply { cornerRadius = dp(Radius.MD).toFloat(); setColor(Ui.tint(col, 0x26)) }
-            }, lp(WRAP, WRAP))
-            c.addView(tv(d.name, Type.BODY, Ui.TEXT, true).apply {
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(0, dp(10), 0, 0)
-                if (isDone) paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
-            })
-            // "GUL1001 · UMLEADER": the code is already in it, so no second line repeating the code
-            if (d.course.isNotEmpty()) c.addView(tv(Shorts.display(this, d.course), Type.CAPTION, Ui.DIM).apply {
-                setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-            })
-            c.contentDescription = "${d.name}, due in ${relShort(left)}" + (if (isDone) ", marked done" else "")
-            dueRow.addView(c, lp(dp(172), WRAP).apply { rightMargin = dp(10) })
-        }
+        val later = ov.due.filter { it.ts - now > 86400 && it.ts - now < 14 * 86400 && it.eventId !in handed }.sortedBy { done(it) }
+        val shown = later.take(8)
+        val left = today.count { !it.done }
+        val open = later.count { !done(it) }
+        // rebuilt only when a row would read or look different (done state can change on the Inbox tab), so TalkBack keeps its place
+        val sig = today.joinToString("|") { "${it.title}${it.done}${it.handedIn}${it.due}${it.own?.id}${it.due?.let { d -> d.ts <= now }}" } +
+            "/" + shown.joinToString("|") { "$it${done(it)}${relShort(it.ts - now)}${it.ts - now < 3 * 86400}" } +
+            "/$open/${localDt(now).toLocalDate()}"
+        if (sig == todoSig) return
+        todoSig = sig
+        val first = if (left > 0) "$left left today" else if (today.isEmpty()) "Nothing left today" else "All done for today"
+        todoFold.summary(first + if (open > 0) " · $open later" else "")
+        fillTodo(todoList, today, shown, now) { ovAt = 0L; heroSig = ""; todoSig = ""; render() }
     }
 
     // ------------------------------------------------------------ intents (login redirect)
     private fun handleIntent(i: Intent?) {
         if (i == null) return
+        // once: not again when Android brings the screen back from the recent apps list
+        if (i.getBooleanExtra(EXTRA_ADD_TODO, false) && i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            i.removeExtra(EXTRA_ADD_TODO)
+            window.decorView.post { if (!isFinishing) addDialog { todoSig = ""; render() } }
+        }
         val raw = i.dataString ?: return
         if (!raw.startsWith("spectrumnotify://")) return
         i.data = null

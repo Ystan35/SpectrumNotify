@@ -65,6 +65,7 @@ private fun MainActivity.pendingOccAsks(): List<OccAsk> {
     val seen = st.j.optJSONObject("occ_seen") ?: return emptyList()
     val courses = Courses.all(this).associateBy { it.id }
     val asks = ArrayList<OccAsk>()
+    val predicted by lazy { Groups.predictedOcc(this) }
     for (cidS in seen.keys()) {
         val course = courses[cidS.toLongOrNull() ?: -1L] ?: continue
         val code = course.code.uppercase()
@@ -72,7 +73,7 @@ private fun MainActivity.pendingOccAsks(): List<OccAsk> {
         // prediction = attendance/event-name learning (my_groups); options = ALL catalog occs,
         // falling back to predicted, then to availability-seen. Shown even when empty.
         // dropdown = ALL catalog occs (fallback: availability-seen); prefill = predictedOcc
-        val predictedNum = Groups.predictedOcc(this)[code.uppercase()]
+        val predictedNum = predicted[code.uppercase()]
         val occs = (Catalog.find(this, code)?.occs() ?: emptyList())
             .ifEmpty {
                 (seen.optJSONArray(cidS) ?: JSONArray()).strs()
@@ -80,7 +81,7 @@ private fun MainActivity.pendingOccAsks(): List<OccAsk> {
             }
             .distinct().sortedBy { it.toIntOrNull() ?: 999 }
         // Spectrum's short name is only the code, so the name comes from the full course title
-        asks.add(OccAsk(code, Timetable.classTitle(course.code, course.name, ""), occs, predictedNum))
+        asks.add(OccAsk(code, titleCase(Timetable.classTitle(course.code, course.name, "")), occs, predictedNum))
     }
     return asks
 }
@@ -168,7 +169,7 @@ internal fun MainActivity.confirmOccDialog(manual: Boolean = false) {
         row.addView(sp, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(8) })
         content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
     }
-    setup.occDialog = android.app.AlertDialog.Builder(this, Ui.dialogTheme)
+    setup.occDialog = this.appDialog()
         .setTitle("Confirm your Occ")
         .setMessage("Pick your Occ for each course. The guess under a name comes from attendance pages, which include other groups, so check it. Unlisted courses keep working without a filter.")
         .setView(box)
@@ -218,8 +219,8 @@ private class SetupStep(val title: String, val why: String, val done: Boolean, v
 /** Every step a new install needs, in order; a step's button does that step (or opens the screen for it). */
 private fun MainActivity.setupSteps(loggedIn: Boolean): List<SetupStep> {
     val flags = getSharedPreferences("health", android.content.Context.MODE_PRIVATE)
-    val notifOk = Build.VERSION.SDK_INT < 33 ||
-        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    // also off in the phone's settings, on any Android version: then no reminder shows and nothing is signed
+    val notifOk = Notifier.canAlert(this)
     // some phones (Samsung especially) keep reporting "optimised" after you pick Unrestricted on the app's
     // battery page; after one try you can confirm it yourself instead of being asked forever
     val batteryAsked = flags.getBoolean("batteryAsked", false)
@@ -229,7 +230,10 @@ private fun MainActivity.setupSteps(loggedIn: Boolean): List<SetupStep> {
     val occPending = occN > 0
     return listOf(
         SetupStep("Allow notifications", "Class links, deadlines and new materials arrive as notifications.", notifOk, "Allow") {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+            else startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
         },
         SetupStep("Log in to Spectrum", "Uses your normal university sign-in. Your login stays on this phone.", loggedIn, "Log in") {
             startActivity(Intent(this, LoginWebActivity::class.java))
@@ -298,7 +302,7 @@ internal fun MainActivity.renderSetup(loggedIn: Boolean) {
 
     val next = steps.firstOrNull { !it.done && it.go != null }
     val doneCount = required.count { it.done }
-    // folds like Due soon and Your events (R2): the header and "3 of 7 done" always show; open, every step
+    // folds like To do and Your events (R2): the header and "3 of 7 done" always show; open, every step
     // a ring that fills as steps are done (a tick read as "finished" with 1 of 7 done)
     val ring = ProgressRing(doneCount.toFloat() / maxOf(1, required.size), Ui.tint(Ui.DIM, 0x44), Ui.GREEN, dp(3).toFloat())
     val fold = foldCard("Get set up", R.drawable.ic_check, "setup", ring) { }

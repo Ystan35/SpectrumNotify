@@ -27,6 +27,39 @@ object ReminderRules {
     fun nextWeekday(weekday: String, from: java.time.LocalDate): java.time.LocalDate =
         from.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.valueOf(weekday.uppercase(Locale.ROOT))))
 
+    /** "add an event", "create a meeting", "tambah acara": adding an event (tickets SN-JKRX3, SN-UQ43P). */
+    val EVENT_ADD = Regex("""^\s*(?:please\s+|pls\s+|can you\s+|could you\s+|tolong\s+)?(?:add|create|make|set|schedule|put|new|tambah|buat)\s+(?:me\s+)?(?:a\s+|an\s+|one\s+)?(?:new\s+)?(?:event|appointment|meeting|acara|temujanji|mesyuarat)s?\b""", RegexOption.IGNORE_CASE)
+
+    /** Words that make a part of the sentence a place ("FSKTM block B DK1", "Dewan Tunku Canselor", "room 3"). */
+    val PLACE_HINT = Regex("""\b(block|blok|room|bilik|dewan|hall|lab|makmal|level|aras|floor|tingkat|dk\s?\d+|bk\s?\d+|faculty|fakulti|fsktm|library|perpustakaan|auditorium|kk\s?\d+)\b""", RegexOption.IGNORE_CASE)
+
+    /** An event sentence cut into its name (null: not given) and the other parts (a place, notes), in order. */
+    class EventParts(val name: String?, val rest: List<String>)
+
+    private val LEAD = Regex("""^(?:(?:for|on|at|in|pada|untuk|called|named|titled|nama(?:nya)?|iaitu|:|-)\s*)+""", RegexOption.IGNORE_CASE)
+    private val OFFSET_WORDS = Regex("""\b(?:remind me\s+)?(?:a|an|one|half an|\d+)\s*(?:days?|hours?|hrs?|minutes?|mins?|m|weeks?)\s+(?:before|earlier|awal)\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * "add an event for tomorrow. Fop hackathon presentation, 8am, fsktm block b dk1" → name "Fop hackathon presentation",
+     * rest ["fsktm block b dk1"]. Parts that are only a day or a time are left out (they are read from the whole sentence).
+     * Null when the sentence does not add an event.
+     */
+    fun eventParts(text: String, clock: Regex): EventParts? {
+        val m = EVENT_ADD.find(text) ?: return null
+        val parts = text.substring(m.range.last + 1).split(Regex("""[.,;\n]+(?!\d)""")).mapNotNull { raw ->
+            var t = clock.replace(raw, " ")
+            t = OFFSET_WORDS.replace(t, " ")
+            t = DAY_WORD.replace(t, " ")
+            t = ALL_DAY.replace(t, " ")
+            t = withoutWeekly(t)
+            t = t.replace(Regex("""\b(?:at|on|from|until|till|to)\s*$""", RegexOption.IGNORE_CASE), " ")
+            t = t.replace(Regex("""\s+"""), " ").trim()
+            // "for tomorrow" leaves "for"; "called FOP hackathon" leaves the name
+            LEAD.replace(t, "").trim().takeIf { it.length >= 2 }
+        }
+        return EventParts(parts.firstOrNull(), parts.drop(1))
+    }
+
     /** "all day", "all-day", "sepanjang hari": an all-day event (its alert rings at 09:00 on the day). */
     val ALL_DAY = Regex("""\ball[- ]day\b|\bsepanjang hari\b""", RegexOption.IGNORE_CASE)
 

@@ -108,13 +108,17 @@ object Catalog {
      * Downloads the current catalogue and stores it when newer than what we have.
      * Called from the background check; any failure is quiet (the bundled copy still works).
      */
-    fun refresh(ctx: Context) {
+    fun refresh(ctx: Context, url: String = REMOTE_URL) {
         try {
-            val conn = URL(REMOTE_URL).openConnection() as HttpURLConnection
+            val conn = URL(url).openConnection() as HttpURLConnection
+            var etag: String? = null
             val text: String = try {
                 conn.connectTimeout = 15000
                 conn.readTimeout = 30000
+                prefs(ctx).getString("etag", null)?.let { conn.setRequestProperty("If-None-Match", it) }
+                // also leaves on 304: the file is the one already read
                 if (conn.responseCode !in 200..299) return
+                etag = conn.getHeaderField("ETag")
                 conn.inputStream.bufferedReader().use { it.readText() }
             } finally {
                 conn.disconnect()
@@ -123,8 +127,11 @@ object Catalog {
             // alone would let an older remote file overwrite a newer stored copy.
             load(ctx)
             val (date, sem, map) = readText(text)
-            if (map.isEmpty() || date < generatedAt) return
-            prefs(ctx).edit().putString("json", text).apply()
+            if (map.isEmpty()) return
+            // saved only for a reply that parsed, newer or not; a reply without one clears it
+            val edit = prefs(ctx).edit().putString("etag", etag)
+            if (date < generatedAt) return edit.apply()
+            edit.putString("json", text).apply()
             synchronized(this) {
                 cache = map
                 semester = sem

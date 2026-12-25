@@ -7,6 +7,9 @@ import java.net.URL
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+/** What the header's scene shows of the weather. */
+enum class Sky { CLEAR, CLOUDY, RAIN, STORM }
+
 /**
  * Rain forecast for UM, for the umbrella reminder (morning summary, its own notification, leave-by alert).
  * From Open-Meteo (free, no account; data CC BY 4.0, credited wherever it is shown). Fetched by the background
@@ -14,13 +17,15 @@ import java.time.LocalDateTime
  */
 object Weather {
     private const val URL_S = "https://api.open-meteo.com/v1/forecast?latitude=3.1209&longitude=101.6538" +
-        "&hourly=precipitation_probability,temperature_2m&timezone=Asia%2FKuala_Lumpur&forecast_days=2"
+        "&hourly=precipitation_probability,temperature_2m,weather_code,precipitation&timezone=Asia%2FKuala_Lumpur&forecast_days=2"
     /** Rain counts from this chance (%) on. */
     const val RAIN_PCT = 60
     /** Credit (required by the data licence) and disclaimer, under every rain message. */
     const val CREDIT = "Forecast by Open-Meteo.com (CC BY 4.0). A forecast, not a promise: it can be wrong."
     private const val REFRESH_MS = 2 * 3600_000L
     private const val STALE_MS = 12 * 3600_000L
+    /** Raised when the request asks for more, so a kept forecast from before it is fetched again once. */
+    private const val REQUEST = 2
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("weather", Context.MODE_PRIVATE)
 
@@ -28,8 +33,7 @@ object Weather {
     fun refresh(ctx: Context) {
         val sp = sp(ctx)
         val now = System.currentTimeMillis()
-        // a forecast kept from before temperatures were asked for is fetched again once
-        if (now - sp.getLong("at", 0L) < REFRESH_MS && sp.getString("json", "")!!.contains("temperature_2m")) return
+        if (!wantsFetch(sp.getInt("v", 0), sp.getLong("at", 0L), now)) return
         try {
             val conn = URL(URL_S).openConnection() as HttpURLConnection
             val text = try {
@@ -41,10 +45,37 @@ object Weather {
                 conn.disconnect()
             }
             if (JSONObject(text).optJSONObject("hourly")?.optJSONArray("time") == null) return
-            sp.edit().putString("json", text).putLong("at", now).apply()
+            sp.edit().putString("json", text).putLong("at", now).putInt("v", REQUEST).apply()
         } catch (_: Exception) {
         }
     }
+
+    internal fun wantsFetch(version: Int, at: Long, now: Long): Boolean = now - at >= REFRESH_MS || version < REQUEST
+
+    /** What the header shows of the hour [now]; CLEAR when unknown or too old. Reads the kept forecast only. */
+    fun sky(ctx: Context, now: LocalDateTime = LocalDateTime.now(java.time.ZoneId.of("Asia/Kuala_Lumpur"))): Sky {
+        val date = now.toLocalDate()
+        val code = series(ctx, date, "weather_code")[now.hour] ?: return Sky.CLEAR
+        // precipitation is the sum of the hour before its time stamp, so this hour's is under the next one; unrounded: 0.2 mm counts
+        val next = now.plusHours(1)
+        return skyOf(code, value(ctx, next.toLocalDate(), next.hour, "precipitation"))
+    }
+
+    /** WMO weather code and the hour's precipitation (mm) to the sky; never wetter than the forecast says. */
+    internal fun skyOf(code: Int, mm: Double): Sky = when {
+        code in 95..99 -> Sky.STORM
+        code in 51..82 || mm >= 0.2 -> Sky.RAIN
+        code == 2 || code == 3 || code == 45 || code == 48 -> Sky.CLOUDY
+        else -> Sky.CLEAR
+    }
+
+    private fun value(ctx: Context, date: LocalDate, hour: Int, field: String): Double = try {
+        val h = JSONObject(sp(ctx).getString("json", "{}") ?: "{}").optJSONObject("hourly")
+        val at = "%sT%02d:00".format(java.util.Locale.US, date, hour)
+        val times = h?.optJSONArray("time")
+        val i = (0 until (times?.length() ?: 0)).firstOrNull { times!!.optString(it) == at }
+        if (i == null) 0.0 else h!!.optJSONArray(field)?.optDouble(i, 0.0) ?: 0.0
+    } catch (_: Exception) { 0.0 }
 
     /** Chance of rain (%) per hour of [date] (hour 0–23 -> %); empty when unknown or too old. */
     private fun hourly(ctx: Context, date: LocalDate): Map<Int, Int> = series(ctx, date, "precipitation_probability")

@@ -192,8 +192,7 @@ object Links {
         // [online]: you set this class online, so the course being back in person does not hide its link
         val meeting = if (!online && Timetable.inPerson(ctx, code)) "" else Timetable.meetingLinkOf(ctx, code, preferLec).ifEmpty {
             if (id == 0L) "" else {
-                val ls = linksFromJson(State.readOnly(ctx).j.optJSONObject("links") ?: JSONObject())
-                    .get(id.toString()) ?: emptyList()
+                val ls = State.readOnly(ctx).links[id.toString()] ?: emptyList()
                 // Score links against EVERYTHING the requesting class knows (user request:
                 // "filter every detail like time, date, lecture name, occ, course"):
                 //   occ tokens (event name + user's occ)  — strongest
@@ -261,7 +260,10 @@ object Links {
         // back in person: no meeting links for this course anywhere (hero, alerts, widget)
         // (a class switched online for its own day keeps its links)
         val code = Timetable.courseCode(e.optJSONObject("course"))
-        if (Timetable.inPerson(ctx, code) && !Timetable.onlineAt(ctx, code, Alerts.classTimes(ctx, e).first)) return emptyList()
+        val start = Alerts.classTimes(ctx, e).first
+        if (Timetable.inPerson(ctx, code) && !Timetable.onlineAt(ctx, code, start)) return emptyList()
+        // recorded or cancelled: nothing to join
+        if (Timetable.awayAt(ctx, code, start)) return emptyList()
         var evTokens = groupTokens(e.str("name"))
         if (evTokens.isEmpty()) evTokens = courseGroupTokens(cid, cal)
         val cands = ArrayList<Cand>()

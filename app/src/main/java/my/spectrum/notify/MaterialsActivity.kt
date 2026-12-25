@@ -8,7 +8,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -38,7 +37,7 @@ class MaterialsActivity : Activity() {
 
     private lateinit var col: LinearLayout
     private lateinit var body: LinearLayout
-    private lateinit var sortRow: LinearLayout
+    private lateinit var sortRow: FlowRow
     /** Sort by: Spectrum's pages (default), name, type, course (all courses only) or size; remembered. */
     private var sort: MaterialSearch.Sort
         get() = MaterialSearch.Sort.entries.getOrNull(getSharedPreferences("ui", MODE_PRIVATE).getInt("materialsSort", 0)) ?: MaterialSearch.Sort.PAGE
@@ -69,25 +68,45 @@ class MaterialsActivity : Activity() {
             background = if (on) rippleBg(Ui.SIGNAL, Ui.SIGNAL, this@MaterialsActivity, Radius.PILL) else rippleBg(Ui.BAR, Ui.BORDER_STRONG, this@MaterialsActivity, Radius.PILL)
             isClickable = true; setOnClickListener { typeSheet() }
             contentDescription = "Filter by type: " + (if (on) types.joinToString(", ") else "all types") + ". Double tap to choose."
-        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(10) })
-        sortRow.addView(View(this).apply { setBackgroundColor(Ui.BORDER) }, LinearLayout.LayoutParams(dp(1), dp(28)).apply { rightMargin = dp(10) })
-        sortRow.addView(tv("Sort by", Type.LABEL, Ui.DIM).apply { setPadding(0, 0, dp(8), 0) })
+        })
+        // one Sort button that opens a list: as a row of chips the last two were off the edge and nobody knew
         val options = MaterialSearch.Sort.entries.filter { it != MaterialSearch.Sort.COURSE || scope == 0L }
         if (sort !in options) sort = MaterialSearch.Sort.PAGE
-        for (s in options) sortRow.addView(chip(if (s == MaterialSearch.Sort.PAGE && search.text.isNotBlank()) "Best match" else s.label, s == sort, size = Type.LABEL, padH = 12) {
-            sort = s; drawSort(); render()
-        }.apply { isSelected = s == sort; contentDescription = "Sort by " + (if (s == MaterialSearch.Sort.PAGE) "Spectrum page" else s.label.lowercase()) },
-            LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
+        fun name(s: MaterialSearch.Sort) = if (s == MaterialSearch.Sort.PAGE && search.text.isNotBlank()) "Best match" else s.label
+        sortRow.addView(iconText(0, "Sort: ${name(sort)}", Type.LABEL, Ui.TEXT, false, R.drawable.ic_expand_more).apply {
+            minHeight = dp(Ui.touch(48)); setPadding(dp(12), 0, dp(8), 0); compoundDrawablePadding = dp(4)
+            background = rippleBg(Ui.BAR, Ui.BORDER_STRONG, this@MaterialsActivity, Radius.PILL)
+            isClickable = true
+            contentDescription = "Sort by ${name(sort)}. Double tap to choose."
+            setOnClickListener {
+                appDialog().setTitle("Sort by")
+                    .setSingleChoiceItems(options.map { name(it) }.toTypedArray(), options.indexOf(sort)) { d, i ->
+                        d.dismiss()
+                        if (options[i] != sort) { sort = options[i]; drawSort(); render() }
+                    }
+                    .setNegativeButton("Cancel", null).show()
+            }
+        })
     }
     private lateinit var search: android.widget.EditText
     /** The course the search covers: the one opened, or 0 for all courses. */
     private var scope = 0L
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val searchNow = Runnable { drawSort(); render() }
+    /** Bumped by every redraw, so rows still waiting for an older one are dropped. */
+    private var generation = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        col = screen("Materials", onRefresh = { Scheduler.pollNow(this) })
+        col = screen("Materials", onRefresh = {})
+        // it has no watcher of its own: new files show when the check ends
+        // (only when there are any: a redraw closes the open folders)
+        var listed: Int? = null
+        findPull(window.decorView)?.onChange = {
+            val now = State(this).j.optJSONObject("materials")?.toString().hashCode()
+            if (listed != null && listed != now) render()
+            listed = now
+        }
         val cid = intent.getLongExtra(EXTRA_ID, 0L)
         scope = cid
         // one search box over the course's files, or every course's (R7); it searches the list each check saved
@@ -110,9 +129,8 @@ class MaterialsActivity : Activity() {
             scope = if (it.firstOrNull() == 1) 0L else cid
             drawSort(); render()
         }
-        sortRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        col.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(sortRow) },
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        sortRow = FlowRow(this, dp(8))   // goes on to a second line at large text
+        col.addView(sortRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
         drawSort()
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(body)
@@ -131,6 +149,7 @@ class MaterialsActivity : Activity() {
     private fun render() {
         val cid = intent.getLongExtra(EXTRA_ID, 0L)
         val col = body
+        generation++
         col.removeAllViews()
         val q = search.text.toString().trim()
         if (q.isNotEmpty()) { renderResults(q); return }
@@ -145,10 +164,7 @@ class MaterialsActivity : Activity() {
         val items = State(this).j.optJSONObject("materials")?.optJSONArray("$cid")?.objs().orEmpty()
         if (items.isEmpty()) {
             col.label("Nothing here yet. The list fills in with the next check of Spectrum.", Type.BODY, Ui.TEXT, 16)
-            col.btn("Check Spectrum now", Emphasis.SECONDARY) {
-                Scheduler.pollNow(this)
-                Toast.makeText(this, "Checking Spectrum. Open this page again in a minute.", Toast.LENGTH_SHORT).show()
-            }
+            col.btn("Check Spectrum now", Emphasis.SECONDARY) { findPull(window.decorView)?.check() }
             return
         }
         // Spectrum's page order; each page once, with everything in it
@@ -187,7 +203,7 @@ class MaterialsActivity : Activity() {
             col.label(listOfNotNull(Shorts.display(this, e0.code).ifEmpty { null }, title).joinToString(" · "),
                 Type.BODY, Ui.CYAN, 18).apply { setTypeface(typeface, android.graphics.Typeface.BOLD); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
             for ((page, onPage) in inCourse.groupBy { it.entry.page }) {
-                col.label(page.ifEmpty { "General" }, Type.LABEL, Ui.TEXT, 8).setTypeface(null, android.graphics.Typeface.BOLD)
+                col.label(page.ifEmpty { "General" }, Type.LABEL, Ui.TEXT, 8).bold()
                 for (h in onPage) {
                     val e = h.entry
                     val title = marked(e.name, h.marks)
@@ -215,10 +231,11 @@ class MaterialsActivity : Activity() {
             ", by ${sort.label.lowercase()}", Type.CAPTION, Ui.DIM, 12).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         if (n == 0 && types.isNotEmpty()) { col.btn("Show all types", Emphasis.TERTIARY) { types.clear(); drawSort(); render() }; return }
         val many = entries.map { it.courseId }.distinct().size > 1
+        val waiting = ArrayList<() -> Unit>()
         for ((head, list) in groups) {
-            if (head.isNotEmpty()) col.label(if (sort == MaterialSearch.Sort.COURSE) Shorts.display(this, head) else head, Type.BODY, Ui.CYAN, 18)
-                .apply { setTypeface(typeface, android.graphics.Typeface.BOLD); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
-            for (e in list) {
+            if (head.isNotEmpty()) waiting.add { col.label(if (sort == MaterialSearch.Sort.COURSE) Shorts.display(this, head) else head, Type.BODY, Ui.CYAN, 18)
+                .apply { setTypeface(typeface, android.graphics.Typeface.BOLD); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true } }
+            for (e in list) waiting.add {
                 val title = marked(e.name, marks[e].orEmpty())
                 val where = listOfNotNull(if (many && sort != MaterialSearch.Sort.COURSE) Shorts.display(this, e.code) else null, e.page.ifEmpty { null }).joinToString(" · ")
                 val v = if (e.file != null) {
@@ -231,6 +248,17 @@ class MaterialsActivity : Activity() {
                 col.addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
             }
         }
+        // 2,000 rows at once froze the screen: the first ones now, the rest between frames. A redraw of a scrolled
+        // list builds at least down to where you are (no row is under 56 dp), so your place holds.
+        val down = ((col.parent.parent as View).scrollY + resources.displayMetrics.heightPixels) / dp(56) + 1
+        val mine = generation
+        fun add(from: Int, count: Int) {
+            if (mine != generation) return
+            val to = minOf(waiting.size, from + count)
+            for (i in from until to) waiting[i]()
+            if (to < waiting.size) handler.post { add(to, 40) }
+        }
+        add(0, maxOf(60, down))
     }
 
     /**
@@ -243,16 +271,8 @@ class MaterialsActivity : Activity() {
         if (counts.isEmpty()) { Toast.makeText(this, "Nothing to filter yet.", Toast.LENGTH_SHORT).show(); return }
         val picked = LinkedHashSet(types.ifEmpty { counts.map { it.first }.toSet() })
         var dialog: android.app.AlertDialog? = null
-        val sheet = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(20), dp(16))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                val r = dp(Radius.LG).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                setColor(Ui.RAISED); setStroke(dp(1), Ui.RAISED_BORDER)
-            }
-        }
-        // grab handle, title, All / None
-        sheet.addView(View(this).apply { background = roundBg(Ui.BORDER_STRONG, 0, this@MaterialsActivity, Radius.PILL) },
-            LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(12) })
+        val sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // title, All / None
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(tv("Show these types", Type.TITLE, Ui.TEXT, true).apply { if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true },
             LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -267,7 +287,8 @@ class MaterialsActivity : Activity() {
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = dp(Ui.touch(52)); setPadding(dp(12), dp(6), dp(12), dp(6))
-                    background = rippleBg(if (on) Ui.tint(Ui.SIGNAL, 28) else Ui.RAISED, if (on) Ui.SIGNAL else Ui.BORDER, this@MaterialsActivity, Radius.MD)
+                    background = pickedBg(on, Ui.RAISED)
+                    pressRipple(Radius.MD)
                     isClickable = true
                     setOnClickListener { if (on) picked.remove(t) else picked.add(t); redraw() }
                     // read as a tick box: "PDF, 12 items, ticked"
@@ -288,7 +309,7 @@ class MaterialsActivity : Activity() {
                 }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(12) })
                 // the tick box: a rounded square, filled with a tick when on
                 row.addView(ImageView(this).apply {
-                    background = if (on) roundBg(Ui.SIGNAL, Ui.SIGNAL, this@MaterialsActivity, 6) else roundBg(Ui.RAISED, Ui.BORDER_STRONG, this@MaterialsActivity, 6)
+                    background = if (on) roundBg(Ui.SIGNAL, Ui.SIGNAL, this@MaterialsActivity, Radius.SM) else roundBg(Ui.RAISED, Ui.BORDER_STRONG, this@MaterialsActivity, Radius.SM)
                     if (on) { setImageResource(R.drawable.ic_check); setColorFilter(onFill(Ui.SIGNAL)) }
                     setPadding(dp(2), dp(2), dp(2), dp(2)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, LinearLayout.LayoutParams(dp(24), dp(24)))
@@ -298,8 +319,9 @@ class MaterialsActivity : Activity() {
             show.text = if (picked.isEmpty()) "Tick at least one type" else "Show $n item${if (n == 1) "" else "s"}"
             show.isEnabled = picked.isNotEmpty(); show.alpha = if (picked.isEmpty()) 0.5f else 1f
             // applies as you tick: the list behind the panel follows
-            types.clear(); if (picked.size < counts.size && picked.isNotEmpty()) types.addAll(counts.map { it.first }.filter { it in picked })
-            drawSort(); render()
+            val now = if (picked.size < counts.size) counts.map { it.first }.filter { it in picked } else emptyList()
+            // opening the panel changes nothing: the list behind it is not rebuilt
+            if (now.toSet() != types) { types.clear(); types.addAll(now); drawSort(); render() }
         }
         head.addView(chip("All", false, size = Type.LABEL, padH = 12) { picked.clear(); picked.addAll(counts.map { it.first }); redraw() },
             LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = dp(6) })
@@ -308,13 +330,7 @@ class MaterialsActivity : Activity() {
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         show = sheet.btn("Show", Emphasis.PRIMARY) { dialog?.dismiss() }
         redraw()
-        dialog = android.app.AlertDialog.Builder(this, Ui.dialogTheme).setView(sheet).create().apply {
-            show()
-            window?.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT)
-            window?.setGravity(Gravity.BOTTOM)
-            window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
-            window?.decorView?.setPadding(0, 0, 0, 0)
-            window?.setDimAmount(0.45f)
+        dialog = showSheet(sheet).apply {
             // with no type ticked, closing it shows everything again
             setOnDismissListener { if (picked.isEmpty()) { types.clear(); drawSort(); render() } }
         }
@@ -355,15 +371,26 @@ class MaterialsActivity : Activity() {
         box.addView(row)
         val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(12), 0, dp(12), dp(8)) }
         box.addView(inner)
+        // a folder opens in place: an arrow, and TalkBack says which way it is
+        val folds = (mod == "folder" || mod == "resource") && fs.size > 1
+        val arrow = if (folds) ImageView(this).apply { setColorFilter(Ui.DIM) }.also { row.addView(it, LinearLayout.LayoutParams(dp(20), dp(20))) } else null
+        fun mark() {
+            if (arrow == null) return
+            val open = inner.visibility == View.VISIBLE
+            arrow.setImageResource(if (open) R.drawable.ic_expand_more else R.drawable.ic_chevron_right)
+            row.contentDescription = "${unesc(m.str("n"))}, $sub, ${if (open) "open" else "closed"}"
+        }
+        mark()
         row.setOnClickListener {
             when {
                 mod == "url" -> open(fs.firstOrNull()?.str("u")?.ifEmpty { null } ?: m.str("u"))
-                (mod == "folder" || mod == "resource") && fs.size > 1 -> {
+                folds -> {
                     if (inner.childCount == 0) for (f in fs) inner.addView(row(fileIcon(f), unesc(f.str("n")), size(f)).apply {
                         background = rippleBg(Ui.BAR, 0, this@MaterialsActivity, Radius.SM)
                         setOnClickListener { download(f) }
                     })
                     inner.visibility = if (inner.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                    mark()
                 }
                 fs.size == 1 && mod in setOf("resource", "folder") -> download(fs[0])
                 else -> open(m.str("u"))

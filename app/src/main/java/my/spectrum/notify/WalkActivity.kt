@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -78,8 +77,6 @@ class WalkActivity : BaseActivity() {
     private var arrived = false
     private var follow = true
     private var voice = true
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
     private var lm: android.location.LocationManager? = null
 
     private val onLoc = object : android.location.LocationListener {
@@ -109,7 +106,7 @@ class WalkActivity : BaseActivity() {
         val col = screen("Walk to ${toName.ifEmpty { "there" }}")
         card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(16))
-            background = roundBg(Ui.tint(Ui.CYAN, 0x22), Ui.CYAN, this@WalkActivity, Radius.LG)
+            background = roundBg(Ui.tint(Ui.CYAN, 0x22), Ui.CYAN, this@WalkActivity, Radius.MD)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         nextText = tv("Finding the way…", Type.HEADLINE, Ui.TEXT, true).apply { if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
@@ -135,7 +132,7 @@ class WalkActivity : BaseActivity() {
         voiceBtn = chip("Voice on", voice, size = Type.LABEL, padH = 14) {
             voice = !voice
             getSharedPreferences("shuttle", MODE_PRIVATE).edit().putBoolean("walkVoice", voice).apply()
-            if (!voice) tts?.stop()
+            if (!voice) OliSpeech.stop()
             showButtons()
         }
         row.addView(voiceBtn)
@@ -155,9 +152,6 @@ class WalkActivity : BaseActivity() {
         map.setWalk(null, GeoPoint(toLat, toLng))
         map.fitTo(listOf(GeoPoint(toLat, toLng)))
 
-        tts = TextToSpeech(applicationContext) { st ->
-            ttsReady = st == TextToSpeech.SUCCESS && tts?.setLanguage(Locale.UK).let { it != null && it >= 0 }
-        }
         // the paths (read once), then a first way from where the trip says you are
         Thread {
             val g = WalkRouter.graph(applicationContext)
@@ -190,7 +184,7 @@ class WalkActivity : BaseActivity() {
 
     override fun onDestroy() {
         map.onDestroy()
-        tts?.shutdown(); tts = null
+        OliSpeech.stop()
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -229,11 +223,11 @@ class WalkActivity : BaseActivity() {
         // following needs a location
         followBtn.visibility = if (fix != null) View.VISIBLE else View.GONE
         followBtn.text = if (follow) "Following you" else "Follow me"
-        followBtn.background = roundBg(if (follow) Ui.CYAN else Ui.RAISED, Ui.CYAN, this, Radius.LG)
+        followBtn.background = roundBg(if (follow) Ui.CYAN else Ui.RAISED, Ui.CYAN, this, Radius.SM)
         followBtn.setTextColor(if (follow) onFill(Ui.CYAN) else Ui.TEXT)
         followBtn.contentDescription = if (follow) "Following you on the map. Tap to stop." else "Follow me on the map"
         voiceBtn.text = if (voice) "Voice on" else "Voice off"
-        voiceBtn.background = roundBg(if (voice) Ui.CYAN else Ui.RAISED, Ui.CYAN, this, Radius.LG)
+        voiceBtn.background = roundBg(if (voice) Ui.CYAN else Ui.RAISED, Ui.CYAN, this, Radius.SM)
         voiceBtn.setTextColor(if (voice) onFill(Ui.CYAN) else Ui.TEXT)
         voiceBtn.contentDescription = if (voice) "Spoken turns on. Tap to turn off." else "Spoken turns off. Tap to turn on."
     }
@@ -333,7 +327,7 @@ class WalkActivity : BaseActivity() {
             }
             summary.text = ""
             // Google Maps is the way here: make it the button that stands out
-            mapsBtn.background = roundBg(Ui.CYAN, Ui.CYAN, this, Radius.LG); mapsBtn.setTextColor(onFill(Ui.CYAN))
+            mapsBtn.background = roundBg(Ui.CYAN, Ui.CYAN, this, Radius.SM); mapsBtn.setTextColor(onFill(Ui.CYAN))
         } else {
             left = (r.meters - along).coerceAtLeast(0.0)
             val nearEnd = f != null && WalkRouter.meters(f.lat, f.lng, toLat, toLng) <= 15 + minOf(f.acc.toDouble(), 15.0)
@@ -395,9 +389,9 @@ class WalkActivity : BaseActivity() {
         val off = 1   // the heading
         for (k in 0 until stepsBox.childCount - off) {
             val v = stepsBox.getChildAt(k + off) as? TextView ?: continue
-            v.background = if (k == i) roundBg(Ui.tint(Ui.CYAN, 0x22), Ui.CYAN, this, Radius.MD) else null
+            v.background = if (k == i) pickedBg(true) else null
             v.setTextColor(if (k < i) Ui.DIM else Ui.TEXT)
-            v.setTypeface(null, if (k == i) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            v.typeface = android.graphics.Typeface.create(v.typeface, if (k == i) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         }
         marked = i
     }
@@ -409,6 +403,7 @@ class WalkActivity : BaseActivity() {
             else @Suppress("DEPRECATION") getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
             v.vibrate(if (long) android.os.VibrationEffect.createWaveform(longArrayOf(0, 300, 150, 300), -1) else android.os.VibrationEffect.createOneShot(250, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
         } catch (_: Exception) { }
-        if (voice && ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "walk")
+        // in Oli's voice, like Read aloud (Settings → AI assistant → Oli's voice)
+        if (voice) OliSpeech.announce(this, text)
     }
 }

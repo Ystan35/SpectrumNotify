@@ -7,7 +7,7 @@
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
-    android:initialLayout="@layout/widget_links"
+    android:initialLayout="@layout/widget_scene"
     android:resizeMode="horizontal|vertical"
     android:previewImage="@drawable/widget_preview_links"
     android:widgetCategory="home_screen"

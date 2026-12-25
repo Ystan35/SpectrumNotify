@@ -33,4 +33,21 @@ class OliSpeechTest {
         assertTrue(OliSpeech.malay("Kelas anda esok ada di MM4 dan saya akan ingatkan"))
         assertFalse(OliSpeech.malay("Your next class is tomorrow at 10:00 in MM4"))
     }
+
+    // ---- Oli's voice: Gemini speech, bright and youthful
+
+    @Test fun geminiAskIsInOlisBrightVoice() {
+        val b = OliSpeech.geminiBody("Hi there").toString()
+        assertTrue(b, "\"voiceName\":\"Leda\"" in b && "\"AUDIO\"" in b && "bright, youthful" in b && b.contains("Hi there"))
+    }
+
+    @Test fun geminiAudioBecomesAWav() {
+        val pcm = ByteArray(480) { (it % 7).toByte() }
+        val body = """{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"audio/L16;codec=pcm;rate=24000","data":"${java.util.Base64.getEncoder().encodeToString(pcm)}"}}]}}]}"""
+        val got = OliSpeech.geminiPcm(body)!!
+        assertEquals(pcm.toList(), got.toList())
+        val w = OliSpeech.wav(got, 24000)
+        assertEquals("RIFF", String(w, 0, 4)); assertEquals("WAVE", String(w, 8, 4)); assertEquals(44 + pcm.size, w.size)
+        assertEquals(null, OliSpeech.geminiPcm("""{"error":{"message":"no"}}"""))
+    }
 }

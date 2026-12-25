@@ -8,13 +8,18 @@ import androidx.security.crypto.MasterKey
 /** Settings (plain) + token (Android Keystore-backed encrypted storage). */
 class Prefs(ctx: Context) {
     companion object {
+        /** 1, 2 and 3 hours, 1 and 2 days, 1 week. */
+        val TEST_REMINDS = listOf(60, 120, 180, 1440, 2880, 10080)
+
+        private val SCHEME = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
+
         /**
          * True when the saved Moodle is UM's (or none is saved yet). UM's semester dates, timetable list and
          * shuttle only fit UM; read straight from the file because the month grid asks for every day cell.
          */
         fun isUm(ctx: Context): Boolean {
             val raw = ctx.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("site", null).orEmpty()
-            val host = raw.trim().replace(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://"), "").substringBefore('/').substringBefore(':').lowercase()
+            val host = raw.trim().replace(SCHEME, "").substringBefore('/').substringBefore(':').lowercase()
             return host.isEmpty() || host == "um.edu.my" || host.endsWith(".um.edu.my")
         }
     }
@@ -76,8 +81,10 @@ class Prefs(ctx: Context) {
     }
     /** When the notification list was last viewed (epoch seconds); newer records show a "new" dot. */
     var lastSeen: Long
-        get() = health.getLong("lastSeen", 0L)
-        set(v) { health.edit().putLong("lastSeen", v).apply() }
+        get() = health.getLong(lastSeenKey(), 0L)
+        set(v) { health.edit().putLong(lastSeenKey(), v).apply() }
+    /** Each account has its own (see [Work.ownKey]). */
+    internal fun lastSeenKey(): String = Work.ownKey(app, health, "lastSeen")
     /** Name of the logged-in Spectrum user, shown at the bottom-left of the main screen. */
     var userName: String
         get() = health.getString("userName", "") ?: ""
@@ -94,7 +101,7 @@ class Prefs(ctx: Context) {
      */
     private fun siteUrl(raw: String): String {
         val s = raw.trim().trimEnd('/').ifEmpty { return "https://spectrum.um.edu.my" }
-        return "https://" + s.replace(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://"), "")
+        return "https://" + s.replace(SCHEME, "")
     }
     var quietStart: Int
         get() = sp.getInt("quietStart", 1)
@@ -102,12 +109,32 @@ class Prefs(ctx: Context) {
     var quietEnd: Int
         get() = sp.getInt("quietEnd", 7)
         set(v) { sp.edit().putInt("quietEnd", v).apply() }
+    /** The quiet hours switch; before there was one, two equal hours meant off. */
+    var quietOn: Boolean
+        get() = sp.getBoolean("quietOn", quietStart != quietEnd)
+        set(v) { sp.edit().putBoolean("quietOn", v).apply() }
+    /** Automatic checks go on through quiet hours, without sound or pop-up. */
+    var checkAtNight: Boolean
+        get() = sp.getBoolean("checkAtNight", false)
+        set(v) { sp.edit().putBoolean("checkAtNight", v).apply() }
+    /** Read lecturers' notes (Notes). Off keeps what you already chose. */
+    var readNotes: Boolean
+        get() = sp.getBoolean("readNotes", true)
+        set(v) { sp.edit().putBoolean("readNotes", v).apply() }
+    /** Minutes before a test a new one from a note reminds you (of [TEST_REMINDS]). */
+    var testReminds: List<Int>
+        get() = (sp.getString("testReminds", null) ?: "120,1440").split(",").mapNotNull { it.toIntOrNull() }.filter { it in TEST_REMINDS }
+        set(v) { sp.edit().putString("testReminds", v.sorted().joinToString(",")).apply() }
     var summaryTime: String
         get() = sp.getString("summaryTime", "07:05") ?: ""
         set(v) { sp.edit().putString("summaryTime", v.trim()).apply() }
     var afternoonTime: String
         get() = sp.getString("afternoonTime", "14:00") ?: ""
         set(v) { sp.edit().putString("afternoonTime", v.trim()).apply() }
+    /** The evening-before notice about lecturers' notes (Notes.evening); "" = off. */
+    var eveningTime: String
+        get() = sp.getString("eveningTime", "20:00") ?: ""
+        set(v) { sp.edit().putString("eveningTime", v.trim()).apply() }
     var manualCourses: String
         get() = sp.getString("manualCourses", "") ?: ""
         set(v) { sp.edit().putString("manualCourses", v.trim()).apply() }
@@ -128,11 +155,6 @@ class Prefs(ctx: Context) {
         get() = maxOf(10, sp.getInt("pollMin", 10))
         set(v) { sp.edit().putInt("pollMin", maxOf(10, v)).apply() }
 
-    // ---------------- cloud push (FCM via Cloudflare Worker) ----------------
-    /** Master switch: receive pushes through the cloud poller. */
-    var cloudPush: Boolean
-        get() = sp.getBoolean("cloudPush", false)
-        set(v) { sp.edit().putBoolean("cloudPush", v).apply() }
     /** AI assistant (OpenAI-format provider, bring your own key). Empty key = AI off. */
     var aiKey: String
         get() = try { secure?.getString("aiKey", "") ?: "" } catch (e: Exception) { "" }
@@ -158,10 +180,6 @@ class Prefs(ctx: Context) {
     var phoneCalendars: Set<String>
         get() = sp.getStringSet("phoneCalendars", emptySet()) ?: emptySet()
         set(v) { sp.edit().putStringSet("phoneCalendars", v).apply() }
-    /** FCM device token, filled by PushService.onNewToken. */
-    var fcmToken: String
-        get() = sp.getString("fcmToken", "") ?: ""
-        set(v) { sp.edit().putString("fcmToken", v).apply() }
     var loginStartedAt: Long
         get() = sp.getLong("loginStartedAt", 0L)
         set(v) { sp.edit().putLong("loginStartedAt", v).apply() }
@@ -219,10 +237,14 @@ class Prefs(ctx: Context) {
     var umbrellaAlert: Boolean
         get() = sp.getBoolean("umbrellaAlert", true)
         set(v) { sp.edit().putBoolean("umbrellaAlert", v).apply() }
-    /** A second alert when a class starts, reminding you to sign attendance (Settings → Your classes). */
+    /** A second alert when a class starts, reminding you to sign attendance (Settings → Classes); [ClassRemind] can say otherwise per class. */
     var attStartAlert: Boolean
         get() = sp.getBoolean("attStartAlert", true)
         set(v) { sp.edit().putBoolean("attStartAlert", v).apply() }
+    /** Colour preset id (Palettes); an unknown one reads as Harbour. No picker yet. */
+    var paletteId: String
+        get() = sp.getString("paletteId", "") ?: ""
+        set(v) { sp.edit().putString("paletteId", v).apply() }
     /** Higher-contrast text (darker greys / brighter accents). */
     var highContrast: Boolean
         get() = sp.getBoolean("highContrast", false)

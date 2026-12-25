@@ -35,6 +35,8 @@ interface PageSource {
     fun size(i: Int): Pair<Float, Float>
     fun draw(i: Int, bmp: Bitmap)
     fun close() {}
+    /** True when [size] costs real work: then it is never asked on the main thread. */
+    val slowSizes: Boolean get() = false
 }
 
 /** A picture as one page, decoded at most about 2400 px on its long side so a phone photo fits in memory. */
@@ -61,15 +63,17 @@ class ImagePages(file: File) : PageSource {
 
 class PdfPages(file: File) : PageSource {
     private val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-    private val r = PdfRenderer(fd)
-    override val count get() = r.pageCount
+    private val r = try { PdfRenderer(fd) } catch (t: Throwable) { fd.close(); throw t }
+    override val count = r.pageCount
     override val unit = "Page"
-    override fun size(i: Int): Pair<Float, Float> = synchronized(r) { r.openPage(i).use { it.width.toFloat() to it.height.toFloat() } }
+    override val slowSizes get() = true
+    private val sizes = arrayOfNulls<Pair<Float, Float>>(count)
+    override fun size(i: Int): Pair<Float, Float> = synchronized(r) { sizes[i] ?: r.openPage(i).use { it.width.toFloat() to it.height.toFloat() }.also { sizes[i] = it } }
     override fun draw(i: Int, bmp: Bitmap) {
         bmp.eraseColor(Color.WHITE)
         synchronized(r) { r.openPage(i).use { it.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) } }
     }
-    override fun close() { try { r.close() } catch (_: Exception) { }; try { fd.close() } catch (_: Exception) { } }
+    override fun close() = synchronized(r) { try { r.close() } catch (_: Exception) { }; try { fd.close() } catch (_: Exception) { } }
 }
 
 /** What is drawn on a slide or a page, in points from its top left. */
@@ -96,11 +100,20 @@ object Draw {
     /** One page: its size in points, a background colour or picture, and its items in painting order. */
     class Page(val widthPt: Float, val heightPt: Float, val items: List<Item>, val background: Int = Color.WHITE, val backgroundImage: ByteArray? = null)
 
-    private val pictures = android.util.LruCache<Int, Bitmap>(12)
+    /** Keyed by the picture's own bytes (an array equals only itself) and the size step; bounded by what the bitmaps take. */
+    private val pictures = object : android.util.LruCache<Pair<ByteArray, Int>, Bitmap>((Runtime.getRuntime().maxMemory() / 8).coerceAtMost(48L shl 20).toInt()) {
+        override fun sizeOf(key: Pair<ByteArray, Int>, value: Bitmap) = value.byteCount
+    }
+    internal val picturesHeld get() = pictures.size()
+    fun forgetPictures() = pictures.evictAll()
+
+    private val PICTURE = Paint(Paint.FILTER_BITMAP_FLAG)
+    /** Never changed: a layout copies it before applying its spans. */
+    private val TEXT = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
 
     /** A picture's bitmap, decoded no larger than needed (cached by its bytes). */
     private fun bitmap(bytes: ByteArray, maxW: Int): Bitmap? {
-        val key = System.identityHashCode(bytes) * 31 + maxW / 200
+        val key = bytes to maxW / 200
         pictures.get(key)?.let { return it }
         val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
@@ -182,7 +195,7 @@ object Draw {
     }
 
     fun layout(text: CharSequence, widthPx: Int, spacing: Float = 1f): StaticLayout =
-        StaticLayout.Builder.obtain(text, 0, text.length, TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }, widthPx.coerceAtLeast(1))
+        StaticLayout.Builder.obtain(text, 0, text.length, TEXT, widthPx.coerceAtLeast(1))
             .setLineSpacing(0f, spacing).setIncludePad(false).build()
 
     /** Paints [page] into [bmp] (any size with the page's shape). */
@@ -190,7 +203,7 @@ object Draw {
         val c = Canvas(bmp)
         val scale = bmp.width / page.widthPt
         c.drawColor(page.background)
-        page.backgroundImage?.let { b -> bitmap(b, bmp.width)?.let { c.drawBitmap(it, null, RectF(0f, 0f, bmp.width.toFloat(), bmp.height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG)) } }
+        page.backgroundImage?.let { b -> bitmap(b, bmp.width)?.let { c.drawBitmap(it, null, RectF(0f, 0f, bmp.width.toFloat(), bmp.height.toFloat()), PICTURE) } }
         for (it in page.items) item(c, it, scale)
     }
 
@@ -199,7 +212,7 @@ object Draw {
         c.save()
         if (item.rotation != 0f) c.rotate(item.rotation, r.centerX(), r.centerY())
         when (item) {
-            is Picture -> bitmap(item.bytes, r.width().toInt().coerceAtLeast(1))?.let { c.drawBitmap(it, null, r, Paint(Paint.FILTER_BITMAP_FLAG)) }
+            is Picture -> bitmap(item.bytes, r.width().toInt().coerceAtLeast(1))?.let { c.drawBitmap(it, null, r, PICTURE) }
             is Line -> c.drawLine(if (item.flipH) r.right else r.left, if (item.flipV) r.bottom else r.top, if (item.flipH) r.left else r.right,
                 if (item.flipV) r.top else r.bottom, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = item.color; strokeWidth = (item.widthPt * scale).coerceAtLeast(1f) })
             is TextBox -> textBox(c, item, r, scale)
@@ -232,7 +245,7 @@ object Draw {
         val text = styled(t.paras, scale, t.fontScale)
         // no wrapping: as wide as the longest line, but never narrower than the box (so centring still works)
         val width = if (t.wrap) inner.width().toInt()
-            else maxOf(inner.width(), StaticLayout.getDesiredWidth(text, TextPaint(Paint.ANTI_ALIAS_FLAG))).toInt() + 2
+            else maxOf(inner.width(), StaticLayout.getDesiredWidth(text, TEXT)).toInt() + 2
         val lay = layout(text, width, t.paras.firstOrNull()?.lineSpacing ?: 1f)
         val h = lay.height.toFloat()
         val top = when (t.anchor) { 'c' -> inner.top + (inner.height() - h) / 2; 'b' -> inner.bottom - h; else -> inner.top }

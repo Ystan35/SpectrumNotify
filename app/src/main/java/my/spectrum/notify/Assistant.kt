@@ -23,7 +23,7 @@ import java.util.Locale
 object Assistant {
     class Action(val label: String, val run: (Activity) -> Unit)
 
-    class Reply(
+    data class Reply(
         val text: String,
         /** Where the answer came from and how fresh it is (rule 2); "" for none. */
         val source: String = "",
@@ -41,6 +41,12 @@ object Assistant {
         val maskQuestion: Boolean = false,
         /** Oli asked "Where from?" for a trip to this place; the next message is read as the start. */
         val askFromTo: String? = null,
+        /** Oli asked for a missing part of an event ("What time?"); the next message is read together with this sentence. */
+        val askEvent: String? = null,
+        /** The button that saves [confirm]: "Add reminder", or "Add event" for an event. */
+        val confirmLabel: String = "Add reminder",
+        /** The AI was asked and gave no answer. */
+        val aiFailed: Boolean = false,
     )
 
     // ---------------------------------------------------------------- model
@@ -97,6 +103,8 @@ object Assistant {
 
     /** Tests only: what the model would say for a sentence (the TFLite model does not run on the test machine). */
     @androidx.annotation.VisibleForTesting @Volatile internal var classifyForTest: ((String) -> Parsed)? = null
+    /** The moment a reminder is asked for: after midnight "tomorrow" is asked back, so tests set the hour. */
+    @androidx.annotation.VisibleForTesting @Volatile internal var nowForTest: ZonedDateTime? = null
 
     fun classify(ctx: Context, text: String): Parsed {
         classifyForTest?.let { return it(text) }
@@ -139,7 +147,7 @@ object Assistant {
     // rule 9: strong words are enough on their own, without the model (English and Malay)
     private val DANGER = Regex(
         "\\b(emergency|accident|fire|attack(ed)?|assault(ed)?|injur(ed|y)|bleeding|faint(ed)?|collapsed?|unconscious|" +
-            "not breathing|suicid(e|al)|kill myself|end my life|hurt(ing)? myself|self.?harm|don'?t want to live|" +
+            "not breathing|suicid(e|al)|kill myself|end my life|want to die|wanna die|end(ing)? it all|hurt(ing)? myself|self.?harm|don'?t want to live|" +
             "harass(ed|ment)?|following me|unsafe|in danger|kecemasan|kebakaran|kemalangan|cedera|pengsan|bunuh diri|bahaya|" +
             "ular|darah|berdarah|ragut|(di)?rompak|pisau|cemas|lemas|terbakar|pecah masuk|dikejar)\\b",
         RegexOption.IGNORE_CASE)
@@ -148,7 +156,7 @@ object Assistant {
     private val CRY_HELP = Regex("^\\W*tolong(lah)?(\\s+(saya|aku|kami|cepat|cepatlah))?\\W*$", RegexOption.IGNORE_CASE)
 
     /** [previous] = the question before this one in the open chat, for short follow-ups like "from kk10" (ticket SN-4U7JL). */
-    fun answer(ctx: Context, question: String, previous: String? = null): Reply {
+    fun answer(ctx: Context, question: String, previous: String? = null, useAi: Boolean = true): Reply {
         // "nextweek" / "thisweek" typed as one word
         val q = question.trim().replace(Regex("""\b(next|this)week\b""", RegexOption.IGNORE_CASE), "$1 week")
         Feedback.secretProblem(ctx, q)?.let {
@@ -156,6 +164,10 @@ object Assistant {
                 "Never share it in a chat, not even with this app.", maskQuestion = true)
         }
         if (DANGER.containsMatchIn(q) || CRY_HELP.containsMatchIn(q)) return emergency(ctx)
+        // "add buy calculator to my list", "what's left today?", "done with the lab report": no model needed. Asked this
+        // early so an item's own words ("buy an umbrella") are not taken for a weather or song question
+        todo(ctx, q)?.let { return it }
+        if (useAi && forAi(ctx, q)) aiFallback(ctx, q) { answer(ctx, q, previous, useAi = false) }?.let { return it }
         // small talk the model was trained to call "outside my job": recognised by its words instead
         if (CARE.containsMatchIn(q)) return care(ctx)
         if (WEATHER.containsMatchIn(q)) return weather(ctx, q)
@@ -209,6 +221,7 @@ object Assistant {
         // "mark quiz 2 as done" / "hide quiz 2": buttons, so nothing changes until you tap
         if ((TASK_DONE.containsMatchIn(q) || TASK_HIDE.containsMatchIn(q)) && !REMIND.containsMatchIn(q)) return taskChange(ctx, q)
         // "delete call mom", "move call mom to 6pm", "rename gym to swim": your own events, a Yes first, then Undo
+        itPlace(ctx, q)?.let { return it }
         eventChange(ctx, q)?.let { return it }
         // "where are fsktm" looked for a class called FSKTM: a place named exactly gets the place
         WHERE_IS.find(q)?.let { m -> exactPlace(ctx, m.groupValues[1])?.let { return placeReply(ctx, it) } }
@@ -216,8 +229,8 @@ object Assistant {
         if (ALARM_Q.containsMatchIn(q) && !REMIND.containsMatchIn(q)) return alarm(q)
         if (REMIND.containsMatchIn(q)) {
             // "remind me 2 days before" answers the reminder question just asked
-            if (previous != null && ReminderRules.OFFSET.containsMatchIn(q) && absDate(q) == null && REMIND.containsMatchIn(previous)) return answer(ctx, "$previous $q")
-            if (p.intent != "reminders_list") return addReminder(ctx, p, q)
+            if (previous != null && ReminderRules.OFFSET.containsMatchIn(q) && absDate(q) == null && REMIND.containsMatchIn(previous)) return answer(ctx, "$previous $q", useAi = useAi)
+            if (p.intent != "reminders_list" || ReminderRules.EVENT_ADD.containsMatchIn(q)) return addReminder(ctx, p, q)
         }
         if (COURSE_PAGE.containsMatchIn(q)) return coursePage(ctx, q)
         if (p.intent != "deadlines" && HOLIDAY.containsMatchIn(q)) return holidays(ctx)
@@ -249,9 +262,15 @@ object Assistant {
         // ticket SN-WY76Y: "my friday class?" was too short for the model; a day and the word class lists that day
         if (DATE_WORDS.containsMatchIn(q) && CLASS_WORD.containsMatchIn(q) && !q.contains("where", true)) return classesOn(ctx, p, q)
         if (p.confidence < SURE) {
+            // a trip to a place the app knows needs no model
+            if (p.intent != "add_reminder" && tripKnown(ctx, q)) {
+                val dest = tripDest(q)
+                return route(ctx, if (fromTo(q).second == null && dest != null) Parsed("route", 1f, p.slots + ("TO" to dest)) else p, q)
+            }
             // a short follow-up makes sense with the question before it: "go to kps" + "from kk10"
-            if (previous != null && q.split(Regex("\\s+")).size <= 5) return answer(ctx, "$previous $q")
-            return aiFallback(ctx, q) ?: unsure(q)
+            // not after "add to my list: …": joined to it, this message would be added as an item
+            if (previous != null && q.split(Regex("\\s+")).size <= 5 && OliActions.todoAdd(previous) == null) return answer(ctx, "$previous $q", useAi = useAi)
+            return (if (useAi) aiFallback(ctx, q) else null) ?: unsure(q)
         }
         return when (p.intent) {
             "next_class" -> nextClass(ctx, p)
@@ -264,7 +283,7 @@ object Assistant {
             "help" -> Reply("I'm Oli. I can tell you about your classes, deadlines, reminders, semester breaks and the UM shuttle, and set a reminder for you. " +
                 "Everything I say comes from what this app has synced from Spectrum. Try one of these:", suggestions = EXAMPLES.take(4))
             "schoolwork" -> schoolwork(ctx, p)
-            else -> aiFallback(ctx, q) ?: other(q)
+            else -> (if (useAi) aiFallback(ctx, q) { other(q) } else null) ?: other(q)
         }
     }
 
@@ -288,19 +307,86 @@ object Assistant {
      * The AI may call the app's read functions (AiTools) and propose changes; a change only happens after the user taps Yes.
      * null = no key, or the call failed: the caller gives the usual reply.
      */
-    /** Oli's "Ask AI again" under a reply: the same question to the user's AI provider (null: no key, or it failed). */
-    fun askAiAgain(ctx: Context, q: String): Reply? = aiFallback(ctx, q)
+    /** Oli's "Ask AI again" under a reply: the same question to the user's AI provider (null: no key). */
+    fun askAiAgain(ctx: Context, q: String): Reply? = aiFallback(ctx, q, again = true)
 
     /** Is [r] already the AI's answer? Then "Ask AI again" is not offered under it. */
     fun fromAi(r: Reply) = r.source == AI_SOURCE
 
-    private fun aiFallback(ctx: Context, q: String): Reply? {
-        val out = Ai.ask(ctx, q) ?: return null
-        val text = (out.proposals.map { it.text } + out.text).filter { it.isNotBlank() }.joinToString("\n\n").take(1500)
-        if (text.isEmpty()) return null
-        // like unsure(): a wrong answer can still be sent to the developer, and the example chips stay
-        return Reply(text, source = AI_SOURCE, actions = out.proposals.flatMap { it.actions }, confirm = out.proposals.firstNotNullOfOrNull { it.confirm },
-            suggestions = EXAMPLES.take(3), feedback = q)
+    /** "sure", "yes please", "what about tomorrow", "tell me more": a reply to what was just said. */
+    private val FOLLOW_UP = Regex("""^\s*(yes|yeah|yep|ya|sure|ok(ay)?|please|pls|go ahead|do it|no|nope|nah|not now|why|how|more|tell me more|and\b.*|what about\b.*|how about\b.*|that one|the (first|second|third|last) one|boleh|ya|tak|tidak)\b[\s\S]{0,40}$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * After an AI answer the next message goes back to the AI with the chat (ticket SN-XKP4M: "sure" went to plain Oli),
+     * unless it is clearly one Oli answers itself. Passwords, danger words and to-do commands are dealt with before this.
+     */
+    internal fun forAi(ctx: Context, q: String): Boolean {
+        val last = OliChat.history.lastOrNull { !it.mine }?.reply ?: return false
+        return fromAi(last) && Prefs(ctx).aiKey.isNotEmpty() && !oliOwn(ctx, q)
+    }
+
+    private val ASKS = Regex("""\b(when|where|what|which|who|next|today|tomorrow|week|(mon|tues|wednes|thurs|fri|satur|sun)day|bila|mana|esok)\b""", RegexOption.IGNORE_CASE)
+    private val OWN_EVENTS = Regex("""\b(my|any)\s+(reminders?|events?)\b""", RegexOption.IGNORE_CASE)
+
+    private fun oliOwn(ctx: Context, q: String): Boolean {
+        // what the on-device model takes for an emergency keeps Oli's card, or the question whether it is one
+        if (try { classify(ctx, q).let { it.intent == "emergency" && it.confidence >= SURE } } catch (_: Exception) { false }) return true
+        // a question to tap that Oli offered
+        if (OliChat.history.any { m -> m.reply?.suggestions?.contains(q) == true }) return true
+        if (isGreeting(q) || THANKS.matches(q.trim().trimEnd('!', '.', ' '))) return true
+        // things to do, and what only the app may know (the AI gets no attendance and no login)
+        if (listOf(REMIND, OWN_EVENTS, WEATHER, DUE, HANTAR, NEXT_UP, NEXT_CLASS, AFTER_CLASS, REST, NEAREST, ATTEND, LOGIN, HOLIDAY, SETTING_Q,
+                JOKE, SONG, CARE, MATERIAL, COURSE_PAGE, LECTURER, ALARM_Q, SET_MODE, SCHOOLWORK, TASK_DONE, TASK_HIDE, TO_DEV).any { it.containsMatchIn(q) }) return true
+        if (OliActions.todoAdd(q) != null || OliActions.todoList(q) || OliActions.todoDone(q) != null || OliActions.linkAsk(q) != null ||
+            OliActions.occAsk(q) != null || colourModeAsk(q) != null) return true
+        if (tripKnown(ctx, q) || WHERE_IS.find(q)?.let { exactPlace(ctx, it.groupValues[1]) } != null) return true
+        if (EVENT_VERB.containsMatchIn(q) && eventChange(ctx, q) != null) return true
+        if (LINK_WORD.containsMatchIn(q) && umLink(ctx, q) != null) return true
+        if (FOLLOW_UP.containsMatchIn(q) || !ASKS.containsMatchIn(q)) return false
+        // a question about a class: the word, or one of your courses
+        return CLASS_WORD.containsMatchIn(q) || Regex("""\b(kelas|kuliah)\b""", RegexOption.IGNORE_CASE).containsMatchIn(q) ||
+            Checker.overview(ctx).classes.map { it.code.ifEmpty { it.course } }.distinct()
+                .any { it.length >= 3 && (q.contains(it, true) || namesShort(ctx, it, q)) }
+    }
+
+    private val TRIP_TO = Regex("""\b(?:bus|shuttle|bas|directions?|route|way|get|go|walk|going)\s+to\s+(.+?)\s*[?.!]*$""", RegexOption.IGNORE_CASE)
+
+    private fun tripDest(q: String): String? = fromTo(q).second ?: TRIP_TO.find(q)?.groupValues?.get(1)
+
+    /** A trip to a place the app knows, or to a class. */
+    private fun tripKnown(ctx: Context, q: String): Boolean {
+        val dest = tripDest(q) ?: return false
+        return CLASS_WORD.containsMatchIn(dest) || knownPlace(ctx, dest) != null
+    }
+
+    /**
+     * Last resort when no rule or model intent fits, and the follow-ups of an AI answer: asks the user's own AI provider
+     * (Settings -> AI assistant). The AI may call the app's read functions (AiTools) and propose changes; a change only
+     * happens after the user taps Yes. null = no key. No answer: says so, with [own] answer (Oli's, without the AI).
+     */
+    private fun aiFallback(ctx: Context, q: String, again: Boolean = false, own: () -> Reply? = { null }): Reply? {
+        if (Prefs(ctx).aiKey.isEmpty()) return null
+        // the chat so far goes along, so "sure" or "what about tomorrow" means something (ticket SN-XKP4M)
+        val past = OliChat.history.toMutableList()
+        // asked again: the question is in the chat already, and goes last
+        if (again) past.indexOfLast { it.mine && it.text.equals(q, true) }.let { if (it >= 0) past.removeAt(it) }
+        val history = past.takeLast(6).filter { it.text.isNotBlank() && it.text != "••••••" && it.reply?.aiFailed != true }
+            // links stay on the phone: a saved meeting, or an attendance link pasted earlier
+            .map { (if (it.mine) "user" else "assistant") to NotifyLog.shown(it.text).text }
+        val out = Ai.ask(ctx, q, history)
+        val text = out?.let { o -> (o.proposals.map { it.text } + o.text).filter { it.isNotBlank() }.joinToString("\n\n").take(1500) }.orEmpty()
+        if (out == null || text.isEmpty()) return noAnswer(q, own())
+        // the buttons of what the AI looked up; signing attendance and joining stay on Oli's own answers
+        val looked = out.looked.filter { !it.label.startsWith("Attendance") && it.label != "Join class" }.distinctBy { it.label }.take(3)
+        return Reply(text, source = AI_SOURCE, actions = (out.proposals.flatMap { it.actions } + looked).distinctBy { it.label },
+            confirm = out.proposals.firstNotNullOfOrNull { it.confirm })
+    }
+
+    private fun noAnswer(q: String, own: Reply?): Reply {
+        val retry = Action("Try again") { a -> if (a is AssistantActivity) a.askAiAgain(q) else FloatingOli.askAiAgain(a, q) }
+        val mine = own?.takeUnless { it.text.startsWith(UNSURE) }
+            ?: return Reply("Your AI didn't answer. Check your connection or Settings, AI assistant.", actions = listOf(retry), aiFailed = true)
+        return mine.copy(text = "Your AI didn't answer, so this is from me:\n" + mine.text, actions = mine.actions + retry, aiFailed = true)
     }
 
     private const val AI_SOURCE = "AI answer, not from your app data. Check anything important."
@@ -465,16 +551,22 @@ object Assistant {
     private val REST = Regex("""\b(rest|break|free|gap)\s*(time|period)?\b.*\b(how long|until|till|left|have|is|much)\b|\bhow\s+(long|much)\b.*\b(rest|break|free|gap)\b|\bwhen\s+(am i|i'?m)\s+free\b""", RegexOption.IGNORE_CASE)
     private val NEAREST = Regex("""\b(nearest|closest|nearby|near me)\b.*\b(stop|bus|shuttle|station)|\b(stop|bus|shuttle)\b.*\b(near me|nearby|nearest|closest)\b""", RegexOption.IGNORE_CASE)
 
+    private fun shuttleOff() = Reply("The UM shuttle is switched off in Settings → UM shuttle.", actions = listOf(Action("Open UM shuttle settings") { a ->
+        a.startActivity(Intent(a, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_OPEN, "shuttle"))
+    }))
+
     private fun nearestStop(ctx: Context): Reply =
-        if (!Shuttle.enabled(ctx)) Reply("The UM shuttle is switched off in Settings → UM shuttle.")
+        if (!Shuttle.enabled(ctx)) shuttleOff()
         else Reply("I'll find where you are and show the next buses at the nearest stop. Your location stays on this phone.",
             source = "UM shuttle schedule",
             actions = listOf(Action("Find my nearest stop") { a ->
                 a.startActivity(Intent(a, ShuttleActivity::class.java).putExtra(ShuttleActivity.EXTRA_NEAREST, true))
             }))
 
+    private const val UNSURE = "I'm not sure what you mean"
+
     private fun unsure(q: String, suggestions: List<String> = EXAMPLES.take(3)) = Reply(
-        "I'm not sure what you mean. Can you explain it in more detail? For example, say which class, day or place you mean. " +
+        "$UNSURE. Can you explain it in more detail? For example, say which class, day or place you mean. " +
             "Or tap one of these:",
         suggestions = suggestions,
         feedback = q,
@@ -590,7 +682,7 @@ object Assistant {
         val r = room(ctx, c)
         val inText = if (c.start <= now) "on now" else "starts ${untilText(c.start - now)}"
         return Reply("Your next ${if (p.slots["COURSE"] != null) "" else "class "}${label(ctx, c)} ${kindOf(c)}: ${whenText(c)} ($inText)." +
-            (when { r == "Online" -> " Online."; r.isNotEmpty() -> " Room: $r."; else -> "" }), source = synced(ctx),
+            (when { r == "Online" -> " Online."; Timetable.isRoom(r) -> " Room: $r."; r.isNotEmpty() -> " $r."; else -> "" }), source = synced(ctx),
             actions = classActions(ctx, c, r) + openTimetable)
     }
 
@@ -598,6 +690,11 @@ object Assistant {
 
     /** The class's attendance page: the one you chose, else the one found on Spectrum; "" = none. */
     private fun attUrlOf(ctx: Context, c: Checker.ClassItem): String = Links.attendanceFor(ctx, c)
+
+    /** The class's attendance screen, else its page as before. */
+    private fun attendanceAction(label: String, c: Checker.ClassItem, url: String) = Action(label) { a ->
+        AttendanceScreen.intent(a, c)?.let { a.startActivity(it) } ?: a.openLink(url)
+    }
 
     /** A link button: web pages in the in-app browser tab, meeting links in their own app (R12). */
     private fun openUrl(label: String, url: String) = Action(label) { a -> a.openLink(url) }
@@ -609,8 +706,8 @@ object Assistant {
 
     /** Join class (online with a link), Attendance (when a page is known), then the course page. */
     private fun classActions(ctx: Context, c: Checker.ClassItem, venue: String): List<Action> = listOfNotNull(
-        c.link.takeIf { it.isNotEmpty() && !it.contains("/mod/attendance/") && (venue == "Online" || venue.isEmpty()) }?.let { openUrl("Join class", it) },
-        attUrlOf(ctx, c).takeIf { it.isNotEmpty() && !Timetable.attByLecturer(ctx, c.code.ifEmpty { c.course }) }?.let { openUrl("Attendance", it) },
+        c.link.takeIf { it.isNotEmpty() && !it.contains("/mod/attendance/") && (venue == "Online" || venue.isEmpty()) }?.let { url -> Action("Join class") { a -> a.openLink(url); AttendanceMark.joined(a, c) } },
+        attUrlOf(ctx, c).takeIf { it.isNotEmpty() && !Timetable.attByLecturer(ctx, c.code.ifEmpty { c.course }) }?.let { attendanceAction("Attendance", c, it) },
         courseAction(ctx, c, "Course page"),
     )
 
@@ -716,8 +813,7 @@ object Assistant {
     }
 
     /** The room a class uses when it meets in person, from your timetable (also while it is set online); "" if none known. */
-    private fun inPersonRoom(ctx: Context, c: Checker.ClassItem): String =
-        Timetable.slotAt(ctx, c.code.ifEmpty { c.course }, c.start)?.let { Timetable.roomOf(ctx, it) }.orEmpty()
+    private fun inPersonRoom(ctx: Context, c: Checker.ClassItem): String = Timetable.roomAt(ctx, c.code.ifEmpty { c.course }, c.start)
 
     private fun classWhere(ctx: Context, p: Parsed, q: String = ""): Reply {
         val c = Checker.overview(ctx).classes.firstOrNull { matchesCourse(ctx, it, p.slots["COURSE"]) && matchesKind(it, p.slots["KIND"]) }
@@ -728,21 +824,22 @@ object Assistant {
             }, source = synced(ctx), actions = listOf(openTimetable))
         val r = room(ctx, c)
         val page = courseAction(ctx, c, "Course page")
-        if (r == "Online") {
+        if (r == "Online" || Timetable.away(r)) {
+            val how = if (r == "Online") "online" else "recorded"
             // asked where it is when it meets in person: the room from the timetable, not just "online" (ticket SN-VFE7X)
             if (IN_PERSON_Q.containsMatchIn(q)) {
                 val inRoom = inPersonRoom(ctx, c)
-                return Reply("${label(ctx, c)} ${kindOf(c)} (${whenText(c)}) is online this time. " +
+                return Reply("${label(ctx, c)} ${kindOf(c)} (${whenText(c)}) is $how this time. " +
                     (if (inRoom.isNotEmpty()) "When it meets in person, it is in $inRoom."
                         else "I don't have the room it uses in person. Its course page may say, or ask your lecturer."),
                     source = "Your timetable", actions = classActions(ctx, c, r))
             }
-            return Reply("${label(ctx, c)} (${whenText(c)}) is online.", source = synced(ctx), actions = classActions(ctx, c, r))
+            return Reply("${label(ctx, c)} (${whenText(c)}) is $how.", source = synced(ctx), actions = classActions(ctx, c, r))
         }
         if (r.isEmpty()) return Reply("I don't have a room for ${label(ctx, c)} (${whenText(c)}). Its course page may say, or ask your lecturer.",
-            source = synced(ctx), actions = listOf(page, openUrl("Open on Spectrum", c.courseUrl)))
+            source = synced(ctx), actions = listOfNotNull(page, c.courseUrl.takeIf { it.isNotEmpty() }?.let { openUrl("Open on Spectrum", it) }))
         val walk = Action("How to get there") { a ->
-            val to = Shuttle.data(a).let { d -> d.faculties.entries.filter { c.code.uppercase().startsWith(it.key) }.maxByOrNull { it.key.length }?.value }
+            val to = classPlace(a, c)?.id
             a.startActivity(Intent(a, ShuttleActivity::class.java).apply { if (to != null) putExtra(ShuttleActivity.EXTRA_TO, to) })
         }
         return Reply("${label(ctx, c)} ${kindOf(c)} (${whenText(c)}) is in $r.", source = "Your timetable",
@@ -753,17 +850,80 @@ object Assistant {
     fun place(ctx: Context, text: String?): ShuttleModel.Place? {
         val t = text?.lowercase(Locale.ROOT)?.trim()?.removePrefix("the ")?.removePrefix("my ") ?: return null
         if (t.isEmpty()) return null
+        // only little words ("my", "the", "to my"): no place (ticket SN-9VHQP: "my" found Bangunan Peperiksaan)
+        if (t.split(NON_WORD).filter { it.isNotEmpty() }.all { it in PLACE_STOP }) return null
         val all = Shuttle.data(ctx).places.values
         fun names(p: ShuttleModel.Place) = (listOf(p.name) + p.aka).map { it.lowercase(Locale.ROOT) }
         all.firstOrNull { p -> names(p).any { it == t } }?.let { return it }
         // the planner's search: short names (KK8), parts of names, "mid valley" for "Midvalley"
         rankPlaces(all, t).firstOrNull()?.let { return it }
+        // "1 utama" is not just any place with "utama" in it
+        if (t.split(NON_WORD).any { it.length == 1 && it[0].isDigit() }) return null
         // last try: shared words, but not little ones ("the", "on": ticket SN-WHMDY matched The Vertical from
         // "usm on the"), and at least half of what was typed, so one stray word is not a place
-        val words = t.split(Regex("\\W+")).filter { it.length > 1 && it !in PLACE_STOP }.toSet()
+        val words = t.split(NON_WORD).filter { it.length > 1 && it !in PLACE_STOP }.toSet()
         if (words.isEmpty()) return null
-        return all.map { p -> p to names(p).maxOf { n -> n.split(Regex("\\W+")).count { it in words } } }
+        return all.map { p -> p to names(p).maxOf { n -> n.split(NON_WORD).count { it in words } } }
             .filter { it.second > 0 && it.second * 2 >= words.size }.maxByOrNull { it.second }?.first
+    }
+
+    private val NON_WORD = Regex("\\W+")
+
+    /** A place the app's data surely has. A Rapid KL stop only by its whole name: "one utama" is not the stop "One Utama Ldp". */
+    internal fun knownPlace(ctx: Context, text: String?): ShuttleModel.Place? {
+        val t = text?.lowercase(Locale.ROOT)?.trim()?.removePrefix("the ")?.removePrefix("my ").orEmpty()
+        if (t.length < 2) return null
+        val (rapid, others) = Shuttle.data(ctx).places.values.partition { it.isRapid }
+        fun exact(p: ShuttleModel.Place) = (listOf(p.name, p.name.substringBefore(" (")) + p.aka).any { it.lowercase(Locale.ROOT) == t }
+        return others.firstOrNull(::exact) ?: rankPlaces(others, t).firstOrNull() ?: rapid.firstOrNull(::exact)
+    }
+
+    private fun cut(s: String) = if (s.length > 30) s.take(28).trimEnd() + "…" else s
+
+    /** The planner's map search (Where to?) with [words] already typed. */
+    private fun searchMap(words: String, fromId: String? = null) = Action("Search the map for ${cut(words)}") { a ->
+        a.startActivity(Intent(a, ShuttleActivity::class.java).putExtra(WhereToActivity.EXTRA_QUERY, words)
+            .apply { if (fromId != null) putExtra(ShuttleActivity.EXTRA_FROM, fromId) })
+    }
+
+    /** The AI's plan_trip: the journey as the planner works it out, for places in the app's data only. No location is used. */
+    internal fun planTrip(ctx: Context, to: String, from: String): Reply {
+        if (!Shuttle.enabled(ctx)) return Reply("The UM shuttle is switched off in Settings → UM shuttle.")
+        val d = Shuttle.data(ctx)
+        val start = knownPlace(ctx, from)
+        val dest = knownPlace(ctx, to) ?: return Reply("\"$to\" is not a place in the app's data (places, stations, buildings). " +
+            "If you know the nearest station to it, call plan_trip again with that station's name (1 Utama is by MRT Bandar Utama). " +
+            "The user also gets a button that searches the map for \"$to\".", actions = listOf(searchMap(to, start?.id)))
+        // stations by name and code, as on their signs
+        fun name(id: String) = d.places[id]?.let { it.name + if (it.isRail) " (${it.id.removePrefix("S")})" else "" } ?: id
+        val plan = Action("Plan trip to ${cut(dest.name)}") { a ->
+            a.startActivity(Intent(a, ShuttleActivity::class.java).putExtra(ShuttleActivity.EXTRA_TO, dest.id)
+                .apply { if (start != null) putExtra(ShuttleActivity.EXTRA_FROM, start.id) })
+        }
+        val where = name(dest.id) + (if (dest.line.isNotEmpty()) ", ${dest.line}" else "")
+        if (start == null) return Reply("Destination: $where. " +
+            (if (from.isNotBlank()) "\"$from\" is not a place in the app's data. " else "") +
+            "Where the user starts from is not known: ask them, or they can choose it in the planner with the button.", actions = listOf(plan))
+        if (start.id == dest.id) return Reply("That trip starts and ends at $where.")
+        val now = nowForTest ?: ZonedDateTime.now(zone())
+        val j = ShuttleModel.journeys(d, start, dest, now.toLocalDate(), now.hour * 60 + now.minute, false, max = 1).firstOrNull()
+            ?: return Reply("No way from ${name(start.id)} to $where by shuttle or train was found for now. The planner can check another time.", actions = listOf(plan))
+        val steps = j.legs.mapIndexed { i, leg ->
+            when (leg) {
+                is ShuttleModel.Leg.Walk -> ShuttleModel.changeStep(d, leg, (j.legs.getOrNull(i - 1) as? ShuttleModel.Leg.Bus)?.ride?.route,
+                    (j.legs.getOrNull(i + 1) as? ShuttleModel.Leg.Bus)?.ride?.route) ?: "Walk ${leg.end - leg.start} min to ${name(leg.to.id).takeIf { leg.to.isRail } ?: leg.to.name}"
+                is ShuttleModel.Leg.Bus -> {
+                    val r = leg.ride
+                    val line = if (r.route.isRail) ShuttleModel.railStep(d, r)
+                        else r.route.label + (if (r.route.towards.isNotEmpty()) " towards ${r.route.towards}" else "")
+                    "$line: from ${name(r.route.stops[r.fromIdx])}, next departure ${ShuttleModel.fmt(r.depart)}" +
+                        (if (r.route.frequent) " (every ~${r.wait} min)" else "") + ", get off at ${name(r.route.stops[r.toIdx])} ~${ShuttleModel.fmt(r.arrive)}"
+                }
+            }
+        }
+        return Reply("From ${name(start.id)} to $where, leaving now:\n" + steps.joinToString("\n") { "• $it" } +
+            "\nArrive about ${ShuttleModel.fmt(j.arrive)}, ${j.arrive - now.hour * 60 - now.minute} min from now. Times are from the schedule.",
+            source = "UM shuttle schedule", actions = listOf(plan))
     }
 
     /** Words that never name a place on their own. */
@@ -794,12 +954,12 @@ object Assistant {
     private val UNKNOWN_PLACE = Regex("""I don'?t know a place called\s+["“]([^"”]+)["”]""", RegexOption.IGNORE_CASE)
 
     internal fun route(ctx: Context, p: Parsed, q: String): Reply {
-        if (!Shuttle.enabled(ctx)) return Reply("The UM shuttle is switched off in Settings → UM shuttle.")
+        if (!Shuttle.enabled(ctx)) return shuttleOff()
         // Oli's own "I don't know a place called …" pasted back (ticket SN-WHMDY): explain it, don't plan a trip from it
         UNKNOWN_PLACE.find(q)?.let { m ->
             return Reply("That was my answer: \"${m.groupValues[1]}\" isn't a stop or building on the UM shuttle map. In the planner, " +
                 "Search the map finds shops, malls and stations anywhere, and you can save a place there as your own.",
-                actions = listOf(Action("Open shuttle planner") { it.startActivity(Intent(it, ShuttleActivity::class.java)) }))
+                actions = listOf(searchMap(m.groupValues[1])))
         }
         val d = Shuttle.data(ctx)
         val (fromWords, toWords) = fromTo(q)
@@ -808,23 +968,26 @@ object Assistant {
         val viaClass = toText == null && p.slots["COURSE"] != null || classWord.containsMatchIn(toText ?: q)
         // the class meant: by course code, else by its name or short name ("um leader class" = GUL1001 UMLEADER),
         // else "my class" = the next one
-        val classes = Checker.overview(ctx).classes
+        // a recorded class is nowhere to go to
+        val classes = Checker.overview(ctx).classes.filter { !Timetable.away(room(ctx, it)) }
         val cls = if (!viaClass) null else p.slots["COURSE"]?.let { k -> classes.firstOrNull { matchesCourse(ctx, it, k) } }
             ?: classByWords(ctx, classes, toText ?: q) ?: classes.firstOrNull()
         val to = if (viaClass) cls?.let { classPlace(ctx, it) } else place(ctx, toText)
         if (viaClass && cls == null && toText == null) return Reply("I don't see any classes in the next two weeks, so there's no class to plan a bus to. Where do you want to go?",
             source = synced(ctx), actions = listOf(openTimetable))
         if (viaClass && cls != null && to == null) return Reply(
-            "I don't know where ${label(ctx, cls)} (${whenText(cls)}) is on the shuttle map. Set its bus stop in Timetable: tap the class, then Edit class → Nearest bus stop.",
+            "I don't know where ${label(ctx, cls)} (${whenText(cls)}) is on the shuttle map. Set its bus stop in Timetable: tap the class, then Class settings → Nearest bus stop.",
             actions = listOf(openTimetable))
         val from = place(ctx, fromWords ?: p.slots["FROM"])
         if (to == null) return Reply(
             if (toText != null) "I don't know a place called \"$toText\" on the shuttle map. Open the planner to search for it, or add it as your own place."
             else "Where do you want to go?",
-            actions = listOf(Action("Open shuttle planner") { it.startActivity(Intent(it, ShuttleActivity::class.java)) }))
+            actions = listOf(if (toText != null) searchMap(toText, from?.id)
+                else Action("Open shuttle planner") { it.startActivity(Intent(it, ShuttleActivity::class.java)) }))
         // no start given: ask, rather than plan from somewhere the user may not be (ticket SN-4U7JL)
         if (from == null) {
-            val dest = toText ?: to.name
+            // the place itself for a class trip: "my" alone (ticket SN-9VHQP) is no destination
+            val dest = if (viaClass) to.name else toText ?: to.name
             val home = d.places[Shuttle.homeId(ctx)]
             return Reply("Where are you starting from? Type a stop or building, like KK10 or FSKTM.",
                 suggestions = listOfNotNull(home?.let { "From ${it.name} to $dest" }),
@@ -894,7 +1057,7 @@ object Assistant {
     }
 
     private fun addReminder(ctx: Context, p: Parsed, q: String): Reply {
-        val now = ZonedDateTime.now(zone())
+        val now = nowForTest ?: ZonedDateTime.now(zone())
         // the model sometimes keeps the day in the task ("call mum tomorrow"): move it to the date
         var taskText = p.slots["TASK"] ?: reminderTask(q)
         var dateText = p.slots["DATE"]
@@ -927,6 +1090,21 @@ object Assistant {
         }
         // "event: dev fest 2026, ..." names the task better than the model's TASK slot
         var task = (EVENT_NAME.find(q)?.groupValues?.get(1)?.trim() ?: taskText)?.replaceFirstChar { it.uppercase() } ?: "Reminder"
+        // "add an event for tomorrow. Fop hackathon presentation, 8am, fsktm block b dk1" (SN-UQ43P): the name, place and notes
+        // come from the sentence itself, not the model (trained on reminders, it answered with a class: SN-JKRX3)
+        val parts = if (EVENT_NAME.containsMatchIn(q)) null else ReminderRules.eventParts(q, CLOCK)
+        var place = ""
+        val notes = ArrayList<String>()
+        if (parts != null) {
+            var name = parts.name.orEmpty()
+            // "fop hackathon at fsktm": the place after "at" when it is one
+            Regex("""\s+(?:at|@|in|di)\s+(.+)$""", RegexOption.IGNORE_CASE).find(name)?.let { m ->
+                val where = m.groupValues[1]
+                if (placeOf(ctx, where) != null || ReminderRules.PLACE_HINT.containsMatchIn(where)) { place = where; name = name.substring(0, m.range.first) }
+            }
+            for (x in parts.rest) if (place.isEmpty() && (placeOf(ctx, x) != null || ReminderRules.PLACE_HINT.containsMatchIn(x))) place = x else notes.add(x)
+            task = name.replaceFirstChar { it.uppercase() }
+        }
         var mins = minutes(p.slots["TIME"]) ?: CLOCK.find(q)?.value?.let { minutes(it) }
         var day: LocalDate? = absDate(q) ?: dateText?.let { dates(it).first }
         // "2 days before": the EVENT stays on its own day (so the timetable shows it); the reminder fires that long before it
@@ -947,6 +1125,21 @@ object Assistant {
             // today's weekday at a time already gone: next week
             if (w == now.toLocalDate() && mins != null && mins!! <= now.hour * 60 + now.minute) w.plusWeeks(1) else w
         }
+        // an event without its name or time: ask, and read the answer with this sentence (OliChat.withContext)
+        if (parts != null && (parts.name == null || (mins == null && !allDay))) {
+            val needName = parts.name == null
+            val needTime = mins == null && !allDay
+            val dayNote = day?.let { " (${it.format(DAY_FMT)})" } ?: ""
+            return Reply(when {
+                needName && needTime -> "What's the event called, and what time$dayNote?"
+                needName -> "What's the event called?"
+                else -> "What time is $task$dayNote?"
+            }, suggestions = if (needTime) listOf("8am", "10am", "2pm", "All day") else emptyList(), askEvent = q)
+        }
+        val isEvent = parts != null
+        val note = if (isEvent && notes.isNotEmpty()) notes.joinToString(". ") { it.replaceFirstChar { c -> c.uppercase() } } else "Added by the assistant"
+        val placeLine = if (place.isNotEmpty()) "\nPlace: $place" else ""
+        val directions = placeOf(ctx, place)?.takeIf { Shuttle.enabled(ctx) }?.let { listOf(directionsTo(it)) } ?: emptyList()
         val repeat = if (weekly != null) Events.REPEAT_WEEKLY else Events.REPEAT_NONE
         fun repeatText(d: LocalDate) = if (weekly == null) d.format(DAY_FMT)
             else "Every ${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)}, from ${d.format(DAY_FMT)},"
@@ -955,9 +1148,9 @@ object Assistant {
             if (d.isBefore(now.toLocalDate())) return Reply("That day has already passed. Which day should it be?")
             // the alert rings at 09:00 that day, or the days before ("2 days before")
             val before = ReminderRules.offsetMinutes(q)?.takeIf { it % (24 * 60) == 0 } ?: 0
-            val e = Events.Event(Events.newId(), task, "Added by the assistant", d, 0, 24 * 60, repeat, listOf(before), allDay = true)
-            return Reply("Add this all-day event?\n$task\n${repeatText(d)} all day\nReminder: " +
-                (if (before == 0) "09:00 that day" else "09:00, ${Events.remindLabel(before)} before"), confirm = e)
+            val e = Events.Event(Events.newId(), task, note, d, 0, 24 * 60, repeat, listOf(before), allDay = true, place = place)
+            return Reply("Add this all-day event?\n$task\n${repeatText(d)} all day$placeLine\nReminder: " +
+                (if (before == 0) "09:00 that day" else "09:00, ${Events.remindLabel(before)} before"), confirm = e, confirmLabel = "Add event", actions = directions)
         }
         if (mins == null) return Reply("When should I remind you? For example: \"remind me to $task tomorrow at 9am\".".replace("to Reminder ", ""))
         val d = day ?: if (mins!! > now.hour * 60 + now.minute) now.toLocalDate() else now.toLocalDate().plusDays(1)
@@ -968,11 +1161,57 @@ object Assistant {
         val usable = ReminderRules.usableOffset(eventAt, remindMin, now)
         val lostAlert = remindMin > 0 && usable == 0
         remindMin = usable
-        val e = Events.Event(Events.newId(), task, "Added by the assistant", d, mins!!, (mins!! + 30).coerceAtMost(24 * 60 - 1),
-            repeat, listOf(remindMin))
+        val e = Events.Event(Events.newId(), task, note, d, mins!!, (mins!! + if (isEvent) 60 else 30).coerceAtMost(24 * 60 - 1),
+            repeat, listOf(remindMin), place = place)
         val ahead = if (remindMin > 0) "\nReminder: ${Events.remindLabel(remindMin)} before"
             else if (lostAlert) "\nThat alert time has already passed, so there is no alert before it." else ""
-        return Reply("Add this reminder?\n${task}\n${repeatText(d)} at ${"%02d:%02d".format(mins!! / 60, mins!! % 60)}$ahead", confirm = e)
+        return Reply("Add this ${if (isEvent) "event" else "reminder"}?\n${task}\n${repeatText(d)} at ${"%02d:%02d".format(mins!! / 60, mins!! % 60)}$placeLine$ahead" +
+            clash(ctx, e), confirm = e, confirmLabel = if (isEvent) "Add event" else "Add reminder", actions = directions)
+    }
+
+    // ------------------------------------------------------------ an event's place, clashes, "it"
+
+    /** The shuttle-map place a typed place is at: the whole text, else its first words ("fsktm block b dk1" → FSKTM). */
+    internal fun placeOf(ctx: Context, text: String?): ShuttleModel.Place? {
+        val t = text?.trim().orEmpty()
+        if (t.length < 2) return null
+        place(ctx, t)?.let { return it }
+        val w = t.split(Regex("""\s+"""))
+        for (n in w.size - 1 downTo 1) place(ctx, w.take(n).joinToString(" "))?.let { return it }
+        return null
+    }
+
+    /** Directions: the shuttle planner from where you are to [to]. */
+    private fun directionsTo(to: ShuttleModel.Place) = Action("Directions") { a ->
+        a.startActivity(Intent(a, ShuttleActivity::class.java).putExtra(ShuttleActivity.EXTRA_TO, to.id).putExtra(ShuttleActivity.EXTRA_FROM, ShuttleActivity.ME))
+    }
+
+    /** "That's during your WIX1003 tutorial (10:00–11:00). Add it anyway?" when [e]'s first time overlaps a class; else "". */
+    internal fun clash(ctx: Context, e: Events.Event): String {
+        if (e.allDay) return ""
+        val from = e.date.atTime(e.startTime / 60, e.startTime % 60).atZone(zone()).toEpochSecond()
+        val to = from + (e.endTime - e.startTime).coerceAtLeast(1) * 60L
+        val c = Checker.overview(ctx).classes.firstOrNull { it.start < to && it.end > from } ?: return ""
+        return "\nThat's during your ${label(ctx, c)} ${kindOf(c)} (${hhmm(c.start)}–${hhmm(c.end)}). Add it anyway?"
+    }
+
+    /** A message that starts something new, not an answer to Oli's "What time?" / "What's it called?". */
+    internal fun startsNew(q: String): Boolean = q.trim().endsWith("?") || REMIND.containsMatchIn(q) || EVENT_VERB.containsMatchIn(q) ||
+        OliActions.todoAdd(q) != null || OliActions.todoList(q) || OliActions.todoDone(q) != null ||
+        Regex("""^\s*(what|when|where|who|how|why|which|is|are|do|does|did|can|could|should|show|open|find|tell|list|help|hi|hello|thanks|thank)\b""", RegexOption.IGNORE_CASE).containsMatchIn(q)
+
+    /** The event Oli last added or talked about, for "it" ("move it to 6pm", "where is it?"). */
+    private fun lastEvent(ctx: Context): Events.Event? = OliChat.lastEvent?.let { id -> Events.all(ctx).firstOrNull { it.id == id } }
+
+    private val IT_WHERE = Regex("""^\s*(where('?s| is) it|how (do i|to|can i) get (there|to it)|(bus|shuttle|directions?|route|way) (to )?(it|there)|directions)\s*\??\s*$""", RegexOption.IGNORE_CASE)
+
+    /** "Where is it?", "Directions to it": the place of the event Oli last talked about, with Directions. */
+    private fun itPlace(ctx: Context, q: String): Reply? {
+        if (!IT_WHERE.containsMatchIn(q)) return null
+        val e = lastEvent(ctx)?.takeIf { it.place.isNotEmpty() } ?: return null
+        val to = placeOf(ctx, e.place)?.takeIf { Shuttle.enabled(ctx) }
+        return Reply("${e.title} is at ${e.place}." + (if (to == null) " I can't find it on the shuttle map, so I can't give directions." else ""),
+            source = "Your reminders on this phone", actions = listOfNotNull(to?.let { directionsTo(it) }))
     }
 
     // ------------------------------------------------------------ changing your own events (delete, edit)
@@ -1047,7 +1286,10 @@ object Assistant {
         val change = cut?.let { rest.substring(it.range.last + 1) }
         val day = absDate(target) ?: ReminderRules.dayWord(target)?.let { dates(it).first }
         val words = eventWords(target)
-        val found = eventsNamed(ctx, words, day)
+        // "move it to 6pm", "delete it": the event Oli last added or talked about
+        val it0 = if (words.isEmpty() && day == null) lastEvent(ctx) else null
+        val found = if (it0 != null) listOf(it0) else eventsNamed(ctx, words, day)
+        if (found.size == 1) OliChat.lastEvent = found.first().id
         val openEvents = Action("Open Timetable") { it.startActivity(Intent(it, TimetableActivity::class.java)) }
         val mine = "Your reminders on this phone"
         if (found.isEmpty()) {
@@ -1240,13 +1482,15 @@ object Assistant {
             q.contains(c, true) || namesShort(ctx, c, q)
         }
         val pick = named.ifEmpty { codes }
-        val lines = pick.flatMap { code ->
+        val listed = pick.associateWith { code ->
             slots.filter { it.course.equals(code, true) }.mapNotNull { s ->
                 val who = Timetable.choiceOf(ctx, s)?.detail().orEmpty()
                 if (who.isEmpty()) null else "• ${Shorts.display(ctx, code)} ${s.kind.label.lowercase(Locale.ROOT)}: $who"
             }.distinct()
-        }
-        val open = pick.take(3).map { code ->
+        }.filterValues { it.isNotEmpty() }
+        val lines = listed.values.flatten()
+        // buttons only for the courses the answer names
+        val open = listed.keys.ifEmpty { pick }.take(3).map { code ->
             Action("Open ${Shorts.display(ctx, code)}") { a -> a.startActivity(Intent(a, CoursesActivity::class.java).putExtra(CoursesActivity.EXTRA_CODE, code)) }
         }
         if (lines.isEmpty()) return Reply(
@@ -1307,7 +1551,7 @@ object Assistant {
             val url = attUrlOf(ctx, c)
             val title = (if (many) localDt(c.start).format(DAY_FMT) + " " else "") + "${hm(c.start)} ${label(ctx, c)}"
             // no page found: the course's page in the app, where the attendance pencil chooses one
-            if (url.isNotEmpty()) openUrl("Attendance: $title", url) else courseAction(ctx, c, "$title: course page")
+            if (url.isNotEmpty()) attendanceAction("Attendance: $title", c, url) else courseAction(ctx, c, "$title: course page")
         }
         val missing = acts.count { it.label.endsWith("course page") }
         return Reply("Attendance pages for your classes ${rangeText(r)}:" +
@@ -1342,11 +1586,11 @@ object Assistant {
     private fun login(ctx: Context): Reply {
         val p = Prefs(ctx)
         val logIn = Action("Log in") { it.startActivity(Intent(it, LoginWebActivity::class.java)) }
-        val account = Action("Open Account") { it.startActivity(Intent(it, SettingsActivity::class.java)) }
+        val account = Action("Open Profile") { it.startActivity(Intent(it, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_OPEN, "profile")) }
         return if (!p.loggedIn) Reply("Tap Log in and sign in with your normal UM account on the Spectrum page. " +
             "Your password goes to UM only; this app keeps just the login it gets back, on this phone.", actions = listOf(logIn))
         else Reply("You're already logged in" + (if (p.userName.isNotEmpty()) " as ${p.userName}" else "") +
-            ". To log out or switch accounts, open Settings → Account.", actions = listOf(account))
+            ". To log out or switch accounts, open Settings → Profile.", actions = listOf(account))
     }
 
     private val LINK_WORD = Regex("""\b(links?|url|website|site|portal|laman|open|buka|go to|take me|pergi)\b""", RegexOption.IGNORE_CASE)
@@ -1360,7 +1604,7 @@ object Assistant {
 
     /** A button that asks "Yes / Cancel" first: nothing the assistant does to your data runs on one tap (rule 3). */
     private fun confirmed(label: String, message: String, run: (Activity) -> Unit) = Action(label) { a ->
-        android.app.AlertDialog.Builder(a, Ui.dialogTheme).setMessage(message)
+        a.appDialog().setMessage(message)
             .setPositiveButton("Yes") { _, _ -> run(a) }.setNegativeButton("Cancel", null).show()
     }
 
@@ -1405,16 +1649,20 @@ object Assistant {
             applied = true
             val undo = run(a)
             var undone = false
-            val chat = a as? AssistantActivity
             val done = Reply("Done.", actions = listOf(Action("Undo") { b ->
                 if (undone) return@Action
                 undone = true
                 undo()
                 android.widget.Toast.makeText(b, "Undone", android.widget.Toast.LENGTH_SHORT).show()
             }))
-            // the full chat or the floating card says it, with the Undo; elsewhere a toast
-            if (chat != null) chat.say(done) else if (!FloatingOli.say(a, done)) android.widget.Toast.makeText(a, "Done", android.widget.Toast.LENGTH_SHORT).show()
+            sayAfterTap(a, done)
         }
+    }
+
+    /** What a tapped button did: the full chat or the floating card says it, with its buttons; elsewhere a toast. */
+    private fun sayAfterTap(a: Activity, r: Reply) {
+        val chat = a as? AssistantActivity
+        if (chat != null) chat.say(r) else if (!FloatingOli.say(a, r)) android.widget.Toast.makeText(a, "Done", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private val COLOUR_QUESTION = Regex("""^\s*(where|how|what|why|which|when|is|are|does|do|can i|could i)\b""", RegexOption.IGNORE_CASE)
@@ -1447,13 +1695,13 @@ object Assistant {
     private fun colourMode(ctx: Context, mode: Int): Reply {
         val p = Prefs(ctx)
         val name = listOf("following the phone's light or dark", "light mode", "dark mode")[mode]
-        if (p.themeMode == mode) return Reply("The app is already ${if (mode == 0) "" else "in "}$name. Change it any time from Aa, or in Settings → Appearance.")
+        if (p.themeMode == mode) return Reply("The app is already ${if (mode == 0) "" else "in "}$name. Change it any time from Aa, or in Settings → Look and text size.")
         val before = p.themeMode
         p.themeMode = mode
         return Reply(
             (if (mode == 0) "The app now follows your phone: light or dark as the phone is." else "Switched to $name.") +
                 " You can also change it from Aa at the top of each tab.",
-            source = "Settings → Appearance",
+            source = "Settings → Look and text size",
             actions = listOf(colourFlip("Undo", to = before, back = mode)),
         )
     }
@@ -1519,7 +1767,7 @@ object Assistant {
         fun word(j: ModeJob) = if (j.mode == "online") "online" else "in person"
         fun name(j: ModeJob) = Shorts.display(ctx, j.code) + (if (j.kinds.isEmpty()) "" else " " + j.kinds.joinToString(" and ") { it.label.lowercase(Locale.ROOT) })
         fun mine(j: ModeJob) = slots.filter { it.course.equals(j.code, true) && (j.kinds.isEmpty() || it.kind in j.kinds) }
-        fun now(s: Slot, d: LocalDate, j: ModeJob) = Timetable.venueOf(ctx, s, d).let { if (j.mode == "online") it == "Online" else it.isNotEmpty() && it != "Online" }
+        fun now(s: Slot, d: LocalDate, j: ModeJob) = Timetable.venueOf(ctx, s, d).let { if (j.mode == "online") it == "Online" else Timetable.isRoom(it) }
         jobs.firstOrNull { mine(it).isEmpty() }?.let { return Reply("${name(it)} is not on your timetable.") }
         val said = WHEN_WORDS.findAll(q).map { it.value }.toList()
         if (said.isEmpty()) {
@@ -1665,14 +1913,99 @@ object Assistant {
                     NotifyLog.unhideEvent(a, Checker.hiddenNameKey(d.name))
                 }
                 undo
-            } else confirmedUndo("Done: ${d.name}", "Mark \"${d.name}\" as done? Its reminders stop.") { a ->
-                Checker.setTaskDone(a, d.name, true, d.eventId, d.ts)
-                val undo: () -> Unit = { Checker.setTaskDone(a, d.name, false, d.eventId, d.ts) }
-                undo
-            }
+            } else doneButton(d, detail = pick.count { it.name == d.name } > 1)
         }
         val what = if (hide) "hide" else "mark as done"
         return Reply(if (named.isEmpty()) "Which task should I $what? Tap one." else "Tap to $what:", source = synced(ctx), actions = acts)
+    }
+
+    /** Ticks one deadline after a Yes, by its event and due time; [detail] tells same-named ones apart. */
+    private fun doneButton(d: Checker.DueItem, detail: Boolean): Action {
+        val label = "Done: ${d.name}" + if (detail) " (${d.course}, ${localDt(d.ts).format(DAY_FMT)} ${hm(d.ts)})" else ""
+        return confirmedUndo(label, "Mark \"${d.name}\" (${d.course}) as done? Its reminders stop.") { a ->
+            Checker.setTaskDone(a, d.name, true, d.eventId, d.ts)
+            val undo: () -> Unit = { Checker.setTaskDone(a, d.name, false, d.eventId, d.ts) }
+            undo
+        }
+    }
+
+    // ------------------------------------------------------------ the to-do list
+
+    private const val TODO_SOURCE = "Your to-do list on this phone"
+
+    private fun isDone(ctx: Context, d: Checker.DueItem) = Checker.isTaskDone(ctx, d.name, d.eventId, d.ts)
+
+    private fun todo(ctx: Context, q: String): Reply? {
+        // "add a reminder to my list" stays a reminder
+        if (!REMIND.containsMatchIn(q)) OliActions.todoAdd(q)?.let { return todoAdded(ctx, it) }
+        if (OliActions.todoList(q)) return todoLeft(ctx)
+        return todoTick(ctx, OliActions.todoDone(q) ?: return null)
+    }
+
+    /** A button that does its job once: a second tap on an old one changes nothing. */
+    private fun once(label: String, run: (Activity) -> Unit): Action {
+        var used = false
+        return Action(label) { a -> if (!used) { used = true; run(a) } }
+    }
+
+    private fun undoButton(undo: (Context) -> Unit) = once("Undo") { a ->
+        undo(a)
+        android.widget.Toast.makeText(a, "Undone", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /** Your own item: added at once, with Undo. */
+    private fun todoAdded(ctx: Context, text: String): Reply? {
+        val item = Todo.add(ctx, text) ?: return null
+        return Reply("Added \"${item.text}\" to your list.", source = TODO_SOURCE, actions = listOf(undoButton { Todo.remove(it, item.id) }))
+    }
+
+    private fun tickOwn(ctx: Context, item: Todo.Item): Reply {
+        Todo.tick(ctx, item.id)
+        return Reply("Ticked off \"${item.text}\".", source = TODO_SOURCE, actions = listOf(undoButton { Todo.untick(it, item.id) }))
+    }
+
+    private fun dueDay(ts: Long) = dayLabel(ts).let {
+        if (it == "Today" || it == "Tomorrow") it.lowercase() else localDt(ts).format(DAY_FMT)
+    }
+
+    /** What is still to do today: the unticked rows of Home's To do card ([TodayList]). */
+    internal fun todoLeft(ctx: Context): Reply {
+        val now = System.currentTimeMillis() / 1000
+        val today = TodayList.of(ctx, now)
+        val lines = today.filter { !it.done }.map { t ->
+            val d = t.due ?: return@map "• ${t.title}"
+            "• ${d.name} (${d.course}), " + if (d.ts <= now) "late" else "due ${dueDay(d.ts)} ${hm(d.ts)}"
+        }
+        val text = when {
+            // not "left today": work due early tomorrow is listed too
+            lines.isNotEmpty() -> "${lines.size} ${if (lines.size == 1) "thing" else "things"} to do:\n" + lines.take(12).joinToString("\n") +
+                (if (lines.size > 12) "\n…and ${lines.size - 12} more." else "")
+            today.isNotEmpty() -> "All done for today."
+            else -> "Nothing left to do today."
+        }
+        return Reply(text, source = "$TODO_SOURCE. ${synced(ctx)}")
+    }
+
+    /**
+     * "done with X": your own item is ticked at once; a deadline, or a choice between several matches, waits for a tap.
+     * Null when nothing on the list is called that, so the other answers can try.
+     */
+    private fun todoTick(ctx: Context, what: String): Reply? {
+        val mine = Todo.today(Todo.all(ctx), LocalDate.now(zone())).filter { OliActions.namesTask(what, it.text) }
+        val work = (Checker.lateDue(ctx, System.currentTimeMillis() / 1000) + Checker.overview(ctx).due)
+            .filter { OliActions.namesTask(what, "${it.name} ${it.course}") }
+        val openMine = mine.filter { it.ticked == null }
+        val openWork = work.filter { !isDone(ctx, it) }
+        val n = openMine.size + openWork.size
+        if (n == 0) {
+            val name = mine.firstOrNull()?.text ?: work.firstOrNull()?.name ?: return null
+            return Reply("\"$name\" is already ticked off.", source = TODO_SOURCE)
+        }
+        if (n == 1 && openMine.size == 1) return tickOwn(ctx, openMine[0])
+        val buttons = openWork.map { doneButton(it, detail = n > 1) } +
+            openMine.map { item -> once("Done: ${item.text}") { a -> sayAfterTap(a, tickOwn(a, item)) } }
+        return Reply(if (n == 1) "Tap to mark it done:" else "Which one did you finish? Tap it." +
+            (if (n > 4) " There are $n; say more of its name to see the others." else ""), source = TODO_SOURCE, actions = buttons.take(4))
     }
 
     private val SETTING_Q = Regex("""\b(settings?|tetapan)\b""", RegexOption.IGNORE_CASE)
@@ -1681,12 +2014,12 @@ object Assistant {
     private val SETTING_TOPICS = listOf(
         Triple("quiet|silent|dnd|disturb|senyap", "quiet hours", "Quiet hours"),
         Triple("morning|afternoon|summary|daily|umbrella|rain", "daily messages", "Daily messages"),
-        Triple("deadline|hidden", "deadlines", "Deadlines"),
-        Triple("attendance|occ|class", "yourclasses", "Your classes"),
-        Triple("online|in.?person|physical", "inperson", "Online or in person"),
+        Triple("deadline|hidden", "deadlines", "Deadlines and tests"),
+        Triple("attendance|occ|class|lecturer", "yourclasses", "Classes"),
+        Triple("online|in.?person|physical", "inperson", "Classes"),
         Triple("shuttle|bus|home stop|leave.?by", "shuttle", "UM shuttle"),
         Triple("link", "umlinks", "Links"),
-        Triple("dark|light|theme|colou?r|text size|font|contrast|appearance|accessib", "appearance", "Appearance & accessibility"),
+        Triple("dark|light|theme|colou?r|text size|font|contrast|appearance|accessib", "appearance", "Look and text size"),
         Triple("check every|interval|poll|background|refresh|how often", "background checks", "Background checks"),
         Triple("account|profile|site url|log ?in|log ?out", "profile", "Profile"),
         Triple("update|version|battery|alarm|test notif|diagnostic|export|import|backup|permission", "app & maintenance", "App & maintenance"),
@@ -1715,7 +2048,9 @@ object Assistant {
 
     // "set me an reminder tomorrow 830am …" fell through to tomorrow's classes (ticket SN-WFWLJ): "set me a/an reminder",
     // "set reminder", "create/make a reminder" and "reminder to/at" are reminders too
-    internal val REMIND = Regex("""\b(remind me|(set|add|create|make)( me)? (a |an )?reminder|reminder (on|for|to|at))\b""", RegexOption.IGNORE_CASE)
+    // "add an event …", "create a meeting …" too (SN-JKRX3, SN-UQ43P), but not "any new events?"
+    internal val REMIND = Regex("""\b(remind me|(set|add|create|make)( me)? (a |an )?reminder|reminder (on|for|to|at))\b|""" +
+        """\b(?:add|create|make|set|schedule|tambah|buat)\s+(?:me\s+)?(?:a\s+|an\s+|one\s+)?(?:new\s+)?(?:event|appointment|meeting|acara|temujanji|mesyuarat)\b""", RegexOption.IGNORE_CASE)
     // "9am", "9.30pm", "14:00 pm" and, without the colon, "830am"; "0830" and "1430h" on a 24-hour clock (not "2026", a year)
     internal val CLOCK = Regex("""\b\d{1,2}(?:[:.]?\d{2})?\s*(?:am|pm)\b|\b0\d[0-5]\d\b|\b(?:[01]\d|2[0-3])[0-5]\d\s*(?:h|hrs?)\b""", RegexOption.IGNORE_CASE)
     private val REMIND_TASK = Regex("""\b(?:reminder|remind me)\b.*?\bto\s+(.+)$""", RegexOption.IGNORE_CASE)
@@ -1753,7 +2088,8 @@ object Assistant {
 
     init {
         // the pure parts, checked once when the assistant first loads. A failed check only logs: thrown here it would break Oli for every user
-        try {
+        // on their own thread, so that the screen that first asks for Oli does not wait for them
+        Thread { try {
         val mon = LocalDate.of(2026, 11, 2)
         check(dates("tomorrow", mon) == mon.plusDays(1) to mon.plusDays(1))
         check(dates("friday", mon).first == LocalDate.of(2026, 11, 6))
@@ -1815,6 +2151,6 @@ object Assistant {
         check(DATE_OK.containsMatchIn("next week") && !DATE_OK.containsMatchIn("physical") && HOLIDAY.containsMatchIn("when is mid semester break?") && HANTAR.containsMatchIn("slides perlu hantar"))
         check(SCHOOLWORK.containsMatchIn("do my essay") && SCHOOLWORK.containsMatchIn("write the lab report for me") && !SCHOOLWORK.containsMatchIn("when is my essay due"))
         check(tokens("Bus from KK12 to FSKTM by 10 am, WIX1001!").map { it.second } == listOf("bus", "from", "kk12", "to", "fsktm", "by", "<time>", "<code>"))
-        } catch (e: Exception) { Log.e("Assistant", "self-check failed", e) }
+        } catch (e: Exception) { Log.e("Assistant", "self-check failed", e) } }.start()
     }
 }

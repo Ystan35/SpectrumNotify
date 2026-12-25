@@ -40,7 +40,7 @@ class AiToolsTest {
     @Test fun dangerousFunctionsAreNotOffered() {
         val names = AiTools.tools.map { it.name }
         assertTrue(names.none { Regex("delete|remove|token|key|login|setting|refresh|moodle", RegexOption.IGNORE_CASE).containsMatchIn(it) })
-        assertEquals(setOf("create_reminder", "set_alarm", "add_to_phone_calendar", "mark_task_done"), AiTools.tools.filter { it.write }.map { it.name }.toSet())
+        assertEquals(setOf("create_reminder", "set_alarm", "add_to_phone_calendar", "mark_task_done", "add_todo", "tick_todo"), AiTools.tools.filter { it.write }.map { it.name }.toSet())
     }
 
     @Test fun createReminderOnlyProposes() {
@@ -84,6 +84,8 @@ class AiToolsTest {
             "create_reminder" to """{"title":"x","date":"2020-01-01","start":"10:00"}""",
             "set_alarm" to """{"time":"7am"}""",
             "set_alarm" to """{}""",
+            "add_todo" to """{}""",
+            "add_todo" to """{"text":"   "}""",
         )
         for ((n, a) in bad) {
             val r = run(n, a)

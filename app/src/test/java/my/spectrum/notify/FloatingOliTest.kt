@@ -3,6 +3,7 @@ package my.spectrum.notify
 import android.app.Activity
 import android.os.SystemClock
 import android.view.Gravity
+import android.widget.LinearLayout
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
@@ -19,21 +20,25 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
-/** The floating owlet (#52): a tap opens the sheet, a drag moves it (not a tap), TalkBack can move and hide it; the header toggle. */
+/** Oli in the bottom bar: always there, tap opens the card, settings saved by the floating owlet do no harm. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w400dp-h800dp")
 class FloatingOliTest {
     private lateinit var a: Activity
     private lateinit var root: FrameLayout
-    private var placed: Triple<Boolean, Int, Int>? = null
 
     @Before fun tab() {
-        FloatingOli.hiddenThisRun = false
         a = Robolectric.buildActivity(Activity::class.java).setup().get()
-        a.getSharedPreferences("oli", 0).edit().clear().putBoolean("floatsNoted", true).putInt("offersMode", OliOffers.MODE_OFF).commit()
+        // what the floating owlet used to save: left side, dragged far up (off a landscape screen), quiet off
+        a.getSharedPreferences("oli", 0).edit().clear()
+            .putBoolean("right", false).putInt("liftDp", 5000).putBoolean("floatsNoted", true)
+            .putBoolean("hideInClass", false).putInt("movement", 1).putInt("offersMode", OliOffers.MODE_OFF).commit()
         root = FrameLayout(a)
+        val page = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        a.addNavBar(page, MainActivity::class.java)
+        root.addView(page)
         a.setContentView(root)
-        FloatingOli.attach(a, root) { placed = it }
+        FloatingOli.attach(a, root)
         root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2000, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, 1080, 2000)
     }
@@ -41,51 +46,45 @@ class FloatingOliTest {
     private fun owl(): View = root.findViewWithTag("guide:ask")
     private fun sheet(): View? = root.findViewWithTag("oliSheet")
 
-    private fun touch(dx: Float, dy: Float, holdMs: Long = 50) {
-        val v = owl()
+    private fun touch(dx: Float, dy: Float) {
         val t0 = SystemClock.uptimeMillis()
-        val x = 30f; val y = 30f
-        v.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, x, y, 0))
-        v.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + holdMs / 2, MotionEvent.ACTION_MOVE, x + dx, y + dy, 0))
-        v.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + holdMs, MotionEvent.ACTION_UP, x + dx, y + dy, 0))
+        owl().dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 30f, 30f, 0))
+        owl().dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 20, MotionEvent.ACTION_MOVE, 30f + dx, 30f + dy, 0))
+        owl().dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 40, MotionEvent.ACTION_UP, 30f + dx, 30f + dy, 0))
     }
 
-    @Test fun sitsBottomRightAboveTheBar() {
+    @Test fun savedFloatingSettingsNeitherMoveNorHideOli() {
         val lp = owl().layoutParams as FrameLayout.LayoutParams
-        assertEquals(Gravity.BOTTOM or Gravity.END, lp.gravity)
+        assertEquals(View.VISIBLE, owl().visibility)
+        assertEquals(Gravity.TOP or Gravity.CENTER_HORIZONTAL, lp.gravity)
+        assertEquals(0, lp.bottomMargin)
         assertEquals("Ask Oli, the assistant", owl().contentDescription)
-        assertNotNull(placed)
-        assertTrue(placed!!.first)
+        // the choices that still mean something carry over
+        assertEquals(1, OliSettings(a).movement)
+    }
+
+    @Test fun theOldHideDuringClassChoiceDoesNotTurnOffersOnDuringClass() {
+        assertTrue(OliSettings(a).quietInClass)    // "hideInClass" is false above
+        OliSettings(a).quietInClass = false
+        assertFalse(OliSettings(a).quietInClass)
     }
 
     @Test fun aTapOpensTheSheetAndBackClosesIt() {
-        touch(2f, 2f)          // a shaky tap (under 8 dp) is still a tap
+        touch(2f, 2f)
         assertNotNull(sheet())
         assertTrue(FloatingOli.closeSheet(a))
         assertNull(sheet())
     }
 
-    @Test fun aDragIsNotATap() {
+    @Test fun aSlideOffTheDiscIsNotATapAndNothingMoves() {
         touch(-600f, -40f)
         assertNull(sheet())
-        // snapped to the nearer side (left) and remembered
-        assertFalse(OliSettings(a).right)
-        assertEquals(Gravity.BOTTOM or Gravity.START, (owl().layoutParams as FrameLayout.LayoutParams).gravity)
         assertEquals(0f, owl().translationX)
     }
 
-    @Test fun talkBackCanMoveAndHideOli() {
-        assertTrue(owl().performAccessibilityAction(R.id.oli_move, null))
-        assertFalse(OliSettings(a).right)
-        assertTrue(owl().performAccessibilityAction(R.id.oli_hide, null))
-        assertEquals(View.GONE, owl().visibility)
-        assertNull(placed)          // "back to top" goes back to the corner
-        val undo = root.findViewWithTag<android.widget.LinearLayout>("oliUndo")
-        assertNotNull(undo)
-        undo.getChildAt(1).performClick()     // Undo
-        assertEquals(View.VISIBLE, owl().visibility)
-        assertFalse(FloatingOli.hiddenThisRun)
-        assertNotNull(placed)
+    @Test fun theBarHasTheFourTabs() {
+        for (t in listOf("Today", "Week", "Courses", "Inbox")) assertNotNull(t, root.findViewWithTag<View>("nav:" + t))
+        assertNull(root.findViewWithTag<View>("nav:Settings"))   // the gear is in the header
     }
 
     @Test fun theHeaderToggleSaysWhenItStopsFollowingThePhone() {

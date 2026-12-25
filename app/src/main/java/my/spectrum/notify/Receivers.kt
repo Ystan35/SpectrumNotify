@@ -1,5 +1,6 @@
 package my.spectrum.notify
 
+import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,13 +13,27 @@ class AlarmReceiver : BroadcastReceiver() {
         Thread {
             try {
                 Guard.step(app, "alarm: alerts") { Checker.fromCache(app) }   // instant, uses cached calendar and links
-                Guard.step(app, "alarm: widget") { NextClassWidget.updateAll(app) }
+                Guard.step(app, "alarm: widget") { AppWidgets.updateAll(app) }
                 Guard.step(app, "alarm: check") { Scheduler.startupCheck(app) }   // then refresh; also re-arms the next alarms
             } finally {
                 pending.finish()
             }
         }.start()
     }
+}
+
+/** "Use it" on the evening notice about a lecturer's note. */
+class NoteReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        val item = intent.getStringExtra(EXTRA_ITEM) ?: return
+        val pending = goAsync()
+        Thread {
+            try { Guard.step(app, "notes: use") { Notes.useItem(app, item) } } finally { pending?.finish() }
+        }.start()
+    }
+
+    companion object { const val EXTRA_ITEM = "item" }
 }
 
 /** Every 10-14 minutes (when set below 15): arms the next alarm first, then starts a check. */
@@ -61,5 +76,32 @@ class EventAlarmReceiver : BroadcastReceiver() {
         }
         // weekly events need their next occurrence armed; cheapest correct move is rescheduling all
         Guard.step(context, "event alarm: re-arm") { Scheduler.scheduleEventReminders(context) }
+    }
+}
+
+/**
+ * Mark me present, the password reply, "I'm going", and the start of a class you tapped for beforehand. Handled here, not in
+ * WorkManager, which would save the password to disk.
+ */
+class AttendanceReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        val ask = AttendanceMark.from(intent) ?: return
+        val sessId = intent.getLongExtra("sessId", 0L)
+        val password = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(AttendanceMark.KEY_PASSWORD)?.toString()?.trim().orEmpty()
+        val pending = goAsync()
+        Thread {
+            try {
+                if (intent.hasExtra(AttendanceMark.EXTRA_GOING)) AttendanceMark.answer(
+                    app, ask, intent.getBooleanExtra(AttendanceMark.EXTRA_GOING, false),
+                    intent.getStringExtra(AttendanceMark.EXTRA_MEETING).orEmpty(),
+                )
+                else AttendanceMark.run(app, ask, sessId, password)
+            } catch (_: Throwable) {
+                // never logged: an error's text could carry what you typed
+            } finally {
+                pending?.finish()
+            }
+        }.start()
     }
 }

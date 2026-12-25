@@ -33,6 +33,7 @@ object Events {
         val calendarId: Long? = null,     // this event's id in the phone calendar, once added; null = not there
         val phone: PhoneRef? = null,      // set on a read-only piece of a phone-calendar event; never stored, never saved
         val until: LocalDate? = null,     // a weekly event's last week (an occurrence starting after it is not held); null = no end
+        val place: String = "",           // where it is, as typed ("FSKTM block B DK1"); "" = not given
     ) {
         /** How many days each occurrence lasts. */
         val days: Int get() = if (endDate == null) 1 else (java.time.temporal.ChronoUnit.DAYS.between(date, endDate).toInt() + 1).coerceAtLeast(1)
@@ -111,9 +112,14 @@ object Events {
         return o.optInt("remind", 0).let { if (it > 0) listOf(it) else emptyList() }
     }
 
+    /** The last list read, with the text it was read from: a save or a restore changes the text. */
+    private var read: Pair<String, List<Event>>? = null
+
     @Synchronized
     fun all(ctx: Context): List<Event> {
-        val arr = JSONArray(sp(ctx).getString("list", "[]") ?: "[]")
+        val raw = sp(ctx).getString("list", "[]") ?: "[]"
+        read?.let { if (it.first == raw) return it.second }
+        val arr = JSONArray(raw)
         val out = ArrayList<Event>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -127,10 +133,11 @@ object Events {
                     o.optString("endDate").takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it, DATE_FMT) },
                     if (o.has("calId")) o.optLong("calId") else null,
                     until = o.optString("until").takeIf { it.isNotEmpty() }?.let { LocalDate.parse(it, DATE_FMT) },
+                    place = o.optString("place"),
                 )
             )
         }
-        return out.sortedWith(compareBy({ it.date }, { it.startTime }))
+        return out.sortedWith(compareBy({ it.date }, { it.startTime })).also { read = Pair(raw, it) }
     }
 
     /** Saves locally at once. The phone calendar link (calId) is the stored one, never the caller's copy; the calendar work runs in the background. */
@@ -233,6 +240,7 @@ object Events {
         .put("repeat", e.repeat).put("reminders", JSONArray(e.reminders))
         .put("allDay", e.allDay).put("color", e.color).put("endDate", e.endDate?.format(DATE_FMT) ?: "")
         .put("until", e.until?.format(DATE_FMT) ?: "")
+        .put("place", e.place)
         .apply { if (e.calendarId != null) put("calId", e.calendarId) }
 
     private val DATE_FMT = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE

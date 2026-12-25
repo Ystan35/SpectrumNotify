@@ -21,10 +21,28 @@ object NotifyLog {
         val n: Int = 1,
     )
 
-    private fun file(ctx: Context) = File(ctx.applicationContext.filesDir, "console.json")
+    /**
+     * The signed-in account's history, console-<userid>.json, so a login as someone else moves nothing (console.json
+     * while no id is known). What an earlier version left in console.json becomes the first known account's, once.
+     * Files never go into a backup (allowBackup is off, the export is prefs only). Ask once per read and write: the
+     * account can change in between.
+     */
+    @Synchronized
+    private fun file(ctx: Context): File {
+        val dir = ctx.applicationContext.filesDir
+        val plain = File(dir, "console.json")
+        val id = Work.userid(ctx)
+        if (id == 0L) return plain
+        val own = File(dir, "console-$id.json")
+        // a rename that fails leaves it shown from where it is
+        return if (!own.exists() && plain.exists() && !plain.renameTo(own)) plain else own
+    }
 
-    private fun readArr(ctx: Context): JSONArray =
-        try { JSONArray(file(ctx).readText()) } catch (e: Exception) { JSONArray() }
+    /** Takes over console.json for the account signed in now, before another one is saved. */
+    fun claim(ctx: Context) { file(ctx) }
+
+    private fun readArr(f: File): JSONArray =
+        try { JSONArray(f.readText()) } catch (e: Exception) { JSONArray() }
 
     /** Changes whenever the history file changes; lets the screen skip re-reading it. */
     fun stamp(ctx: Context): Long = file(ctx).let { it.lastModified() * 31 + it.length() }
@@ -37,7 +55,8 @@ object NotifyLog {
         body: String = "",
         buttons: List<Pair<String, String>> = emptyList(),
     ): Long {
-        val old = readArr(ctx)
+        val f = file(ctx)
+        val old = readArr(f)
         val last = old.optJSONObject(old.length() - 1)
         // sys lines repeat every poll (Check OK, or the same failure while the host is down):
         // collapse into the previous one, keeping the latest text and a repeat count.
@@ -56,7 +75,7 @@ object NotifyLog {
             .put("kind", kind).put("title", title).put("body", body).put("buttons", bs)
         if (collapse) o.put("n", last.optInt("n", 1) + 1)
         out.put(o)
-        try { file(ctx).writeText(out.toString()) } catch (e: Exception) { }
+        try { f.writeText(out.toString()) } catch (e: Exception) { }
         return ts
     }
 
@@ -71,23 +90,83 @@ object NotifyLog {
 
     @Synchronized
     fun entries(ctx: Context): List<Entry> =
-        readArr(ctx).objs().map { o ->
+        readArr(file(ctx)).objs().map { o ->
             val bs = (o.optJSONArray("buttons") ?: JSONArray()).objs().map { Pair(it.str("l"), it.str("u")) }
             Entry(o.optLong("ts"), o.str("kind"), o.str("title"), o.str("body"), bs, o.optLong("at", o.optLong("ts")), o.optInt("n", 1))
         }
+
+    /** A tappable stretch of [Shown.text]. */
+    data class Link(val from: Int, val to: Int, val url: String)
+    data class Shown(val text: String, val links: List<Link>)
+
+    // with a scheme or www., or a bare domain followed by a path (so "Lab5.zip" is not one, nor "Dr.Tan/Dr.Lim")
+    private val URL_RE = Regex("""(?i)(?:https?://|www\.)[^\s<>"']+|(?<![\w@.-])(?:[a-z0-9-]+\.)+(?:com|org|net|edu|gov|my|sg|uk|io|co|me|ly|gl|gle|be|ee|app|dev|page|site|link)/[^\s<>"']*""")
+    /** The app's own address lines: "  url" under the item it belongs to, or "  url  (label)". */
+    private val OWN_LINE = Regex("""^ {2}(\S+)(?:  \((.*)\))?$""")
+
+    /**
+     * Saved text as it is shown: no web address. An address the app wrote under an item makes that item the link; one
+     * in a lecturer's words reads "link". What is stored keeps the addresses (buttons are made from them).
+     */
+    fun shown(s: String): Shown {
+        val out = StringBuilder()
+        val links = ArrayList<Link>()
+        var item: IntRange? = null   // the last written line with words, not linked yet
+        fun full(u: String) = if (u.startsWith("http", true)) u else "https://$u"
+        fun trimmed(u: String): String {
+            var t = u.trimEnd('.', ',', ';', ':', '!', '?')
+            while (t.endsWith(")") && t.count { it == ')' } > t.count { it == '(' } || t.endsWith("]")) t = t.dropLast(1).trimEnd('.', ',')
+            return t
+        }
+        fun line(text: String, spans: List<Link>) {
+            if (out.isNotEmpty()) out.append('\n')
+            val at = out.length
+            out.append(text)
+            spans.forEach { links.add(Link(at + it.from, at + it.to, it.url)) }
+            item = if (spans.isEmpty() && text.isNotBlank()) at until out.length else null
+        }
+        for (raw in s.lines()) {
+            val own = OWN_LINE.matchEntire(raw)?.takeIf { URL_RE.matches(it.groupValues[1]) }
+            if (own != null) {
+                val url = full(own.groupValues[1])
+                val label = own.groups[2]?.value?.let { URL_RE.replace(it, "link") }
+                val above = item
+                when {
+                    label != null -> line("  $label", listOf(Link(2, 2 + label.length, url)))
+                    above != null -> { links.add(Link(above.first, above.last + 1, url)); item = null }
+                    else -> line("  link", listOf(Link(2, 6, url)))
+                }
+                continue
+            }
+            val text = StringBuilder()
+            val spans = ArrayList<Link>()
+            var done = 0
+            for (m in URL_RE.findAll(raw)) {
+                val url = trimmed(m.value)
+                text.append(raw, done, m.range.first)
+                spans.add(Link(text.length, text.length + 4, full(url)))
+                text.append("link")
+                done = m.range.first + url.length
+            }
+            text.append(raw, done, raw.length)
+            line(text.toString(), spans)
+        }
+        return Shown(out.toString(), links)
+    }
 
     /** Wall-clock seconds a record was created (for "X min ago" and unread marks). */
     fun atOf(e: Entry): Long = e.at
 
     @Synchronized
     fun remove(ctx: Context, ts: Long) {
-        val old = readArr(ctx)
+        val f = file(ctx)
+        val old = readArr(f)
         val out = JSONArray()
         for (i in 0 until old.length()) {
             val o = old.optJSONObject(i) ?: continue
             if (o.optLong("ts") != ts) out.put(o)
         }
-        try { file(ctx).writeText(out.toString()) } catch (e: Exception) { }
+        try { f.writeText(out.toString()) } catch (e: Exception) { }
     }
 
     @Synchronized
@@ -99,7 +178,9 @@ object NotifyLog {
         ctx.getSharedPreferences("health", Context.MODE_PRIVATE)
             .getStringSet(donePref, emptySet())!!.toMutableSet()
 
-    fun isDone(ctx: Context, ts: Long): Boolean = doneSetFor(ctx).contains(ts.toString())
+    // asked for every record of the Inbox: no copy of the set
+    fun isDone(ctx: Context, ts: Long): Boolean =
+        ctx.getSharedPreferences("health", Context.MODE_PRIVATE).getStringSet(donePref, emptySet())!!.contains(ts.toString())
 
     fun markDone(ctx: Context, ts: Long) {
         val s = doneSetFor(ctx); s.add(ts.toString())
@@ -127,7 +208,8 @@ object NotifyLog {
         ctx.getSharedPreferences("health", Context.MODE_PRIVATE).edit().putStringSet(hiddenPref, s).apply()
     }
 
-    fun isHidden(ctx: Context, ts: Long): Boolean = hiddenSetFor(ctx).contains(ts.toString())
+    fun isHidden(ctx: Context, ts: Long): Boolean =
+        ctx.getSharedPreferences("health", Context.MODE_PRIVATE).getStringSet(hiddenPref, emptySet())!!.contains(ts.toString())
 
     /**
      * Silence a deadline's SOURCE event so re-polls don't resurrect it ("dl:<eventId>" / "dn:<name>" keys).
@@ -160,7 +242,8 @@ object NotifyLog {
     /** Remove debug-class sys lines (keeps Check failed / crash / login events). */
     @Synchronized
     fun purgeDebug(ctx: Context) {
-        val old = readArr(ctx)
+        val f = file(ctx)
+        val old = readArr(f)
         val out = JSONArray()
         for (i in 0 until old.length()) {
             val o = old.optJSONObject(i) ?: continue
@@ -170,6 +253,6 @@ object NotifyLog {
                 t.startsWith("Logged in") || t.startsWith("Logged out") || t.startsWith("Token")
             if (keep) out.put(o)
         }
-        try { file(ctx).writeText(out.toString()) } catch (_: Exception) { }
+        try { f.writeText(out.toString()) } catch (_: Exception) { }
     }
 }

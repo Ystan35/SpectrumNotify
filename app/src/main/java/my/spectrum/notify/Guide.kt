@@ -19,7 +19,7 @@ import android.widget.LinearLayout
  * The first-run guide (fresh installs only): dims the screen except one control, with a short note beside it.
  * First it points at "Log in" on Home; after a successful login it walks through the tabs, switching to each one
  * so you see the real control: Home, Courses, Timetable, Notifications, Settings.
- * Skip ends it with a note that it can be replayed from Settings → App & maintenance → Show the guide again.
+ * Skip ends it with a note that it can be replayed from Settings → Help & feedback → Show the guide again.
  * Each tab calls [maybeShow] when it is shown ([BaseActivity.onResume]); a step whose control is not there is left out.
  */
 object Guide {
@@ -31,16 +31,16 @@ object Guide {
 
     private val tour = listOf(
         Step(MainActivity::class.java, "guide:hero", "Your next class",
-            "Join the class, open its attendance page or its course page from here. Swipe the card to see the classes after it. " +
-                "A pencil on Join class or Attendance means you can change that link: long-press the button, or tap \"no meeting link yet\"."),
-        Step(MainActivity::class.java, "guide:due", "Due soon",
-            "Your next deadlines. Tap one to mark it done or hide it. Hidden tasks are listed in Settings, where you can bring each one back."),
+            "Your day runs down the page. Join the class, open its attendance page or its course page from here; tap any class for more. " +
+                "The pencil beside Join class or Attendance changes that link."),
+        Step(MainActivity::class.java, "guide:due", "To do",
+            "What is left today, with a box to tick, and room for your own to-dos. Later deadlines are underneath. Tap a deadline to mark it done or hide it. Hidden tasks are listed in Settings, where you can bring each one back."),
         Step(MainActivity::class.java, "guide:refresh", "Check now",
             "The app checks Spectrum on its own. Tap here, or pull the page down, to check right away."),
         Step(MainActivity::class.java, "guide:ask", "Meet Oli",
-            "This is Oli. Tap to ask, hold to talk, drag to move."),
+            "This is Oli. Tap to ask, hold to talk."),
         Step(MainActivity::class.java, "toolboxBtn", "Text size and your links",
-            "Make the text bigger or smaller, and open your shortcuts such as Spectrum and MySiswa."),
+            "Make the text bigger or smaller, and open the UM shuttle and your shortcuts such as Spectrum and MySiswa."),
         Step(CoursesActivity::class.java, "guide:course", "Everything for one course",
             "Tap a course for its classes and rooms, deadlines, materials and notifications, all on one page. Set your Occ (group) there: it decides which classes, attendance pages and alerts are yours. " +
                 "The app asks again each time you open it until every course has one."),
@@ -52,19 +52,19 @@ object Guide {
             "Show everything, or only classes, deadlines, materials or news."),
         Step(NotificationsActivity::class.java, "notifCard", "Clear a notice",
             "Swipe a card sideways to clear it. You can undo right after."),
+        Step(NotificationsActivity::class.java, "navBar", "Swipe between tabs",
+            "Swipe left or right on any page to go to the next tab, or tap a tab here."),
         Step(SettingsActivity::class.java, "guide:settingsSearch", "Find a setting",
             "Search reminders, quiet hours, your links, hidden tasks, and the UM shuttle with your own places."),
-        Step(SettingsActivity::class.java, "navBar", "Swipe between tabs",
-            "Swipe left or right on any page to go to the next tab, or tap a tab here."),
     )
 
     private val end = Step(Activity::class.java, "nav:Settings", "You can come back to this",
-        "Replay this guide any time in Settings → App & maintenance → Show the guide again.")
+        "Replay this guide any time in Settings → Help & feedback → Show the guide again.")
 
-    /** The bottom-bar label of each tab, to switch to it like a tap would. */
+    /** The bottom-bar label of each tab (Settings: the header gear), to switch to it like a tap would. */
     private val tabLabel = mapOf(
-        MainActivity::class.java to "Home", CoursesActivity::class.java to "Courses", TimetableActivity::class.java to "Timetable",
-        NotificationsActivity::class.java to "Notifications", SettingsActivity::class.java to "Settings",
+        MainActivity::class.java to "Today", CoursesActivity::class.java to "Courses", TimetableActivity::class.java to "Week",
+        NotificationsActivity::class.java to "Inbox", SettingsActivity::class.java to "Settings",
     )
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("guide", Context.MODE_PRIVATE)
@@ -143,7 +143,7 @@ object Guide {
 
     /** The control for [tag], when it is on screen. "navBar": the bottom bar; "notifCard": the first notification card. */
     private fun find(root: View, tag: String): View? = when (tag) {
-        "navBar" -> root.findViewWithTag<View>("nav:Home")?.parent as? View
+        "navBar" -> root.findViewWithTag<View>("navBar")
         "notifCard" -> firstOf(root) { it is SwipeCard }
         else -> root.findViewWithTag(tag)
     }?.takeIf { it.isShown }
@@ -161,16 +161,17 @@ object Guide {
         val target = find(root, step.tag) ?: return
         // bring it into view in the scrolling page first, then measure where it is
         target.requestRectangleOnScreen(Rect(0, 0, target.width, target.height), true)
-        val o = Overlay(a, step.tapThrough).apply { tag = OVERLAY }
+        val o = Overlay(a, step.tapThrough, target).apply { tag = OVERLAY }
         root.addView(o, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val card = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(a.dp(18), a.dp(14), a.dp(14), a.dp(10))
-            background = roundBg(Ui.BAR, Ui.BORDER, a, Radius.LG)
+            background = roundBg(Ui.BAR, Ui.BORDER, a, Radius.MD)
             elevation = a.dp(6).toFloat()
             alpha = 0f
             isClickable = true
+            isFocusable = true
         }
         if (count.isNotEmpty()) card.addView(a.tv(count, Type.CAPTION, Ui.DIM))
         card.addView(a.tv(step.title, Type.BODY_L, Ui.TEXT, true))
@@ -202,13 +203,25 @@ object Guide {
             val gap = a.dp(12)
             val below = hole.bottom + gap + card.height <= o.height - a.dp(8)
             card.y = if (below) hole.bottom + gap else maxOf(a.dp(16).toFloat(), hole.top - gap - card.height)
-            card.animate().alpha(1f).setDuration(180).start()
-            card.announceForAccessibility(step.title + ". " + step.text)
+            card.animate().alpha(1f).setDuration(180).withEndAction { card.takeFocus() }.start()
         }, 300)
     }
 
     /** The dim layer with a clear rounded hole and a ring round the control; [tapThrough] lets taps in the hole reach it. */
-    private class Overlay(ctx: Context, private val tapThrough: Boolean) : FrameLayout(ctx) {
+    private class Overlay(ctx: Context, private val tapThrough: Boolean, private val target: View) : FrameLayout(ctx) {
+        private var release: (() -> Unit)? = null
+
+        // the page is held back for as long as the dim is on it, however it is taken off
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            release = (parent as ViewGroup).holdBack(this, target.takeIf { tapThrough })
+        }
+
+        override fun onDetachedFromWindow() {
+            release?.invoke(); release = null
+            super.onDetachedFromWindow()
+        }
+
         var hole: RectF? = null
         private val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dp(3).toFloat(); color = Ui.SIGNAL }

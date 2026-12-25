@@ -92,6 +92,18 @@ class ShuttleRapidTest {
         assertTrue(toStation.first { !it.walkOnly }.buses.last().ride.route.isRail)
     }
 
+    // KK8 and KK10: T815 stops there itself (it sent you to walk to the Computer Science stop); so at KK3, KK4 and KK7
+    @Test fun theMrtFeederIsBoardedAtTheCollegeStopItself() {
+        val mrt = d.places.values.single { it.name == "MRT Bandar Utama" }
+        for ((id, old) in listOf("TAZ" to "R12000801", "KBZ" to "R12000804")) {
+            assertEquals(id, d.resolve(old))
+            val j = ShuttleModel.journeys(d, d.places.getValue(id), mrt, LocalDate.of(2026, 12, 25), 19 * 60 + 20, false).first { !it.walkOnly }
+            val first = j.legs.first() as ShuttleModel.Leg.Bus
+            assertEquals("T815", first.ride.route.id)
+            assertEquals(id, first.ride.route.stops[first.ride.fromIdx])
+        }
+    }
+
     // the MRT feeder through campus, with its real timetable (no waiting time added)
     @Test fun t815IsTimedAndThroughCampus() {
         val t815 = d.routes.filter { it.id == "T815" }

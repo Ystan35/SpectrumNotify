@@ -16,7 +16,17 @@ enum class FileKind(val icon: Int, val word: String) {
     val title: String get() = word.replaceFirstChar { it.uppercase() }
 
     companion object {
-        private fun ext(s: String, vararg e: String) = e.any { Regex("""\.$it(\b|$)""", RegexOption.IGNORE_CASE).containsMatchIn(s) }
+        // compiled once: a list asks for every row
+        private val EXT = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+        private val SLIDE_WORD = Regex("""\bslides?\b""")
+        private val SHEET_WORD = Regex("""\bsheet\b""")
+        private val PDF_WORD = Regex("""\bpdf\b""")
+        private val DOC_WORD = Regex("""\bdoc\b""")
+        private val VIDEO_WORD = Regex("""\bvideo\b""")
+        private val FOLDER_WORD = Regex("""\bfolder\b""")
+
+        private fun ext(s: String, vararg e: String) =
+            e.any { EXT.getOrPut(it) { Regex("""\.$it(\b|$)""", RegexOption.IGNORE_CASE) }.containsMatchIn(s) }
 
         /** Null when the address and hint do not say (a plain web page, a Spectrum page of unknown type). */
         fun of(url: String, hint: String = ""): FileKind? {
@@ -31,12 +41,12 @@ enum class FileKind(val icon: Int, val word: String) {
                 "drive.google.com/drive/folders" in u || "/:f:/" in u || "/mod/folder/" in u -> FOLDER
                 "youtube.com/" in u || "youtu.be/" in u || "vimeo.com/" in u || "/:v:/" in u || ext(u, "mp4", "mov", "webm") -> VIDEO
                 // by file name or label ("Week 3.pptx", "application/pdf", "Slides 2")
-                ext(h, "pptx?", "key", "odp") || "presentation" in h || Regex("""\bslides?\b""").containsMatchIn(h) -> SLIDES
-                ext(h, "xlsx?", "csv", "ods") || "spreadsheet" in h || Regex("""\bsheet\b""").containsMatchIn(h) -> SHEET
-                ext(h, "pdf") || "application/pdf" in h || Regex("""\bpdf\b""").containsMatchIn(h) -> PDF
-                ext(h, "docx?", "odt", "rtf") || "msword" in h || "wordprocessing" in h || Regex("""\bdoc\b""").containsMatchIn(h) -> DOC
-                ext(h, "mp4", "mov", "webm") || "video/" in h || Regex("""\bvideo\b""").containsMatchIn(h) -> VIDEO
-                Regex("""\bfolder\b""").containsMatchIn(h) -> FOLDER
+                ext(h, "pptx?", "key", "odp") || "presentation" in h || SLIDE_WORD.containsMatchIn(h) -> SLIDES
+                ext(h, "xlsx?", "csv", "ods") || "spreadsheet" in h || SHEET_WORD.containsMatchIn(h) -> SHEET
+                ext(h, "pdf") || "application/pdf" in h || PDF_WORD.containsMatchIn(h) -> PDF
+                ext(h, "docx?", "odt", "rtf") || "msword" in h || "wordprocessing" in h || DOC_WORD.containsMatchIn(h) -> DOC
+                ext(h, "mp4", "mov", "webm") || "video/" in h || VIDEO_WORD.containsMatchIn(h) -> VIDEO
+                FOLDER_WORD.containsMatchIn(h) -> FOLDER
                 else -> null
             }
         }

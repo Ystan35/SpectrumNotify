@@ -37,6 +37,9 @@ object DataStamp {
         return "${f.length()}:${f.lastModified()}:$version:${LocalDate.now(zone())}"
     }
 
+    /** Counts changes to the watched preferences, for screens that redraw only when something changed. */
+    fun settingsVersion(ctx: Context): Long { watch(ctx); return version }
+
     /** Tests only: forget every entry, and watch the next context's preferences (each test has a new app). */
     @Synchronized
     internal fun resetForTest() {

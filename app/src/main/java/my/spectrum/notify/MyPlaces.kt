@@ -242,7 +242,7 @@ fun Activity.findLocation(requestCode: Int, onLoc: (android.location.Location) -
  * the map, "I'm here", and the name. Starts at [lat]/[lng] when known, else at UM. [onSaved] gets the place id.
  */
 fun Activity.editPlace(name: String, lat: Double?, lng: Double?, id: String?, onSaved: (String) -> Unit) {
-    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), 0) }
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(4), dp(24), 0) }
     lateinit var nameField: android.widget.EditText
     val map = ShuttleMap(this) { }
     // find it by name first: most people do not know a place's spot on a map; dragging is only to fine-tune
@@ -307,7 +307,7 @@ fun Activity.editPlace(name: String, lat: Double?, lng: Double?, id: String?, on
     nameField = col.field(name, "e.g. My house, Kolej 5 back gate")
     // a name but no spot yet ("Add "X" yourself"): look it up straight away
     if (lat == null && name.isNotEmpty()) search.setText(name)
-    val dlg = AlertDialog.Builder(this, Ui.dialogTheme)
+    val dlg = this.appDialog()
         .setTitle(if (id == null) "Add a place" else "Move or rename")
         // scrolls on small screens (the map keeps its own drags)
         .setView(android.widget.ScrollView(this).apply { addView(col) })
@@ -331,7 +331,7 @@ fun Activity.editPlace(name: String, lat: Double?, lng: Double?, id: String?, on
 
 /** Long-press on one of your places: move or rename it, or delete it. */
 fun Activity.manageMyPlace(p: ShuttleModel.Place, onChanged: () -> Unit) {
-    AlertDialog.Builder(this, Ui.dialogTheme)
+    this.appDialog()
         .setTitle(p.name)
         .setItems(arrayOf("Move or rename", "Delete")) { _, i ->
             if (i == 0) editPlace(p.name, p.lat, p.lng, p.id) { onChanged() }

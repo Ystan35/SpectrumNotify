@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Floating Oli: TalkBack actions on the owlet, and view tags -->
+    <!-- Oli: the TalkBack action on the disc, and view tags; the bar's unread dot -->
     <item name="oli_talk" type="id" />
-    <item name="oli_move" type="id" />
-    <item name="oli_hide" type="id" />
     <item name="oli_sheet" type="id" />
     <item name="oli_used" type="id" />
+    <item name="nav_dot" type="id" />
 </resources>

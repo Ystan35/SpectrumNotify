@@ -29,6 +29,8 @@ abstract class AppFixture {
     @Before fun freshPhone() {
         DataStamp.resetForTest()
         ctx = RuntimeEnvironment.getApplication()
+        // never set back: Send works in the background and may start after the test has ended
+        Feedback.postForTest = { throw java.io.IOException("no reports from tests") }
         val p = Prefs(ctx)
         // another university's Moodle: every day is a teaching day, so nothing depends on today's date
         p.site = "https://moodle.example.edu"

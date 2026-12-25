@@ -1,6 +1,7 @@
 package my.spectrum.notify
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -9,10 +10,14 @@ import java.net.URLEncoder
 
 class MoodleException(msg: String) : Exception(msg)
 
-/** Minimal Moodle web-service client. The token never leaves the device except to your own Spectrum site. */
-class Moodle(private val site: String, private val token: String) {
+/** Something else answered (a proxy's error page, a cut-off body): Spectrum may still be doing what was asked. */
+class BadReply(msg: String) : Exception(msg)
 
-    fun call(fn: String, params: Map<String, Any> = emptyMap()): Any {
+/** Minimal Moodle web-service client. The token never leaves the device except to your own Spectrum site. */
+class Moodle(private val site: String, private val token: String, private val connectMs: Int = 20000, private val readMs: Int = 40000) {
+
+    /** [write] marks a call that changes something: its body is streamed, so Android can't silently send it twice. */
+    fun call(fn: String, params: Map<String, Any> = emptyMap(), write: Boolean = false): Any {
         val sb = StringBuilder()
         fun add(k: String, v: Any) {
             if (sb.isNotEmpty()) sb.append('&')
@@ -27,14 +32,20 @@ class Moodle(private val site: String, private val token: String) {
         val conn = URL("$site/webservice/rest/server.php").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"
-            conn.connectTimeout = 20000
-            conn.readTimeout = 40000
+            conn.connectTimeout = connectMs
+            conn.readTimeout = readMs
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            conn.outputStream.use { it.write(sb.toString().toByteArray()) }
+            val body = sb.toString().toByteArray()
+            if (write) conn.setFixedLengthStreamingMode(body.size)
+            conn.outputStream.use { it.write(body) }
             val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
-            val text = stream.bufferedReader().use { it.readText() }.trim()
-            val data: Any = if (text.startsWith("[")) JSONArray(text) else JSONObject(text)
+            val text = stream?.bufferedReader()?.use { it.readText() }?.trim().orEmpty()
+            val data: Any = try {
+                if (text.startsWith("[")) JSONArray(text) else JSONObject(text)
+            } catch (_: JSONException) {
+                throw BadReply("Spectrum answered HTTP ${conn.responseCode}")
+            }
             if (data is JSONObject && data.has("exception")) {
                 throw MoodleException("$fn: ${data.str("errorcode")}: ${data.str("message")}")
             }

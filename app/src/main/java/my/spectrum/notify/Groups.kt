@@ -84,8 +84,10 @@ object Groups {
      * availability-detected occ (pages you can see). Returns code -> occ number, only when
      * exactly one occ is known — several candidates mean we cannot guess.
      */
-    fun predictedOcc(ctx: android.content.Context): Map<String, String> {
-        val st = State(ctx)
+    fun predictedOcc(ctx: android.content.Context): Map<String, String> = DataStamp.get("predictedOcc", ctx) { computePredicted(ctx) }
+
+    private fun computePredicted(ctx: android.content.Context): Map<String, String> {
+        val st = State.readOnly(ctx)
         val out = LinkedHashMap<String, String>()
         val occRe = Regex("occ([0-9]+[a-z]?)", RegexOption.IGNORE_CASE)
         // attendance events (strongest signal)
@@ -115,7 +117,7 @@ object Groups {
     }
 
     /** Courses with their learned Occ numbers (from attendance event names), for the Settings chips. */
-    fun learnedPerCourse(ctx: android.content.Context, st: State = State(ctx)): Map<String, List<String>> {
+    fun learnedPerCourse(ctx: android.content.Context, st: State = State.readOnly(ctx)): Map<String, List<String>> {
         val out = LinkedHashMap<String, MutableList<String>>()
         val o = st.j.optJSONObject("my_groups") ?: return out
         for (k in o.keys()) {

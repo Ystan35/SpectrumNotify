@@ -25,6 +25,23 @@ class NotificationRulesTest : AppFixture() {
         assertTrue(sendAt(at(12, 3)).none { it.title.contains("has started") })
     }
 
+    @Test fun theUpcomingClassNoticeGoesWhenTheClassStarts() {
+        session("WIA2001", 12 * 60, 60)
+        fun posted(title: String) = shadowOf(ctx.getSystemService(NotificationManager::class.java)).allNotifications
+            .single { it.extras.getCharSequence("android.title").toString().startsWith(title) }
+        sendAt(at(11, 54))
+        assertEquals(6 * 60_000L, posted("Upcoming class in ~6 min").timeoutAfter)
+        sendAt(at(12, 1))
+        assertEquals("the attendance reminder stays", 0L, posted("WIA2001 has started").timeoutAfter)
+    }
+
+    @Test fun theLinkButtonsAreNamedPlainly() {
+        session("WIA2001", 12 * 60, 60).put("description", "https://um.zoom.us/j/111 or https://meet.google.com/abc-defg-hij")
+        saveCalendar()
+        val notice = sendAt(at(11, 55)).single { it.title.startsWith("Upcoming class") }
+        assertEquals(listOf("Join class", "Link 2"), notice.buttons.map { it.first })
+    }
+
     @Test fun lastChanceComesBeforeTheEnd() {
         session("WIA2001", 12 * 60, 60)
         val n = text(sendAt(at(12, 50)))

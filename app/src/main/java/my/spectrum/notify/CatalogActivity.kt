@@ -34,7 +34,7 @@ class CatalogActivity : BaseActivity() {
             else "Semester ${Catalog.semester} · ${cat.size} courses, from UM TimeEdit.$asOf",
             Type.CAPTION, Ui.DIM, 6,
         )
-        col.label("Course code or name", Type.LABEL, Ui.TEXT, 16).setTypeface(null, android.graphics.Typeface.BOLD)
+        col.label("Course code or name", Type.LABEL, Ui.TEXT, 16).bold()
         val field = col.field("", "WIX1003")
         status = col.label("", Type.CAPTION, Ui.DIM, 6)
         holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -80,7 +80,7 @@ class CatalogActivity : BaseActivity() {
             holder.label("No lecture, tutorial or lab slots are listed for ${c.code} this semester.", Type.LABEL, Ui.TEXT, 12)
             return
         }
-        holder.label("My Occ", Type.LABEL, Ui.TEXT, 20).setTypeface(null, android.graphics.Typeface.BOLD)
+        holder.label("My Occ", Type.LABEL, Ui.TEXT, 20).bold()
         holder.label("One Occ per course. It sets your lecture and tutorial together.", Type.CAPTION, Ui.DIM, 2)
         val detail = holder.label("", Type.CAPTION, Ui.TEXT, 8)
         var chosen = occs.indexOf(previousOcc(c.code))   // -1 = none
@@ -109,7 +109,7 @@ class CatalogActivity : BaseActivity() {
                 // classes of this course you added by hand would stay next to the UM ones (two different lectures): ask
                 val byHand = mineByHand(c.code)
                 if (byHand.isEmpty()) add(false)
-                else android.app.AlertDialog.Builder(this, Ui.dialogTheme)
+                else this.appDialog()
                     .setTitle("Replace your ${c.code} classes?")
                     .setMessage("You added " + byHand.distinctBy { "${it.day}|${it.start}" }.take(4).joinToString("; ") { Timetable.clashText(it) } +
                         " by hand. Replace them with Occ $occ from the UM timetable, or keep both?")

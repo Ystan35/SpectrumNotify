@@ -5,35 +5,38 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** What the Next class widget shows at each size and phone font (B8, B9) and what the links widget fits (B10). */
+/** What the widgets show at each size and phone font (B8, B9) and what the links widget fits (B10). */
 class WidgetPlanTest {
-    private fun next(w: Int, h: Int, font: Float) = NextClassWidget.plan(h, w, font, countdown = true, hasRoom = true, hasButtons = true)
+    private fun next(h: Int, font: Float) = AppWidgets.plan(h, font, chip = true, sub = true, extra = false, button = true)
 
-    @Test fun twoByOneIsTwoLines() = next(176, 80, 1f).let {
-        assertTrue(it.compact); assertFalse(it.label); assertFalse(it.room); assertFalse(it.buttons)
-        assertTrue(it.countdownInline); assertTrue(it.timeInline)
+    // 2x1: the countdown, the course and its time; no room for a button or the picture
+    @Test fun twoByOneKeepsTheCountdown() = next(80, 1f).let {
+        assertTrue(it.chip); assertTrue(it.sub); assertFalse(it.button); assertEquals(0, it.pic)
     }
 
-    @Test fun twoByOneAtBigFontKeepsTheCountdown() = next(176, 80, 1.3f).let { assertTrue(it.compact); assertTrue(it.countdownInline) }
-
-    @Test fun twoByTwoShowsEverything() = next(176, 176, 1f).let {
-        assertTrue(it.label); assertTrue(it.countdownOwnLine); assertTrue(it.room); assertTrue(it.buttons)
+    @Test fun twoByTwoShowsEverything() = next(160, 1f).let {
+        assertTrue(it.chip); assertTrue(it.sub); assertTrue(it.button); assertEquals(50, it.pic)
     }
 
-    // B9: at a larger phone font the buttons stay; the room goes first, then the countdown joins the time line
-    @Test fun twoByTwoAtBigFontKeepsTheButtons() = next(176, 176, 1.3f).let { assertTrue(it.buttons); assertFalse(it.room) }
-
-    @Test fun atTheLargestFontTheCountdownJoinsTheTimeLine() = next(176, 176, 2f).let {
-        assertTrue(it.buttons); assertFalse(it.countdownOwnLine); assertTrue(it.countdownInline)
+    @Test fun atEveryFontTheButtonStays() = listOf(1f, 1.15f, 1.3f, 1.5f, 1.8f, 2f).forEach {
+        assertTrue("font $it", next(176, it).button)
     }
 
-    @Test fun buttonsFitAtEveryFontOnTwoByTwo() = listOf(1f, 1.15f, 1.3f, 1.5f, 1.8f, 2f).forEach { f ->
-        assertTrue("font $f", next(176, 176, f).buttons)
-        assertTrue("font $f wide", next(360, 176, f).buttons)
+    @Test fun aTallWidgetGetsMorePicture() = assertTrue(next(250, 1f).pic > 50)
+
+    @Test fun inClassKeepsItsButtonBeforeTheChip() =
+        AppWidgets.plan(80, 1f, chip = true, sub = false, extra = true, button = true, buttonFirst = true).let {
+            assertTrue(it.button); assertFalse(it.chip)
+        }
+
+    @Test fun anEmptyStateShowsMorePicture() {
+        assertEquals(102, AppWidgets.plan(160, 1f, chip = false, sub = true, extra = false, button = false, big = true).pic)
+        assertEquals(188, AppWidgets.plan(250, 1f, chip = false, sub = true, extra = false, button = false, big = true).pic)
     }
 
-    @Test fun noCountdownForALaterDay() = NextClassWidget.plan(176, 176, 1f, countdown = false, hasRoom = true, hasButtons = true).let {
-        assertFalse(it.countdownOwnLine); assertFalse(it.countdownInline)
+    @Test fun aLongButtonShrinksButStaysReadable() {
+        assertEquals(14f, AppWidgets.buttonText("Attendance", 136, 1f), 0.01f)
+        assertTrue(AppWidgets.buttonText("Mark me present", 136, 2f) in 11f..19f)
     }
 
     // B10: tiles counted from 64dp, one slot shows a link, one row is icons only
