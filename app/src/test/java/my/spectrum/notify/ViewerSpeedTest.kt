@@ -149,12 +149,16 @@ class ViewerSpeedTest {
     @Test fun aLongDocumentsBlocksAreAddedInSlices() {
         ctx.getSharedPreferences("ui", 0).edit().putBoolean("viewerReading", true).commit()
         val body = (1..400).joinToString("") { "<w:p><w:r><w:t>Made up paragraph $it</w:t></w:r></w:p>" }
-        val a = viewer(zip("long.docx", "word/document.xml" to "<w:document><w:body>$body</w:body></w:document>".toByteArray())).get()
-        val root = a.window.decorView
+        val file = zip("long.docx", "word/document.xml" to "<w:document><w:body>$body</w:body></w:document>".toByteArray())
+        // created but not yet on the screen: the next slices wait for that, however fast the file was read
+        val c = Robolectric.buildActivity(ViewerActivity::class.java,
+            Intent(ctx, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, file.absolutePath).putExtra(ViewerActivity.EXTRA_MIME, "")).create()
+        val root = c.get().window.decorView
         fun paragraphs() = all(root).filterIsInstance<TextView>().filter { it.text.startsWith("Made up paragraph") }
         val until = System.currentTimeMillis() + 20_000
         while (paragraphs().isEmpty() && System.currentTimeMillis() < until) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).runOneTask() }
         assertTrue("first screen only: ${paragraphs().size}", paragraphs().size in 1..100)
+        c.start().postCreate(null).resume().visible()
         waitFor("all") { paragraphs().size == 400 }
         assertTrue(paragraphs().all { it.isTextSelectable })
         assertEquals("Made up paragraph 400", paragraphs().last().text.toString())
