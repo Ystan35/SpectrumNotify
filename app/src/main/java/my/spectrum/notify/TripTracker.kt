@@ -167,9 +167,10 @@ object TripTracker {
             if (pl?.lat == null || pl.lng == null) return null
             return WalkRouter.loaded()?.takeIf { it.covers(f.lat, f.lng) && it.covers(pl.lat, pl.lng) }?.let { WalkRouter.route(it, f.lat, f.lng, pl.lat, pl.lng) }
         }
-        fun toward(pl: ShuttleModel.Place?): String? {
+        /** [known] = [path] to [pl], when the caller needs it too (it is worked out once). */
+        fun toward(pl: ShuttleModel.Place?, known: WalkRouter.Route? = path(pl)): String? {
             if (pl?.lat == null || pl.lng == null) return null
-            path(pl)?.let { return "${far(it.meters)} walk, about ${it.minutes} min" }
+            known?.let { return "${far(it.meters)} walk, about ${it.minutes} min" }
             val m = TripGps.meters(f.lat, f.lng, pl.lat, pl.lng)
             return "${far(m)} ${TripGps.direction(f.lat, f.lng, pl.lat, pl.lng)}"
         }
@@ -209,13 +210,14 @@ object TripTracker {
             }
             is ShuttleModel.Leg.Walk -> {
                 val nb = legs.getOrNull(i + 1) as? ShuttleModel.Leg.Bus
-                val way = toward(cur.to)
+                val walk = path(cur.to)
+                val way = toward(cur.to, walk)
                 if (nb == null) return Status("Walk to ${cur.to.name}", (way?.let { "$it to go. " } ?: "") + "Arrive about ${ShuttleModel.fmt(legs.last().end)}.",
                     at(legs.last().end).takeIf { legs.last().end > nowMin }, false, i, null, false)
                 val c = busComes(d, nb, nowMin, nowS)
                 val stop = stopName(d, nb.ride.route, nb.ride.fromIdx)
                 // the walk as it really is from here where the paths are known, else the planner's estimate
-                val walkMin = path(cur.to)?.minutes ?: (cur.end - cur.start)
+                val walkMin = walk?.minutes ?: (cur.end - cur.start)
                 val leaveIn = (c?.first ?: nb.ride.depart) - walkMin - nowMin
                 val change = changeTo(d, cur, nb)?.let { "Change to the $it. " } ?: ""
                 return Status(busLine(nb, c, nowMin, stop), change + (if (leaveIn <= 0) "Walk to $stop now" else "Leave in $leaveIn min for $stop") + (way?.let { ": $it" } ?: ""),
@@ -253,6 +255,9 @@ object TripTracker {
         if (!r.isRail || !w.from.isRail || !w.to.isRail || d.transit.link(w.from.id, w.to.id) == null) return null
         return r.name.ifEmpty { r.label }
     }
+
+    /** Is there a Rapid KL bus on this trip? Only those report where they are, so only then is the live feed read. */
+    fun needsLive(t: Trip?): Boolean = t?.journey?.buses?.any { it.ride.route.operator == "rapid" } == true
 
     /** Each alert once: returns true the first time [key] is seen for this trip. */
     fun firstTime(ctx: Context, key: String): Boolean {

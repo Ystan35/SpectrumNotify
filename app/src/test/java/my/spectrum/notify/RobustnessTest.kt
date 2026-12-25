@@ -128,11 +128,4 @@ class RobustnessTest : AppFixture() {
         assertTrue(n.body.contains("10:00"))
         assertTrue(Guard.summary(ctx).contains("event alarm: date: DateTimeParseException"))
     }
-
-    @Test fun aPushInQuietHoursOrNotNeverThrows() {
-        Prefs(ctx).cloudPush = true
-        val m = com.google.firebase.messaging.RemoteMessage.Builder("x@fcm").addData("title", "Hello").addData("body", "World").build()
-        org.robolectric.Robolectric.buildService(PushService::class.java).create().get().onMessageReceived(m)
-        assertTrue(NotifyLog.entries(ctx).any { it.title == "Hello" })
-    }
 }

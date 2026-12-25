@@ -1,6 +1,7 @@
 package my.spectrum.notify
 
 import android.graphics.Color
+import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.util.zip.ZipFile
 
@@ -51,62 +52,94 @@ object Sheets {
 
     fun builtin(id: Int) = BUILTIN[id] ?: "General"
 
-    /** A number shown the way [code] says: General, decimals, thousands, percent, or a date / time. */
-    fun format(v: Double, code: String): String {
-        val section = code.split(';').let { s -> if (v < 0 && s.size > 1) s[1] else s[0] }
-        val clean = section.replace(Regex("""\[[^\]]*]"""), "").replace(Regex(""""[^"]*""""), "").replace("\\", "").replace("_.", "").replace("*", "")
-        if (clean.equals("General", true) || clean.isBlank()) return OfficeReader.number(v.toString())
-        if (clean.trim() == "@") return OfficeReader.number(v.toString())
-        if (Regex("""[dmyhs]""", RegexOption.IGNORE_CASE).containsMatchIn(clean) && !clean.contains('0') || Regex("""\b(yy|dd|mmm|hh)""", RegexOption.IGNORE_CASE).containsMatchIn(clean))
-            return date(v, section)
-        val literal = Regex(""""([^"]*)"""").findAll(section).map { it.groupValues[1] }.toList()
-        val prefix = if (literal.isNotEmpty() && section.trim().startsWith("\"")) literal.first() else ""
-        val suffix = if (literal.isNotEmpty() && section.trim().endsWith("\"")) literal.last() else ""
-        val percent = '%' in clean
-        val x = if (percent) v * 100 else v
-        val decimals = clean.substringAfter('.', "").takeWhile { it == '0' || it == '#' }.length
-        val grouped = clean.contains(",")
-        val pattern = (if (grouped) "#,##0" else "0") + (if (decimals > 0) "." + "0".repeat(decimals) else "")
-        var s = java.text.DecimalFormat(pattern, java.text.DecimalFormatSymbols(java.util.Locale.ENGLISH)).format(if (v < 0 && code.contains(';')) -x else x)
-        if (v < 0 && code.contains(';') && section.contains('(')) s = "($s)"
-        return prefix + s + (if (percent) "%" else "") + suffix
+    private val BRACKETS = Regex("""\[[^\]]*]""")
+    private val QUOTED = Regex(""""[^"]*"""")
+    private val LITERAL = Regex(""""([^"]*)"""")
+    private val DATE_LETTER = Regex("""[dmyhs]""", RegexOption.IGNORE_CASE)
+    private val DATE_WORD = Regex("""\b(yy|dd|mmm|hh)""", RegexOption.IGNORE_CASE)
+
+    /** A format code worked out once: kept in a map for the file, then used for every cell that has it. */
+    class Code(code: String) {
+        private val parts = code.split(';')
+        private val signed = code.contains(';')
+        private val positive by lazy { Section(parts[0]) }
+        private val negative by lazy { if (parts.size > 1) Section(parts[1]) else positive }
+        fun show(v: Double): String = (if (v < 0) negative else positive).show(v, signed)
     }
 
+    private class Section(section: String) {
+        private val clean = section.replace(BRACKETS, "").replace(QUOTED, "").replace("\\", "").replace("_.", "").replace("*", "")
+        private val plain = clean.equals("General", true) || clean.isBlank() || clean.trim() == "@"
+        private val date = if (!plain && (DATE_LETTER.containsMatchIn(clean) && !clean.contains('0') || DATE_WORD.containsMatchIn(clean)))
+            DatePattern(section) else null
+        private val literal = LITERAL.findAll(section).map { it.groupValues[1] }.toList()
+        private val prefix = if (literal.isNotEmpty() && section.trim().startsWith("\"")) literal.first() else ""
+        private val suffix = if (literal.isNotEmpty() && section.trim().endsWith("\"")) literal.last() else ""
+        private val percent = '%' in clean
+        private val brackets = section.contains('(')
+        private val decimals = clean.substringAfter('.', "").takeWhile { it == '0' || it == '#' }.length
+        private val number by lazy {
+            java.text.DecimalFormat((if (clean.contains(",")) "#,##0" else "0") + (if (decimals > 0) "." + "0".repeat(decimals) else ""),
+                java.text.DecimalFormatSymbols(java.util.Locale.ENGLISH))
+        }
+
+        fun show(v: Double, signed: Boolean): String {
+            if (plain) return OfficeReader.number(v.toString())
+            date?.let { return it.show(v) }
+            val x = if (percent) v * 100 else v
+            var s = number.format(if (v < 0 && signed) -x else x)
+            if (v < 0 && signed && brackets) s = "($s)"
+            return prefix + s + (if (percent) "%" else "") + suffix
+        }
+    }
+
+    /** A number shown the way [code] says: General, decimals, thousands, percent, or a date / time. */
+    fun format(v: Double, code: String, codes: MutableMap<String, Code> = HashMap()): String = codes.getOrPut(code) { Code(code) }.show(v)
+
     /** Days since 1899-12-30 (Excel's dates) shown with an Excel date pattern. */
-    fun date(v: Double, code: String): String {
-        val dt = java.time.LocalDateTime.of(1899, 12, 30, 0, 0).plusSeconds(Math.round(v * 86400))
-        val pat = code.replace(Regex("""\[[^\]]*]"""), "").replace("\\", "")
-        val ampm = pat.contains("AM/PM", true) || pat.contains("A/P", true)
-        val sb = StringBuilder()
-        var i = 0
-        val p = pat.replace("AM/PM", "\u0001", true).replace("A/P", "\u0001", true)
-        // m after h or before s means minutes
-        fun minutesAt(k: Int): Boolean {
-            val before = p.substring(0, k).lowercase().replace(Regex("""[^hms]"""), "").lastOrNull()
-            val after = p.substring(k).lowercase().replace(Regex("""^m+"""), "").replace(Regex("""[^hms]"""), "").firstOrNull()
-            return before == 'h' || after == 's'
+    fun date(v: Double, code: String): String = DatePattern(code).show(v)
+
+    private class DatePattern(code: String) {
+        private val pat = code.replace(BRACKETS, "").replace("\\", "")
+        private val ampm = pat.contains("AM/PM", true) || pat.contains("A/P", true)
+        private val p = pat.replace("AM/PM", "\u0001", true).replace("A/P", "\u0001", true)
+
+        /** m after h or before s means minutes. */
+        private val minutes = BooleanArray(p.length) { k ->
+            if (!p[k].equals('m', true)) return@BooleanArray false
+            fun hms(c: Char) = c.lowercaseChar().let { it == 'h' || it == 'm' || it == 's' }
+            var b = k - 1; while (b >= 0 && !hms(p[b])) b--
+            var a = k; while (a < p.length && p[a].equals('m', true)) a++
+            while (a < p.length && !hms(p[a])) a++
+            b >= 0 && p[b].equals('h', true) || a < p.length && p[a].equals('s', true)
         }
-        while (i < p.length) {
-            val ch = p[i]
-            var n = 1; while (i + n < p.length && p[i + n].equals(ch, true)) n++
-            when (ch.lowercaseChar()) {
-                'y' -> sb.append(if (n <= 2) "%02d".format(dt.year % 100) else dt.year)
-                'm' -> if (minutesAt(i)) sb.append(if (n >= 2) "%02d".format(dt.minute) else dt.minute)
-                    else sb.append(when (n) { 1 -> dt.monthValue.toString(); 2 -> "%02d".format(dt.monthValue)
-                        3 -> dt.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
-                        else -> dt.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) })
-                'd' -> sb.append(when (n) { 1 -> dt.dayOfMonth.toString(); 2 -> "%02d".format(dt.dayOfMonth)
-                    3 -> dt.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
-                    else -> dt.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) })
-                'h' -> { val h = if (ampm) (dt.hour % 12).let { if (it == 0) 12 else it } else dt.hour; sb.append(if (n >= 2) "%02d".format(h) else h) }
-                's' -> sb.append(if (n >= 2) "%02d".format(dt.second) else dt.second)
-                '\u0001' -> sb.append(if (dt.hour < 12) "AM" else "PM")
-                '"' -> { val e = p.indexOf('"', i + 1); if (e > i) { sb.append(p, i + 1, e); n = e - i + 1 } }
-                else -> sb.append(p, i, i + n)
+
+        fun show(v: Double): String {
+            val dt = java.time.LocalDateTime.of(1899, 12, 30, 0, 0).plusSeconds(Math.round(v * 86400))
+            val sb = StringBuilder()
+            var i = 0
+            while (i < p.length) {
+                val ch = p[i]
+                var n = 1; while (i + n < p.length && p[i + n].equals(ch, true)) n++
+                when (ch.lowercaseChar()) {
+                    'y' -> sb.append(if (n <= 2) "%02d".format(dt.year % 100) else dt.year)
+                    'm' -> if (minutes[i]) sb.append(if (n >= 2) "%02d".format(dt.minute) else dt.minute)
+                        else sb.append(when (n) { 1 -> dt.monthValue.toString(); 2 -> "%02d".format(dt.monthValue)
+                            3 -> dt.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+                            else -> dt.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) })
+                    'd' -> sb.append(when (n) { 1 -> dt.dayOfMonth.toString(); 2 -> "%02d".format(dt.dayOfMonth)
+                        3 -> dt.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+                        else -> dt.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) })
+                    'h' -> { val h = if (ampm) (dt.hour % 12).let { if (it == 0) 12 else it } else dt.hour; sb.append(if (n >= 2) "%02d".format(h) else h) }
+                    's' -> sb.append(if (n >= 2) "%02d".format(dt.second) else dt.second)
+                    '\u0001' -> sb.append(if (dt.hour < 12) "AM" else "PM")
+                    '"' -> { val e = p.indexOf('"', i + 1); if (e > i) { sb.append(p, i + 1, e); n = e - i + 1 } }
+                    else -> sb.append(p, i, i + n)
+                }
+                i += n
             }
-            i += n
+            return sb.toString()
         }
-        return sb.toString()
     }
 
     // ------------------------------------------------------------ Excel 2007+
@@ -119,11 +152,14 @@ object Sheets {
         0x99CCFF, 0xFF99CC, 0xCC99FF, 0xFFCC99, 0x3366FF, 0x33CCCC, 0x99CC00, 0xFFCC00, 0xFF9900, 0xFF6600, 0x666699, 0x969696,
         0x003366, 0x339966, 0x003300, 0x333300, 0x993300, 0x993366, 0x333399, 0x333333)
 
-    private class Style(val fmt: String, val font: X?, val fill: Int?, val border: IntArray, val align: Char, val vAlign: Char, val wrap: Boolean)
+    private class Font(val bold: Boolean, val italic: Boolean, val underline: Boolean, val color: Int, val sizePt: Float, val name: String)
+
+    private class Style(val fmt: String, val font: Font?, val fill: Int?, val border: IntArray, val align: Char, val vAlign: Char, val wrap: Boolean)
 
     private fun xlsx(z: ZipFile): List<Grid> {
-        fun text(p: String) = z.getEntry(p)?.let { e -> z.getInputStream(e).use { it.readBytes().toString(Charsets.UTF_8) } }
-        val themeColors = text("xl/theme/theme1.xml")?.let { X.parse(it) }?.path("themeElements", "clrScheme")?.kids.orEmpty()
+        fun <T> stream(p: String, read: (java.io.InputStream) -> T): T? = z.getEntry(p)?.let { e -> z.getInputStream(e).use(read) }
+        fun xml(p: String) = stream(p) { X.parse(it) }
+        val themeColors = xml("xl/theme/theme1.xml")?.path("themeElements", "clrScheme")?.kids.orEmpty()
             .map { k -> (k.kid("srgbClr")?.a("val") ?: k.kid("sysClr")?.a("lastClr"))?.toLongOrNull(16)?.toInt()?.or(0xFF000000.toInt()) ?: Color.BLACK }
         // Excel's theme indexes swap the first two pairs: 0 = lt1, 1 = dk1, 2 = lt2, 3 = dk2
         val theme = if (themeColors.size >= 4) listOf(themeColors[1], themeColors[0], themeColors[3], themeColors[2]) + themeColors.drop(4) else themeColors
@@ -136,9 +172,12 @@ object Sheets {
             x.a("tint")?.toFloatOrNull()?.let { t -> c = androidx.core.graphics.ColorUtils.blendARGB(c, if (t > 0) Color.WHITE else Color.BLACK, kotlin.math.abs(t)) }
             return c
         }
-        val st = text("xl/styles.xml")?.let { X.parse(it) }
+        val st = xml("xl/styles.xml")
         val fmts = st?.kid("numFmts")?.all("numFmt").orEmpty().associate { (it.int("numFmtId") ?: -1) to it.a("formatCode").orEmpty() }
-        val fonts = st?.kid("fonts")?.all("font").orEmpty()
+        val fonts = st?.kid("fonts")?.all("font").orEmpty().map { f ->
+            Font(f.kid("b")?.let { it.a("val") != "0" } == true, f.kid("i")?.let { it.a("val") != "0" } == true, f.kid("u") != null,
+                color(f.kid("color"), Color.BLACK) ?: Color.BLACK, f.kid("sz")?.a("val")?.toFloatOrNull() ?: 11f, f.kid("name")?.a("val") ?: "Calibri")
+        }
         val fills = st?.kid("fills")?.all("fill").orEmpty().map { f -> f.kid("patternFill")?.takeIf { it.a("patternType") == "solid" }?.let { color(it.kid("fgColor"), null) } }
         val borders = st?.kid("borders")?.all("border").orEmpty().map { b ->
             IntArray(4) { i -> b.kid(listOf("top", "right", "bottom", "left")[i])?.takeIf { (it.a("style") ?: "none") != "none" }?.let { color(it.kid("color"), Color.BLACK) } ?: 0 }
@@ -150,33 +189,36 @@ object Sheets {
                 when (al?.a("horizontal")) { "center", "centerContinuous" -> 'c'; "right" -> 'r'; "left" -> 'l'; else -> 'g' },
                 when (al?.a("vertical")) { "center" -> 'c'; "top" -> 't'; else -> 'b' }, al?.a("wrapText") == "1")
         }
-        // a shared string is its text, or its rich-text runs' texts (phonetic guides left out)
-        val shared = text("xl/sharedStrings.xml")?.let { X.parse(it) }?.all("si").orEmpty().map { si ->
-            si.kid("t")?.text?.toString() ?: si.all("r").joinToString("") { r -> r.kid("t")?.text?.toString().orEmpty() }
+        // a shared string is its text, or its rich-text runs' texts (phonetic guides left out); one <si> at a time
+        val shared = ArrayList<String>()
+        stream("xl/sharedStrings.xml") { input ->
+            val p = X.parser(input)
+            while (p.next() != XmlPullParser.END_DOCUMENT) if (p.eventType == XmlPullParser.START_TAG && p.name.substringAfter(':') == "si") {
+                val si = X.build(p)
+                shared.add(si.kid("t")?.text ?: si.all("r").joinToString("") { r -> r.kid("t")?.text.orEmpty() })
+            }
         }
-        val wb = X.parse(text("xl/workbook.xml") ?: return emptyList())
-        val relsX = text("xl/_rels/workbook.xml.rels")?.let { X.parse(it) }
+        val wb = xml("xl/workbook.xml") ?: return emptyList()
+        val relsX = xml("xl/_rels/workbook.xml.rels")
         val rels = relsX?.all("Relationship").orEmpty().associate { (it.a("Id") ?: "") to OfficeReader.resolve("xl", it.a("Target").orEmpty()) }
         return wb.kid("sheets")?.all("sheet").orEmpty().filter { (it.a("state") ?: "visible") == "visible" }.mapNotNull { sh ->
-            val x = X.parse(text(rels[sh.rel()] ?: return@mapNotNull null) ?: return@mapNotNull null)
-            val fmtPr = x.kid("sheetFormatPr")
-            val defW = widthPt(fmtPr?.a("defaultColWidth")?.toDoubleOrNull() ?: ((fmtPr?.a("baseColWidth")?.toDoubleOrNull() ?: 8.0) + 0.43))
-            val defH = fmtPr?.a("defaultRowHeight")?.toFloatOrNull() ?: 15f
+            val path = rels[sh.rel()] ?: return@mapNotNull null
+            if (z.getEntry(path) == null) return@mapNotNull null
+            val codes = HashMap<String, Code>()
             val cells = HashMap<Long, Cell>()
             var maxR = 0; var maxC = 0
             val rowH = HashMap<Int, Float>()
             var r = 0
-            for (row in x.kid("sheetData")?.all("row").orEmpty()) {
-                r = (row.int("r") ?: (r + 1))
-                if (r > MAX_ROWS) break
+            fun row(row: X) {
                 row.a("ht")?.toFloatOrNull()?.let { rowH[r - 1] = it }
                 if (row.a("hidden") == "1") rowH[r - 1] = 0f
                 var c = -1
-                for (cell in row.all("c")) {
+                for (cell in row.kids) {
+                    if (cell.name != "c") continue
                     c = cell.a("r")?.let { OfficeReader.column(it) } ?: (c + 1)
                     if (c >= MAX_COLS) continue
                     val s = styles.getOrNull(cell.int("s") ?: 0)
-                    val v = cell.kid("v")?.text?.toString().orEmpty()
+                    val v = cell.kid("v")?.text.orEmpty()
                     val t = cell.a("t").orEmpty()
                     val isNum = t.isEmpty() || t == "n"
                     val shown = when (t) {
@@ -184,30 +226,57 @@ object Sheets {
                         "inlineStr" -> cell.deep("t").joinToString("") { it.text }
                         "b" -> if (v == "1") "TRUE" else "FALSE"
                         "str", "e" -> v
-                        else -> v.toDoubleOrNull()?.let { format(it, s?.fmt ?: "General") } ?: v
+                        else -> v.toDoubleOrNull()?.let { format(it, s?.fmt ?: "General", codes) } ?: v
                     }
                     val f = s?.font
                     val hasLook = s != null && (s.fill != null || s.border.any { it != 0 })
                     if (shown.isEmpty() && !hasLook) continue
-                    cells[key(r - 1, c)] = Cell(shown, f?.kid("b")?.let { it.a("val") != "0" } == true, f?.kid("i")?.let { it.a("val") != "0" } == true,
-                        f?.kid("u") != null, color(f?.kid("color"), Color.BLACK) ?: Color.BLACK, s?.fill,
-                        f?.kid("sz")?.a("val")?.toFloatOrNull() ?: 11f, s?.align ?: 'g', s?.vAlign ?: 'b', s?.wrap == true, isNum && v.isNotEmpty(),
-                        s?.border ?: IntArray(4), f?.kid("name")?.a("val") ?: "Calibri")
+                    cells[key(r - 1, c)] = Cell(shown, f?.bold == true, f?.italic == true, f?.underline == true, f?.color ?: Color.BLACK, s?.fill,
+                        f?.sizePt ?: 11f, s?.align ?: 'g', s?.vAlign ?: 'b', s?.wrap == true, isNum && v.isNotEmpty(),
+                        s?.border ?: IntArray(4), f?.name ?: "Calibri")
                     maxR = maxOf(maxR, r); maxC = maxOf(maxC, c + 1)
                 }
             }
+            // the sheet is read off the stream a row at a time; rows past MAX_ROWS are only stepped over
+            val parts = HashMap<String, X>()
+            stream(path) { input ->
+                val p = X.parser(input)
+                var depth = 0
+                var inData = false
+                var full = false
+                while (p.next() != XmlPullParser.END_DOCUMENT) when (p.eventType) {
+                    XmlPullParser.START_TAG -> {
+                        val name = p.name.substringAfter(':')
+                        when {
+                            depth == 1 && name == "sheetData" -> { inData = true; depth++ }
+                            depth == 2 && inData && name == "row" -> {
+                                if (!full) { r = with(OfficeReader) { p.attr("r") }?.toIntOrNull() ?: (r + 1); full = r > MAX_ROWS }
+                                if (full) OfficeReader.skip(p) else row(X.build(p))
+                            }
+                            depth == 1 && (name == "sheetFormatPr" || name == "cols" || name == "mergeCells" || name == "sheetViews") ->
+                                X.build(p).let { if (name !in parts) parts[name] = it }
+                            depth == 0 -> depth++
+                            else -> OfficeReader.skip(p)
+                        }
+                    }
+                    XmlPullParser.END_TAG -> { depth--; if (depth == 1) inData = false }
+                }
+            }
+            val fmtPr = parts["sheetFormatPr"]
+            val defW = widthPt(fmtPr?.a("defaultColWidth")?.toDoubleOrNull() ?: ((fmtPr?.a("baseColWidth")?.toDoubleOrNull() ?: 8.0) + 0.43))
+            val defH = fmtPr?.a("defaultRowHeight")?.toFloatOrNull() ?: 15f
             val widths = FloatArray(maxOf(maxC, 1)) { defW }
-            for (col in x.kid("cols")?.all("col").orEmpty()) {
+            for (col in parts["cols"]?.all("col").orEmpty()) {
                 val w = if (col.a("hidden") == "1") 0f else col.a("width")?.toDoubleOrNull()?.let { widthPt(it - 0.71) } ?: continue
                 for (i in ((col.int("min") ?: 1) - 1) until minOf(col.int("max") ?: 0, widths.size)) widths[i] = w
             }
             val heights = FloatArray(maxOf(maxR, 1)) { rowH[it] ?: defH }
-            val merges = x.kid("mergeCells")?.all("mergeCell").orEmpty().mapNotNull { m ->
+            val merges = parts["mergeCells"]?.all("mergeCell").orEmpty().mapNotNull { m ->
                 val parts = m.a("ref")?.split(':') ?: return@mapNotNull null
                 if (parts.size != 2) return@mapNotNull null
                 intArrayOf(rowOf(parts[0]), OfficeReader.column(parts[0]), rowOf(parts[1]), OfficeReader.column(parts[1]))
             }
-            val view = x.path("sheetViews", "sheetView")
+            val view = parts["sheetViews"]?.kid("sheetView")
             val pane = view?.kid("pane")?.takeIf { it.a("state") == "frozen" || it.a("state") == "frozenSplit" }
             Grid(sh.a("name") ?: "Sheet", widths, heights, cells, merges, pane?.a("ySplit")?.toFloatOrNull()?.toInt() ?: 0,
                 pane?.a("xSplit")?.toFloatOrNull()?.toInt() ?: 0, view?.a("showGridLines") != "0")

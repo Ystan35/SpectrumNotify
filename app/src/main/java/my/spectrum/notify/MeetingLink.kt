@@ -3,6 +3,7 @@ package my.spectrum.notify
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.DialogInterface
+import android.net.Uri
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
@@ -15,6 +16,18 @@ fun meetingKindName(kind: String) = when (kind) { "lec" -> "Lectures"; "tut" -> 
 
 private fun preferLecOf(kind: String): Boolean? = when (kind) { "lec" -> true; "tut" -> false; else -> null }
 
+/** What the Join class row says: the meeting app's name, else the site's host. Never the web address. */
+internal fun meetingName(url: String): String {
+    val host = Uri.parse(url).host?.lowercase().orEmpty()
+    fun on(site: String) = host == site || host.endsWith(".$site")
+    return when {
+        on("meet.google.com") -> "Google Meet"
+        on("teams.microsoft.com") || on("teams.live.com") -> "Microsoft Teams"
+        on("zoom.us") -> "Zoom"
+        else -> host
+    }
+}
+
 /** The link Join class opens for [kind]: yours, else the one found on Spectrum; "" = none. */
 fun Activity.meetingLinkFor(code: String, kind: String): String =
     Links.linksForCourse(this, code, 0L, preferLec = preferLecOf(kind), online = true).first
@@ -24,14 +37,14 @@ fun Activity.meetingLinkFor(code: String, kind: String): String =
  * Online and the class has no link, so the dialog says why it came up and Cancel reads "Later".
  */
 fun Activity.editMeetingLink(code: String, kind: String, ask: Boolean = false, after: () -> Unit) {
-    val field = EditText(this).apply {
+    val field = editText().apply {
         hint = "https://teams.microsoft.com/…"
         setText(Timetable.meetingLinkOf(this@editMeetingLink, code, preferLecOf(kind)))
         inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
     }
-    val box = LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(field, LinearLayout.LayoutParams(-1, -2)) }
+    val box = LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(field, LinearLayout.LayoutParams(-1, -2)) }
     val what = if (kind.isEmpty()) code else "$code ${meetingKindName(kind).lowercase()}"
-    val dlg = AlertDialog.Builder(this, Ui.dialogTheme)
+    val dlg = this.appDialog()
         .setTitle("Meeting link for $what")
         .setMessage(
             if (ask) "No meeting link was found for this class. Paste the Teams, Zoom or Meet link so Join class works."

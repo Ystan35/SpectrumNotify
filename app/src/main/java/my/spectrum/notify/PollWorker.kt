@@ -10,7 +10,16 @@ import java.net.URL
 class PollWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
         val ctx = applicationContext
-        Guard.step(ctx, "check") { Checker.run(ctx) }  // handles its own errors and failure alerts
+        if (inputData.getBoolean("byHand", false)) {
+            val quiet = Checker.inQuiet(java.time.ZonedDateTime.now(zone()), Prefs(ctx))
+            Guard.step(ctx, "check by hand") { Checker.runByHand(ctx) }
+            // what the Home button and the pull strip wait for
+            ctx.getSharedPreferences("health", Context.MODE_PRIVATE).edit()
+                .putLong("handDoneMs", System.currentTimeMillis()).apply()
+            if (quiet) return Result.success()
+        } else {
+            Guard.step(ctx, "check") { Checker.run(ctx) }  // handles its own errors and failure alerts
+        }
         Guard.step(ctx, "update check") { Updater.check(ctx) }
         Guard.step(ctx, "feedback sync") { Feedback.sync(ctx) }  // unsent tickets, then ticket statuses
         return Result.success()

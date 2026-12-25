@@ -37,7 +37,7 @@ object Assignments {
     )
 
     /** Your submission as Spectrum has it now, from mod_assign_get_submission_status. */
-    data class Status(val state: String, val canEdit: Boolean, val files: List<String>) {
+    data class Status(val state: String, val canEdit: Boolean, val files: List<String>, /** Group work: teammates still to submit. */ val waiting: Int = 0) {
         val label: String get() = when (state) {
             "submitted" -> "Submitted"
             "draft" -> "Draft on Spectrum (not submitted for grading)"
@@ -104,14 +104,15 @@ object Assignments {
 
     fun parseStatus(resp: JSONObject): Status {
         val last = resp.optJSONObject("lastattempt") ?: JSONObject()
-        val sub = last.optJSONObject("submission") ?: last.optJSONObject("teamsubmission") ?: JSONObject()
+        // group work: the group's record is the real one; your own often stays "new"
+        val sub = last.optJSONObject("teamsubmission") ?: last.optJSONObject("submission") ?: JSONObject()
         val files = ArrayList<String>()
         for (p in (sub.optJSONArray("plugins") ?: JSONArray()).objs()) {
             if (p.str("type") != "file") continue
             for (area in (p.optJSONArray("fileareas") ?: JSONArray()).objs())
                 for (f in (area.optJSONArray("files") ?: JSONArray()).objs()) f.str("filename").takeIf { it.isNotEmpty() && it != "." }?.let { files += it }
         }
-        return Status(sub.str("status"), last.optBoolean("canedit", true), files)
+        return Status(sub.str("status"), last.optBoolean("canedit", true), files, last.optJSONArray("submissiongroupmemberswhoneedtosubmit")?.length() ?: 0)
     }
 
     /** The first page id (?id=…) in an assignment link, 0 when there is none. */
@@ -192,7 +193,11 @@ object Assignments {
      * [accepted] is true only when you ticked the statement box yourself; an assignment that asks for the statement is
      * not submitted without it (nothing is uploaded).
      */
-    fun send(api: Moodle, cfg: Config, route: Route, files: List<Pair<String, File>>, accepted: Boolean = false, progress: (String) -> Unit = {}): Sent {
+    fun send(
+        api: Moodle, cfg: Config, route: Route, files: List<Pair<String, File>>, accepted: Boolean = false,
+        /** Called just before each step that changes your submission (true = submit for grading). */
+        writing: (submit: Boolean) -> Unit = {}, progress: (String) -> Unit = {},
+    ): Sent {
         require(route != Route.SPECTRUM_ONLY) { "nothing to send on this route" }
         require(!(route == Route.SUBMIT && cfg.drafts && cfg.statement && !accepted)) { "tick the statement before submitting" }
         var itemid = 0L
@@ -205,13 +210,15 @@ object Assignments {
             authors[name] = first.str("author")
         }
         progress("Saving to your submission")
+        writing(false)
         warnings("save", api.call("mod_assign_save_submission", mapOf(
             "assignmentid" to cfg.id,
             "plugindata[files_filemanager]" to itemid,
-        )))
+        ), write = true))
         if (route == Route.SUBMIT && cfg.drafts) {
             progress("Submitting for grading")
-            warnings("submit", api.call("mod_assign_submit_for_grading", mapOf("assignmentid" to cfg.id, "acceptsubmissionstatement" to if (cfg.statement && accepted) 1 else 0)))
+            writing(true)
+            warnings("submit", api.call("mod_assign_submit_for_grading", mapOf("assignmentid" to cfg.id, "acceptsubmissionstatement" to if (cfg.statement && accepted) 1 else 0), write = true))
         }
         val status = try { parseStatus(api.obj("mod_assign_get_submission_status", mapOf("assignid" to cfg.id))) } catch (_: Exception) { null }
         return Sent(route, status, authors)

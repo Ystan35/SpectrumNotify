@@ -59,22 +59,14 @@ object Timetable {
     val DAY_FULL = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
     // ------------------------------------------------------------ colours
-    private val PALETTE_DARK = intArrayOf(
-        0xFF7A9BFF.toInt(), 0xFF4ADE9A.toInt(), 0xFFFFC857.toInt(), 0xFFFF7A7A.toInt(), 0xFFB794FF.toInt(),
-        0xFF5CD6E6.toInt(), 0xFFFFA45C.toInt(), 0xFFF48FB1.toInt(), 0xFFA3E635.toInt(), 0xFF94A3B8.toInt(),
-    )
-    private val PALETTE_LIGHT = intArrayOf(
-        // every colour reads at 4.5:1 or more on the light background (course names are drawn in it)
-        0xFF2F55E4.toInt(), 0xFF0E7553.toInt(), 0xFF8A5E00.toInt(), 0xFFC93636.toInt(), 0xFF6B46C8.toInt(),
-        0xFF0A7584.toInt(), 0xFFA85008.toInt(), 0xFFC2185B.toInt(), 0xFF3F6E0B.toInt(), 0xFF475569.toInt(),
-    )
-    val PALETTE_SIZE: Int get() = PALETTE_DARK.size
+    // ten per palette, in the same order, so a course keeps its position when the palette changes
+    val PALETTE_SIZE: Int get() = Ui.pal.course.size
 
     /**
      * The line under a course code: the course's title ("BASIC ENTREPRENEURSHIP ENCULTURATION"), else the UM catalog's
      * name for it, else the event name without Spectrum's clutter ("Attendance OCC29 - Audi FSSS (10 - 12pm) (Group
      * GROUP 29 2026/2027_1)" → "OCC29 - Audi FSSS"). Ticket SN-CKHNR: a missing fullname showed the raw event name
-     * ("Lecture Occ 2 (DR NAZEAN)") where other cards showed a title.
+     * ("Lecture Occ 2 (DR LECTURER)") where other cards showed a title.
      */
     fun classTitle(code: String, full: String, eventName: String, catalogName: String = ""): String {
         val title = full.trim().removePrefix(code).trim(' ', '-', '–', ':').takeIf { it.isNotEmpty() && !it.equals(code, true) }
@@ -90,7 +82,7 @@ object Timetable {
     }
 
     fun colorOf(idx: Int): Int {
-        val pal = if (Ui.dark) PALETTE_DARK else PALETTE_LIGHT
+        val pal = Ui.pal.course
         return pal[((idx % pal.size) + pal.size) % pal.size]
     }
 
@@ -217,6 +209,9 @@ object Timetable {
         }
         return out
     }
+
+    /** Every weekly class remembered from the Spectrum calendar, ignored and removed ones too. */
+    fun learned(st: State): List<Slot> = readStored(st).map { it.slot }
 
     /** Called after each successful poll, before state is saved. */
     fun remember(st: State, p: Prefs) {
@@ -407,7 +402,8 @@ object Timetable {
 
     /**
      * Online or in person for one class (slot [key]), since courses switch week by week and a tutorial can be in person
-     * while the lecture stays online: "online", "inperson" or "" = as usual. A choice for one [date] beats the every-week one.
+     * while the lecture stays online: "online", "inperson" or "" = as usual, and for one date also "recorded" or "none"
+     * (cancelled). A choice for one [date] beats the every-week one.
      */
     fun classMode(ctx: Context, key: String, date: LocalDate): String =
         sp(ctx).getString("cmode:$key:$date", null) ?: sp(ctx).getString("cmode:$key", "") ?: ""
@@ -426,8 +422,87 @@ object Timetable {
 
     /** Saves [mode] for [date] only, or for every week when [date] is null; "" clears that choice. */
     fun setClassMode(ctx: Context, key: String, date: LocalDate?, mode: String) {
-        val k = if (date == null) "cmode:$key" else "cmode:$key:$date"
+        val scope = if (date == null) key else "$key:$date"
+        val k = "cmode:$scope"
+        // a new choice is yours: a room going back later must not undo it
+        if (mode != sp(ctx).getString(k, "")) keepClassMode(ctx, key, date)
         sp(ctx).edit().apply { if (mode.isEmpty()) remove(k) else putString(k, mode) }.apply()
+        // no class: nothing planned to sign it stays, your own "I'm going" neither
+        if (mode == "none") Attendance.plans(ctx).filter {
+            it.how != Attendance.NO && modeKeyAt(ctx, it.course, it.start) == key &&
+                (date == null || localDt(it.start).toLocalDate() == date)
+        }.forEach { AttendanceMark.unplan(ctx, it.course, it.start) }
+    }
+
+    /** You picked this choice by hand: it stays, also where a room of yours had made it. */
+    fun keepClassMode(ctx: Context, key: String, date: LocalDate?) =
+        sp(ctx).edit().remove(if (date == null) "croommode:$key" else "croommode:$key:$date").apply()
+
+    // ---------------------------------------------------------- your own room for a class
+    // "croom:<key>" every week and "croom:<key>:<date>" one date, keyed as the online / in person choice is (modeKeyAt)
+
+    const val ROOM_MAX = 60
+    private val ROOM_DATE = Regex("""^croom(?:mode)?:.*:(\d{4}-\d{2}-\d{2})$""")
+
+    /** The room you set for the class [key]: the one for [date] beats the every-week one; "" = none. */
+    fun yourRoom(ctx: Context, key: String, date: LocalDate): String =
+        sp(ctx).getString("croom:$key:$date", null) ?: weeklyRoom(ctx, key)
+
+    /** The room you set for every week of the class [key]; "" = none. */
+    fun weeklyRoom(ctx: Context, key: String): String = sp(ctx).getString("croom:$key", "") ?: ""
+
+    /**
+     * Saves your [room] for [course]'s class at [ts] ([s] = its timetable slot, if it is on it): for that date only, or
+     * [everyWeek]. "" clears that choice; null clears both, back to the UM timetable's room. A room means In person, so a
+     * class that is Online on that date is switched for the same date or weeks. Returns how to take it all back.
+     */
+    fun setRoom(ctx: Context, course: String, ts: Long, room: String?, everyWeek: Boolean, s: Slot? = slotAt(ctx, course, ts)): () -> Unit {
+        val key = s?.key ?: modeKeyAt(ctx, course, ts)
+        val date = localDt(ts).toLocalDate()
+        val weekly = "croom:$key"
+        val dated = "croom:$key:$date"
+        val scopes = listOf(key, "$key:$date")
+        val before = (listOf(weekly, dated) + scopes.flatMap { listOf("cmode:$it", "croommode:$it") })
+            .associateWith { sp(ctx).getString(it, null) }
+        val text = room?.replace(Regex("""\s+"""), " ")?.trim()?.take(ROOM_MAX)
+        fun edit() = sp(ctx).edit()
+        // the In person a room had saved goes back with it: "croommode" holds what was there before
+        fun takeBack(scope: String) {
+            val was = sp(ctx).getString("croommode:$scope", null) ?: return
+            edit().apply { if (was.isEmpty()) remove("cmode:$scope") else putString("cmode:$scope", was) }
+                .remove("croommode:$scope").apply()
+        }
+        if (text == null) {
+            edit().remove(weekly).remove(dated).apply()
+            scopes.forEach(::takeBack)
+        } else if (text.isEmpty()) {
+            edit().remove(if (everyWeek) weekly else dated).apply()
+            takeBack(if (everyWeek) key else "$key:$date")
+        } else {
+            // this date's own room and mode would hide what you just saved for every week
+            if (everyWeek) { edit().remove(dated).apply(); setClassMode(ctx, key, date, "") }
+            // asked before the room is saved: a room of yours hides the UM list's ONLINE
+            val online = (if (s != null) venueOf(ctx, s, date) else venueAt(ctx, course, ts)).let { it == "Online" || away(it) }
+            edit().putString(if (everyWeek) weekly else dated, text).apply()
+            if (online) {
+                val scope = if (everyWeek) key else "$key:$date"
+                val was = sp(ctx).getString("cmode:$scope", "")
+                setClassMode(ctx, key, date.takeUnless { everyWeek }, "inperson")
+                edit().putString("croommode:$scope", was).apply()
+            }
+        }
+        return {
+            val u = edit()
+            for ((k, v) in before) if (v == null) u.remove(k) else u.putString(k, v)
+            u.apply()
+        }
+    }
+
+    /** Rooms set for one date more than 60 days ago: that class is long over. */
+    fun dropOldRooms(ctx: Context) {
+        val old = LocalDate.now(zone()).minusDays(60).toString()
+        val stale = sp(ctx).all.keys.filter { k -> ROOM_DATE.find(k)?.let { it.groupValues[1] < old } == true }
+        if (stale.isNotEmpty()) sp(ctx).edit().apply { stale.forEach { remove(it) } }.apply()
     }
 
     /**
@@ -436,6 +511,15 @@ object Timetable {
      */
     fun thisWeek(day: Int, today: LocalDate = LocalDate.now(zone())): LocalDate =
         today.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.of(day)))
+
+    /** The date a screen showing [s] without one means: a one-off's own date, else its next weekday. */
+    fun shownDate(s: Slot): LocalDate = s.date ?: thisWeek(s.day)
+
+    /** The one date a class popup is about: a one-off's own, else the day tapped, else the next one still open (late signing included). */
+    fun classDate(day: Int, oneOff: LocalDate?, end: Int, tapped: LocalDate?, now: java.time.LocalDateTime = java.time.LocalDateTime.now(zone())): LocalDate =
+        oneOff ?: tapped ?: thisWeek(day, now.toLocalDate()).let {
+            if (it == now.toLocalDate() && now.toLocalTime().toSecondOfDay() > end * 60 + AttendanceMark.LATE_S) it.plusWeeks(1) else it
+        }
 
     /**
      * Your meeting link for a course's lectures ([preferLec] true) or tutorials (false), else the one for the whole
@@ -496,7 +580,7 @@ object Timetable {
     /** Call after ANY save of a class or course setting: moves the alarms and redraws the widget, so no screen is left stale. */
     fun changed(ctx: Context) {
         Scheduler.scheduleAll(ctx)
-        try { NextClassWidget.updateAll(ctx) } catch (_: Exception) { }
+        try { AppWidgets.updateAll(ctx) } catch (_: Exception) { }
     }
 
     /**
@@ -584,16 +668,20 @@ object Timetable {
     fun locationOf(ctx: Context, course: String): String =
         sp(ctx).getString("loc:$course", "") ?: ""
 
+    /** The UM list's room for the class picked from it on [day] nearest [startMin]; "" = none. */
+    private fun umRoomNear(ctx: Context, course: String, day: Int, startMin: Int): String =
+        all(ctx).filter { it.course.equals(course, true) && it.grp.startsWith("cat-") && it.day == day }
+            .minByOrNull { kotlin.math.abs(it.start - startMin) }?.let { umRoom(ctx, it) }.orEmpty()
+
     /**
-     * The room of [course]'s class on [day] (1 = Mon) nearest [startMin]: the UM timetable's room first (kept as the
-     * note of the classes picked from it), else a room typed for the whole course. The typed one used to win, so a
-     * room typed once showed on every class of the course.
+     * The room of [course]'s class on [day] (1 = Mon) nearest [startMin], your own changes aside: the UM timetable's room
+     * first (kept as the note of the classes picked from it), else a room typed for the whole course. The typed one used
+     * to win, so a room typed once showed on every class of the course.
      */
     fun roomAt(ctx: Context, course: String, day: Int, startMin: Int): String {
-        val um = all(ctx).filter { it.course.equals(course, true) && it.grp.startsWith("cat-") && it.day == day }
-            .minByOrNull { kotlin.math.abs(it.start - startMin) }?.let { umRoom(ctx, it) }?.takeIf { it.isNotEmpty() }
+        val um = umRoomNear(ctx, course, day, startMin)
         // the UM timetable's "ONLINE" is not a room: no room line rather than "In person · ONLINE"
-        if (um != null) return if (isOnline(um)) "" else um
+        if (um.isNotEmpty()) return if (isOnline(um)) "" else um
         return locationOf(ctx, course).takeIf { it.startsWith("room:") }?.removePrefix("room:")?.trim().orEmpty()
     }
 
@@ -622,30 +710,55 @@ object Timetable {
         else choices.firstOrNull { ch -> ch.parts.any { it.day == s.day && it.start == s.start } }
     }
 
-    /** This class's room: the UM timetable's (its catalog choice, else the UM class's note), else the typed course room. */
-    fun roomOf(ctx: Context, s: Slot): String =
+    /** The room the UM list gives this very class (its catalog choice, else the UM class's note); "" = none or ONLINE. */
+    private fun classRoom(ctx: Context, s: Slot): String =
         (if (s.grp.startsWith("cat-")) umRoom(ctx, s)
         else choiceOf(ctx, s)?.parts?.filter { it.day == s.day }?.map { it.room }?.filter { it.isNotEmpty() }?.distinct()?.joinToString(", ").orEmpty())
             .takeUnless { isOnline(it) }.orEmpty()
-            .ifEmpty { roomAt(ctx, s.course, s.day, s.start) }
 
-    /** Your online / in-person choice for this class this week ("" = as usual). */
-    fun modeOf(ctx: Context, s: Slot): String = classMode(ctx, s.key, thisWeek(s.day))
+    /** This class's room on [date]: yours, else the UM timetable's, else the typed course room. */
+    fun roomOf(ctx: Context, s: Slot, date: LocalDate = shownDate(s)): String =
+        yourRoom(ctx, s.key, date).ifEmpty { classRoom(ctx, s).ifEmpty { roomAt(ctx, s.course, s.day, s.start) } }
+
+    /** The UM timetable's room for the class at [ts] ([s] = its slot), whatever you changed it to; "" when it lists none. */
+    fun listedRoom(ctx: Context, course: String, ts: Long, s: Slot?): String {
+        val t = localDt(ts)
+        return s?.let { classRoom(ctx, it) }.orEmpty()
+            .ifEmpty { umRoomNear(ctx, course, t.dayOfWeek.value, t.hour * 60 + t.minute) }
+            .takeUnless { isOnline(it) }.orEmpty()
+    }
 
     /** The UM timetable lists this class's room as "ONLINE". */
     fun umOnline(ctx: Context, s: Slot): Boolean =
         if (s.grp.startsWith("cat-")) isOnline(umRoom(ctx, s))
         else choiceOf(ctx, s)?.parts?.any { it.day == s.day && isOnline(it.room) } == true
 
-    /** Where this class is this week: "Online", the room, "In person", or "" when not known (the week view's rule). */
-    fun venueOf(ctx: Context, s: Slot, date: LocalDate = thisWeek(s.day)): String {
-        val room = roomOf(ctx, s)
+    /** The venue of a class watched later, and of one your lecturer cancelled: neither is a room or has Join class. */
+    const val RECORDED = "Recorded"
+    const val NO_CLASS = "No class"
+
+    fun away(venue: String) = venue == RECORDED || venue == NO_CLASS
+    fun isRoom(venue: String) = venue.isNotEmpty() && venue != "Online" && !away(venue)
+
+    /** The icon beside a venue; 0 = none. */
+    fun venueIcon(venue: String): Int = if (venue == "Online") R.drawable.ic_laptop else if (away(venue)) 0 else R.drawable.ic_place
+
+    private fun modeAt(ctx: Context, code: String, ts: Long) = classMode(ctx, modeKeyAt(ctx, code, ts), localDt(ts).toLocalDate())
+    fun awayAt(ctx: Context, code: String, ts: Long): Boolean = modeAt(ctx, code, ts).let { it == "recorded" || it == "none" }
+    fun cancelledAt(ctx: Context, code: String, ts: Long): Boolean = modeAt(ctx, code, ts) == "none"
+
+    /** Where this class is this week: "Online", the room, "In person", "Recorded", "No class", or "" when not known (the week view's rule). */
+    fun venueOf(ctx: Context, s: Slot, date: LocalDate = shownDate(s)): String {
+        val room = roomOf(ctx, s, date)
         return when (classMode(ctx, s.key, date)) {
             "online" -> "Online"
+            "recorded" -> RECORDED
+            "none" -> NO_CLASS
             "inperson" -> room.ifEmpty { "In person" }
             else -> when {
                 inPerson(ctx, s.course) -> room.ifEmpty { "In person" }
-                locationOf(ctx, s.course).startsWith("online:") || umOnline(ctx, s) -> "Online"
+                // a room of yours outlasts the UM list turning the class ONLINE later
+                locationOf(ctx, s.course).startsWith("online:") || umOnline(ctx, s) && yourRoom(ctx, s.key, date).isEmpty() -> "Online"
                 else -> room
             }
         }
@@ -663,6 +776,8 @@ object Timetable {
         // not on your timetable: your choice for this class on this date first
         when (classMode(ctx, modeKeyAt(ctx, course, ts), t.toLocalDate())) {
             "online" -> return "Online"
+            "recorded" -> return RECORDED
+            "none" -> return NO_CLASS
             "inperson" -> return roomAt(ctx, course, ts).ifEmpty { "In person" }
         }
         // then the course setting and your location
@@ -696,9 +811,14 @@ object Timetable {
     /** The UM timetable writes "ONLINE" where a room would be. */
     fun isOnline(room: String) = room.trim().equals("ONLINE", true)
 
-    /** [roomAt] for a class starting at epoch second [ts]. */
-    fun roomAt(ctx: Context, course: String, ts: Long): String =
-        localDt(ts).let { roomAt(ctx, course, it.dayOfWeek.value, it.hour * 60 + it.minute) }
+    /** The room of [course]'s class starting at epoch second [ts], with your change for that date. */
+    fun roomAt(ctx: Context, course: String, ts: Long): String {
+        val t = localDt(ts)
+        val s = slotAt(ctx, course, ts)
+        if (s != null) return roomOf(ctx, s, t.toLocalDate())
+        return yourRoom(ctx, modeKeyAt(ctx, course, ts), t.toLocalDate())
+            .ifEmpty { roomAt(ctx, course, t.dayOfWeek.value, t.hour * 60 + t.minute) }
+    }
 
     /** Sets the user location override; empty text clears it. */
     fun setLocation(ctx: Context, course: String, value: String) {
@@ -728,9 +848,6 @@ object Timetable {
         h.add(key)
         sp(ctx).edit().putString("hidden", jarr(h).toString()).apply()
     }
-
-    /** Key of the class removed a moment ago, so the Timetable screen can offer Undo once. */
-    @Volatile var justHidden: String? = null
 
     fun unhide(ctx: Context, key: String) {
         val h = hiddenKeys(ctx)
@@ -853,7 +970,7 @@ object Timetable {
 
     private fun computeAll(ctx: Context, sem: String?): List<Slot> {
         val p = Prefs(ctx)
-        val st = State(ctx)
+        val st = State.readOnly(ctx)
         val now = System.currentTimeMillis() / 1000
         val cur = fromCalendar(Checker.myCalendar(st, p))
         val weekStart = LocalDate.now(zone()).with(DayOfWeek.MONDAY)
@@ -933,7 +1050,4 @@ object Timetable {
         sp(ctx).edit().putString(k, v).apply()
         return v
     }
-
-    /** The date of weekday [day] (1 = Monday) in the current week. */
-    fun dateThisWeek(day: Int): LocalDate = LocalDate.now(zone()).with(DayOfWeek.MONDAY).plusDays(day - 1L)
 }

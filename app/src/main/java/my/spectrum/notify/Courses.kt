@@ -41,7 +41,7 @@ object Courses {
 
     private fun computeAll(ctx: Context): List<Course> {
         val p = Prefs(ctx)
-        val st = State(ctx)
+        val st = State.readOnly(ctx)
         val byId = LinkedHashMap<Long, JSONObject>()
         for (c in (st.j.optJSONArray("courses") ?: JSONArray()).objs()) if (!isPast(c)) byId[c.optLong("id")] = c
         for (e in (st.j.optJSONArray("cal") ?: JSONArray()).objs()) {

@@ -59,10 +59,18 @@ object Login {
         return Pair(tok, null)
     }
 
+    /** Spectrum's own words, else one plain line: a socket's or a file's text carries the address. */
+    internal fun why(e: Exception): String {
+        if (e is MoodleException || e is BadReply) return e.message.orEmpty()
+        val raw = "${e.javaClass.simpleName}: ${e.message}"
+        return Checker.friendly(raw).takeIf { it != raw } ?: "Could not reach Spectrum."
+    }
+
     /** Stores the token, checks it against Spectrum and queues a first poll. [done] runs on a background thread. */
     fun saveAndVerify(ctx: Context, tok: String, done: (String) -> Unit) {
         val app = ctx.applicationContext
         val p = Prefs(app)
+        Work.unconfirmed(app)
         if (!p.saveToken(tok)) {
             val m = "Could not store the token securely on this device"
             NotifyLog.sys(app, m)
@@ -77,9 +85,10 @@ object Login {
             val msg = try {
                 val o = Moodle(site, tok).obj("core_webservice_get_site_info")
                 p.userName = o.str("fullname").ifEmpty { o.str("username") }
+                Work.account(app, o.optLong("userid"))
                 "Logged in as ${o.str("fullname")}"
             } catch (e: Exception) {
-                "Token saved, but the check failed: ${e.message}"
+                "Token saved, but the check failed: ${why(e)}"
             }
             NotifyLog.sys(app, msg)
             done(msg)

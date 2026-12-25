@@ -2,6 +2,109 @@
 
 > Entries for 0.9 – 0.25.0 live in the git history (`git log`); this file restarts at 0.25.1.
 
+## 0.52.0 (versionCode 126)
+Look back at what your lecturers wrote, and make a file smaller when it is too big to hand in.
+- **Lecturers' notes page:** every note in one list, newest first, for all courses or one. Tap a note for the full text, what the app understood and what you answered. If the lecturer edits a note, the first version is kept. Open it from the note card on Home, a course's settings or Settings.
+- **Make it smaller:** when a file is over the assignment's limit, the app can make a smaller copy of a photo, a PDF, or a Word or PowerPoint file with big pictures. It happens on your phone, your original is kept, and nothing is handed in until you press Submit. If a PDF's text would turn into pictures, the app asks first.
+- **Materials:** one Sort button lists every way to sort. Two of them used to be hidden off the edge.
+
+## 0.51.1 (versionCode 125)
+Everything about a class is set on one page, Settings is easier to read, the app can check at night, and Oli's chat shows your theme.
+- **Class settings:** one page per course, with its lecture, tutorial and lab apart: time, room, online or in person, links, reminders, attendance, colour and more. Each line says if it is the same as your default or changed by you, and Back to default undoes your changes.
+- **Settings in cards:** the common switches are right on the page, and each course has its own row.
+- **Check at night:** turn on Keep checking at night and the app goes on checking in quiet hours without a sound; the pop-up comes in the morning. Quiet hours has a plain on and off switch.
+- **Reminders your way:** choose how long before class you are reminded, for all classes or only one, and when you are reminded of a test.
+- **Lecturers' notes** can be switched off.
+- **Oli's chat:** your theme's sea or season is behind the messages. Plain background is in Settings, under Look and text size.
+- **Closer bus stops:** at KK8 and KK10, and at KK3, KK4 and KK7, the planner now lets you board the T815 at your own stop.
+
+## 0.51.0 (versionCode 124)
+Lecturers' notes are read correctly, pulling to refresh is clear, Oli's buttons fit the answer, and files and pages open faster.
+- **Notes from your lecturers:** the app now knows that NFTF means non face to face, that synchronous means a live class, online or in a room, and that asynchronous means you study it by yourself. When a note names only a week, such as "NFTF for week 11", it asks about each of your classes that week.
+- **What a note changes:** each point reads old to new, such as "In person (DK1) → Recorded" or "14:00 → 08:00", grouped by course with the buttons always in view. A newer note that leaves out the time or the place no longer drops the one you had.
+- **What the app is not sure of:** it quotes the sentence and lets you decide, instead of guessing or showing an empty class.
+- **Pull to refresh:** pull down and a strip under the header tells you when to let go, what is being checked and how it went. It works when you start on a card or a button, and in quiet hours too, without a sound.
+- **Oli's buttons:** the buttons under an answer belong to that answer: a trip opens the planner with the place filled in, and a place the app does not know is searched on the map. No more general questions under an AI answer.
+- **Oli and your AI key:** after an AI answer the chat stays with the AI, except for what Oli knows better, such as your classes, reminders and attendance. If the AI does not answer, Oli says so and offers Try again. Ways to a place now come from the app's own stations and times.
+- **Files open faster:** big PDFs, slides, sheets and documents open and scroll without the wait, and a long sheet in Reading shows at once. Switching between Pages and Reading no longer reads the file again.
+- **The app does less work:** the shuttle planner, place search, Materials, Inbox, Week and the widgets no longer work out the same thing again and again, and the timetable is downloaded only when it changed.
+- **Data resources:** a new page at the end of Settings says where every piece of information comes from, what stays on your phone, what is sent and when, with credits and licences.
+- **Buttons are never cut off:** windows with a long text scroll above their buttons, on phones and tablets.
+- **Ask before it is gone:** taking a file out of a submission, leaving a class with changes you have not saved, logging out and removing the AI key ask first. A report you have not sent is kept.
+- **Clearer checks:** Check now says when you are logged out or offline, and Home says why the last check failed. Log in on Week and Courses goes straight to the sign-in page, which shows that it is loading and has Try again.
+- **Inbox:** Mark as done acts at once with Undo, an opened notice has a Clear button, and notices no longer show web addresses.
+- **Easier with TalkBack or a keyboard:** buttons are announced as buttons, sections and folders say whether they are open, course colours have names, and Undo stays longer when your phone is set to give you more time.
+- **Behind the scenes:** the old Google push code is gone; it had been switched off since 0.23.1.
+
+## 0.50.0 (versionCode 123)
+Five home-screen widgets with your theme's header behind them.
+- **Add one:** press and hold an empty spot on your home screen, tap Widgets and find Spectrum Notify. Next class and Links stay where you have them and take the new look.
+- **In class:** the time left, whether you are signed, and Mark me present while a class runs. It signs only when you tap it, the same as the button in the notification. With Offer Mark me present off for that course, it opens Attendance instead.
+- **Hand in:** the nearest work you have not handed in, late work first. Hand in opens the app's own screen; nothing is sent from the widget.
+- **To do:** today's list from Home. Tick rows on the widget, or tap + to add one.
+- **Next class and Links:** the same buttons and links as before, with the time left or your tiles under the header.
+- **They follow the app:** your theme, light or dark, high contrast and the weather. Drawing a widget never opens Spectrum.
+
+## 0.49.0 (versionCode 122)
+The app reads your lecturers' notes, and every theme's header comes alive.
+- **Your lecturers' notes on Home:** when a note on Spectrum says a class is online, recorded, in person or off, or names a test, an exam or a deadline, Home shows a card. Tap Review to see each point with the lecturer's own words, tick what is right and tap Use these. Nothing in your timetable changes before that.
+- **The evening before:** a notice at 20:00 when a note says something about tomorrow, also when you have not answered it yet. Change the time or switch it off in Settings under Evening before.
+- **Tests, exams and deadlines:** ticked ones become events with reminders 1 day and 2 hours before. The app then offers free hours for revision.
+- **When a note changes:** the app asks again about what is different, and shows what an event moves from.
+- **What the app cannot read:** it says so and shows the note instead of guessing. It does not read PDF files, slides or linked documents. Notes are read on your phone and sent nowhere.
+- **Recorded and No class:** two new choices when you change how one class is held. A recorded class has no Join class but can still be signed. A class set to No class has no notices and is never signed.
+- **Living headers:** each theme's header on Home now has its own animal with its own moves: a dolphin for Harbour, a rabbit for Sakura, a frog for Summer, a squirrel for Autumn and a penguin for Winter. Tap the header beside the date to see its best trick. Leaves fall and turn in the wind.
+- **Real weather:** the header shows clouds, rain or a storm when the forecast for UM says so.
+- **Aqua:** a new theme under water, with a sea turtle, coral and fish.
+- **Easy on the battery:** the header rests after a minute without a touch and stops when Home is not on screen, in battery saver, or when your phone's animations are off.
+- **One look for windows and buttons:** windows, buttons, fields and choices share the same corners and spacing on every screen, and choices in a window show as a round mark you tap.
+- **Days that are over:** in Week and Day, a day that has passed shows its next date, with that date's classes and events. Past events of this week stay in Month.
+- **A class opened from Month:** the window is about the day you tapped, so "This class only" changes that date.
+- **Small fixes:** Back closes the "Aa" menu instead of the app, the round up-arrow no longer covers the last button on Home, and the pencil in Week shares a frame with Attendance.
+
+## 0.48.0 (versionCode 121)
+More ways to sign attendance on time, a To do card on Home, rooms you can change, and marks on the course page.
+- **Attendance in the app:** Attendance opens Spectrum's sessions inside the app. Tap Submit attendance, choose Present, Late, Excused or Absent, type the class code if there is one, and see what Spectrum recorded. Open in browser is still there.
+- **I'm going:** with Offer Mark me present on, the notice about 10 minutes before class has this button, and so does the class on Home from an hour before. The app then signs you when class starts, also when the lecturer is late. Not going after all? Tap Cancel before class starts.
+- **Join class signs too:** with Offer Mark me present on, joining an online class during class signs you, and joining up to an hour before counts as "I'm going".
+- **Sign by itself when class starts:** a second switch per course, off until you turn it on. The notice before class says when you will be signed and has Cancel signing. The app signs you unless you cancel, also on a day you do not go, and cannot undo it afterwards.
+- **Offer Mark me present for every course:** one switch in Settings → Your classes. A course's own switch, under Edit this class, wins.
+- **A late class:** Mark me present works for an hour after class ends, as long as Spectrum still accepts it.
+- **When the app cannot sign:** the notification says why, and opens the attendance page inside the app so you can sign by hand. If a class you planned was not signed, for example because the phone was off, it tells you that too.
+- **To do on Home:** work due within a day, late work you can still hand in, and your own to-dos, with boxes to tick. Work you handed in ticks itself. Later deadlines are underneath, and Oli reads the same list, adds to it and ticks things off.
+- **Change room:** tap a class → Change room, for this class only or for every week. The new room shows everywhere in the app, with the UM timetable's room noted, and you can go back to it.
+- **Course page:** shows what you handed in, what is still a draft or late, your marks and feedback, and your attendance figure.
+- **Season themes in high contrast:** the tree, the sky and the movement now show there too, always as the night scene.
+- **Lighter panels:** a tapped class or deadline opens a plain list without web addresses. Attendance and Join class share a frame with their pencil, which changes the link.
+- **Drafts:** when work due soon is only saved as a draft on Spectrum, the reminder says so.
+- **Another account on the same phone:** each account has its own notifications, to-dos and deadlines.
+- **Settings backup:** carries your to-do list and your rooms.
+- **Behind the scenes:** a running check stops when you log out; class-time guard for marks and submission checks; new tests for all of the above.
+
+## 0.47.1 (versionCode 120)
+A new look for the main screens, four season themes, attendance from the class reminder, and file submission that says what Spectrum really has.
+- **Home as one day line:** today's classes, your events and what is due sit in time order on one line, with your next class on a large card and Oli in the bar at the bottom.
+- **Week, Courses, Inbox and Settings:** redrawn to match. Week shows the same day line and a grid, Courses lists the course with the next class first, Inbox is grouped by day, and Settings are plain rows under headings.
+- **Season themes:** Sakura, Summer, Autumn and Winter, in Settings → Appearance & accessibility. Each has its own colours and a tree at the top of Home, by day in light mode and by night in dark mode. Harbour, the blue one, stays the default. The tree is still when your phone's animations are off, and high contrast stays plain.
+- **Submitting files:** the app checks what Spectrum has before and after sending, never sends the same step twice by itself, and says plainly whether your work is submitted, only a draft, or unknown. Your files stay in the app when a send fails.
+- **Mark me present:** off until you turn it on for a course (Edit class → Offer Mark me present). The class reminder then has a button that signs you on Spectrum when you tap it. If the class has a password, you type it in the notification, and the app does not save it.
+- **Check on Spectrum:** on a class today that has started (on Home while it is on, or on the course page), tap to see what Spectrum shows for your attendance. The app opens Spectrum's attendance page only when you tap, because opening it can itself sign you present. Once signing has closed, Spectrum may show no status.
+- **Shuttle map:** routes follow the real roads instead of cutting straight across, and bus data downloads again only when it has changed.
+- **"Add an event":** "add an event for tomorrow. Fop hackathon presentation, 8am, fsktm block b dk1" adds "Fop hackathon presentation", tomorrow at 08:00, at FSKTM block B DK1 (SN-UQ43P). "Add an event for tomorrow" used to answer with a class and its room (SN-JKRX3). "Create a meeting", "make an appointment" and "tambah acara" work too; the button says Add event.
+- **Asks for what is missing:** with no name or time, Oli asks ("What's the event called, and what time?") with 8am, 10am, 2pm and All day to tap, and reads your answers together with what you said first. A new question starts fresh.
+- **Places and Directions:** an event can have a place (Oli takes it from your sentence; the event editor has a Place field). When the place is on the shuttle map, a Directions button opens the shuttle planner from where you are. The place goes to your phone calendar's location too. "Where is it?" answers with the place of the event Oli just talked about.
+- **Clash warning:** an event or reminder during a class says so before you add it ("That's during your WIX1003 tutorial (10:00–11:00). Add it anyway?").
+- **"It":** "move it to 6pm", "delete it" and "where is it?" mean the event Oli last added or talked about.
+- **Save checks the connection:** in Settings → AI assistant, Save saves at once, then checks the connection by itself: "Saved. Connected to …", or "Saved, but couldn't connect" with the provider's reason. Check connection (renamed from Test connection) still checks without saving.
+- **AI errors say why:** the connection check and Oli's AI answers show the provider's own reason with the code ("The provider answered 401: API key not valid…"), not just the number.
+- **AI keeps the chat:** after an AI answer, a reply like "sure", "yes please" or "what about tomorrow" goes back to the AI, and the AI gets the last few messages, so it knows what you mean (SN-XKP4M: "sure" went to plain Oli, which repeated "I don't know a place called 1u").
+- **Oli's voice:** bright, youthful and friendly, more like a person, and the same everywhere Oli speaks: Read aloud and Walk me there's directions (which had their own plain voice).
+  - **Phone voice:** the most natural voice installed for the language (offline first), a little higher than the engine's default.
+  - **AI model voice:** with a Gemini key, Gemini's speech (voice Leda) asked to sound bright and friendly; with an OpenAI key, nova. Recordings are kept, so an answer or a walking direction said before plays at once; a walking direction not yet kept is said in the phone voice straight away and fetched for next time. Offline, or if the provider fails, the phone voice reads it.
+  - **Hear Oli** in Settings → AI assistant plays a sample.
+- **Bus to my next class, from a chip:** "Where are you starting from?" offered "From Tun Ahmad Zaidi RC to my", which planned a trip to Bangunan Peperiksaan (SN-9VHQP). The chip now names the class's place, and little words alone ("my", "the") are never a place.
+- **Open Grab:** a tester found Grab opened without the start or destination (Bolt did fill them in). The Grab link now also sends your pickup (where the phone last was) and the destination's name, and the destination is copied, so you can paste it into Grab's "Where to?" if Grab still leaves it empty.
+
 ## 0.47.0 (versionCode 119)
 Getting there by train: every Rapid KL line, which way to go, and where to change. (Built as 0.44.0, not released on its own; it joins the 0.46.1 line here.)
 - **Every Rapid KL train line:** the Ampang, Sri Petaling, Kelana Jaya, Kajang and Putrajaya lines, the KL Monorail and the BRT Sunway line, both ways, every station, from Rapid KL's official timetable. Trips can now go across the city by train, not only near UM.

@@ -64,14 +64,23 @@
         </activity>
 
         <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".DataActivity" android:exported="false" />
+        <!-- Join class from a notification or the widget: opens the meeting and counts the tap, no screen -->
+        <activity android:name=".JoinActivity" android:exported="false" android:taskAffinity=""
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay" />
         <activity android:name=".NotificationsActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".TimetableActivity" android:exported="false" />
         <activity android:name=".CoursesActivity" android:exported="false" />
         <activity android:name=".TimetableEditActivity" android:exported="false" />
+        <activity android:name=".ClassSettingsActivity" android:exported="false" />
+        <activity android:name=".LecturerNotesActivity" android:exported="false" />
         <activity android:name=".CatalogActivity" android:exported="false" />
         <activity android:name=".SectionsActivity" android:exported="false" />
         <activity android:name=".AccountActivity" android:exported="false" />
         <activity android:name=".LoginWebActivity" android:exported="false" />
+        <!-- one Spectrum page, to mark attendance by hand; kept through rotation so what you typed stays -->
+        <activity android:name=".AttendancePageActivity" android:exported="false" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|fontScale|density" />
         <!-- only shows Android's calendar permission question (CalendarSync) -->
         <activity android:name=".CalendarSync$PermissionActivity" android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
@@ -87,6 +96,8 @@
         <activity android:name=".ViewerActivity" android:exported="false" />
         <!-- an assignment's files: attach, scan to PDF, rename, preview, send to Spectrum, backup in Documents/sn doc -->
         <activity android:name=".SubmitActivity" android:exported="false" />
+        <!-- one class's attendance, as the Moodle app shows it -->
+        <activity android:name=".AttendanceScreen" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".TripActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".WalkActivity" android:exported="false" />
         <service android:name=".TripService" android:exported="false" android:foregroundServiceType="dataSync|location" />
@@ -123,8 +134,34 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/um_links_widget_info" />
         </receiver>
+        <receiver android:name=".InClassWidget" android:exported="false" android:label="In class">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/in_class_widget_info" />
+        </receiver>
+        <receiver android:name=".HandInWidget" android:exported="false" android:label="Hand in">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/hand_in_widget_info" />
+        </receiver>
+        <receiver android:name=".TodoWidget" android:exported="false" android:label="To do">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/todo_widget_info" />
+        </receiver>
         <receiver android:name=".PollAlarmReceiver" android:exported="false" />
         <receiver android:name=".EventAlarmReceiver" android:exported="false" />
+        <receiver android:name=".AttendanceReceiver" android:exported="false" />
+        <receiver android:name=".NoteReceiver" android:exported="false" />
 
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
@@ -132,12 +169,5 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-            <service
-            android:name=".PushService"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
     </application>
 </manifest>

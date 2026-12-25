@@ -9,38 +9,52 @@ import java.util.zip.ZipFile
 /** A small XML tree: enough to walk slides, layouts and masters, which refer back and forth. */
 class X(val name: String, val attrs: Map<String, String>) {
     val kids = ArrayList<X>()
-    var text = StringBuilder()
+    var text = ""
 
     /** "a:off" and "off" both match "off": prefixes are conventional, not fixed. */
     fun kid(n: String): X? = kids.firstOrNull { it.name == n }
     fun all(n: String): List<X> = kids.filter { it.name == n }
     fun path(vararg ns: String): X? { var x: X? = this; for (n in ns) x = x?.kid(n); return x }
     /** Every descendant called [n], in document order. */
-    fun deep(n: String): List<X> = kids.flatMap { (if (it.name == n) listOf(it) else emptyList()) + it.deep(n) }
-    fun a(local: String): String? = attrs[local] ?: attrs.entries.firstOrNull { it.key.substringAfter(':') == local && ':' !in local }?.value
+    fun deep(n: String): List<X> = ArrayList<X>().also { collect(n, it) }
+    private fun collect(n: String, out: MutableList<X>) { for (k in kids) { if (k.name == n) out.add(k); k.collect(n, out) } }
+    fun a(local: String): String? = attrs[local] ?: if (':' in local) null else
+        attrs.entries.firstOrNull { it.key.length > local.length && it.key[it.key.length - local.length - 1] == ':' && it.key.endsWith(local) }?.value
     /** A relationship id (r:id, r:embed), never a plain "id". */
     fun rel(local: String = "id"): String? = attrs.entries.firstOrNull { ':' in it.key && it.key.substringAfter(':') == local }?.value
     fun int(local: String): Int? = a(local)?.toIntOrNull()
     fun long(local: String): Long? = a(local)?.toLongOrNull()
 
     companion object {
-        fun parse(xml: String): X {
-            val p = android.util.Xml.newPullParser().apply {
-                setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-                setInput(java.io.StringReader(xml))
-            }
-            val stack = ArrayList<X>()
+        /** A parser straight off the zip entry: the part is never held whole as bytes and a String. */
+        fun parser(input: java.io.InputStream): XmlPullParser = android.util.Xml.newPullParser().apply {
+            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+            setInput(java.io.InputStreamReader(input, Charsets.UTF_8))
+        }
+
+        fun parse(input: java.io.InputStream): X {
+            val p = parser(input)
             var root = X("", emptyMap())
-            while (p.next() != XmlPullParser.END_DOCUMENT) when (p.eventType) {
-                XmlPullParser.START_TAG -> {
-                    val attrs = HashMap<String, String>()
-                    for (i in 0 until p.attributeCount) attrs[p.getAttributeName(i).let { n -> if (n.startsWith("r:") || n.startsWith("xmlns")) n else n.substringAfter(':') }] = p.getAttributeValue(i)
-                    val x = X(p.name.substringAfter(':'), attrs)
-                    if (stack.isEmpty()) root = x else stack.last().kids.add(x)
-                    stack.add(x)
+            while (p.next() != XmlPullParser.END_DOCUMENT) if (p.eventType == XmlPullParser.START_TAG) root = build(p)
+            return root
+        }
+
+        /** The element the parser is at, with everything in it; leaves the parser on its end tag. */
+        fun build(p: XmlPullParser): X {
+            fun element(): X {
+                val n = p.attributeCount
+                val attrs: Map<String, String> = if (n == 0) emptyMap() else HashMap<String, String>(n * 2).also { m ->
+                    for (i in 0 until n) m[p.getAttributeName(i).let { a -> if (a.startsWith("r:") || a.startsWith("xmlns")) a else a.substringAfter(':') }] = p.getAttributeValue(i)
                 }
-                XmlPullParser.TEXT -> stack.lastOrNull()?.text?.append(p.text)
+                return X(p.name.substringAfter(':'), attrs)
+            }
+            val root = element()
+            val stack = arrayListOf(root)
+            while (stack.isNotEmpty()) when (p.next()) {
+                XmlPullParser.START_TAG -> element().let { stack.last().kids.add(it); stack.add(it) }
+                XmlPullParser.TEXT -> stack.last().let { it.text = if (it.text.isEmpty()) p.text else it.text + p.text }
                 XmlPullParser.END_TAG -> stack.removeAt(stack.size - 1)
+                XmlPullParser.END_DOCUMENT -> throw java.io.IOException("cut off")
             }
             return root
         }
@@ -59,7 +73,7 @@ object PptxPages {
 
     private class Theme(val colors: Map<String, Int>, val major: String, val minor: String)
 
-    private class Ctx(val z: ZipFile, val theme: Theme, val clrMap: Map<String, String>, val defaults: X?)
+    private class Ctx(val z: ZipFile, val theme: Theme, val clrMap: Map<String, String>, val defaults: X?, val pictures: HashMap<String, ByteArray?>)
 
     fun read(z: ZipFile): List<Draw.Page> {
         val pres = part(z, "ppt/presentation.xml") ?: return emptyList()
@@ -69,25 +83,26 @@ object PptxPages {
         val defaults = pres.x.kid("defaultTextStyle")
         val cache = HashMap<String, Part?>()
         fun get(path: String) = cache.getOrPut(path) { part(z, path) }
+        val pictures = HashMap<String, ByteArray?>()   // one copy of a logo or a background used on every slide
         return order.mapNotNull { path ->
             val slide = get(path) ?: return@mapNotNull null
             val layout = slide.rels.values.firstOrNull { "slideLayout" in it }?.let { get(it) }
             val master = layout?.rels?.values?.firstOrNull { "slideMaster" in it }?.let { get(it) }
             val theme = master?.rels?.values?.firstOrNull { "theme" in it }?.let { get(it) }?.let { theme(it.x) } ?: Theme(emptyMap(), "", "")
             val clrMap = master?.x?.kid("clrMap")?.attrs.orEmpty() + (slide.x.path("clrMapOvr", "overrideClrMapping")?.attrs.orEmpty())
-            val c = Ctx(z, theme, clrMap, defaults)
+            val c = Ctx(z, theme, clrMap, defaults, pictures)
             try { page(c, w, h, slide, layout, master) } catch (e: Exception) { Draw.Page(w, h, emptyList()) }
         }
     }
 
     private fun part(z: ZipFile, path: String): Part? {
         val e = z.getEntry(path) ?: return null
-        val x = X.parse(z.getInputStream(e).use { it.readBytes().toString(Charsets.UTF_8) })
+        val x = z.getInputStream(e).use { X.parse(it) }
         val dir = path.substringBeforeLast('/')
         val relsPath = "$dir/_rels/${path.substringAfterLast('/')}.rels"
         val rels = HashMap<String, String>()
         z.getEntry(relsPath)?.let { re ->
-            for (r in X.parse(z.getInputStream(re).use { it.readBytes().toString(Charsets.UTF_8) }).all("Relationship")) {
+            for (r in z.getInputStream(re).use { X.parse(it) }.all("Relationship")) {
                 if (r.a("TargetMode") == "External") continue
                 rels[r.a("Id") ?: continue] = OfficeReader.resolve(dir, r.a("Target") ?: continue)
             }
@@ -189,7 +204,9 @@ object PptxPages {
         return Draw.Page(w, h, items, bg, bgImg)
     }
 
-    private fun bytes(c: Ctx, path: String?): ByteArray? = path?.let { c.z.getEntry(it) }?.let { e -> c.z.getInputStream(e).use { it.readBytes() } }
+    private fun bytes(c: Ctx, path: String?): ByteArray? = path?.let { p ->
+        c.pictures.getOrPut(p) { c.z.getEntry(p)?.let { e -> c.z.getInputStream(e).use { it.readBytes() } } }
+    }
 
     /** A group's child coordinates mapped into the slide's. */
     private class Xf(val ox: Float = 0f, val oy: Float = 0f, val sx: Float = 1f, val sy: Float = 1f, val cx: Float = 0f, val cy: Float = 0f) {

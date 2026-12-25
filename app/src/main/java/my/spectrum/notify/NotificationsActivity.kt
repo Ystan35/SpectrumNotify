@@ -9,14 +9,17 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
 import android.text.method.LinkMovementMethod
-import android.text.util.Linkify
+import android.text.style.URLSpan
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -24,9 +27,11 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
+import java.time.LocalDate
 
 /**
- * Notification history (the bell in the bottom bar): filter chips, tap to expand, swipe to dismiss.
+ * Notification history (the bell in the bottom bar), grouped by day: filter chips, tap to expand, swipe to dismiss.
  * Tapping a phone notification opens this page on that record.
  */
 class NotificationsActivity : BaseActivity() {
@@ -34,6 +39,9 @@ class NotificationsActivity : BaseActivity() {
         const val EXTRA_TS = "record_ts"
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+        private val SITE_RE = Regex("""https?://[^/]+""")
+        private val COURSE_RE = Regex("""https?://[^\s"'<>)]*/course/view\.php\?id=(\d+)""")
+        private val URL_RE = Regex("""https?://[^\s"'<>)]+""")
     }
 
     private lateinit var p: Prefs
@@ -62,17 +70,17 @@ class NotificationsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         p = Prefs(this)
-        content = screen("Notifications", navTo = NotificationsActivity::class.java, onRefresh = { Scheduler.pollNow(this) })
+        content = screen("Inbox", navTo = NotificationsActivity::class.java, onRefresh = { Scheduler.pollNow(this) })
         scroll = content.parent as ScrollView
 
-        val recHead = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(4), 0, dp(4))
-        }
-        recHead.addView(tv("Your notifications", Type.BODY, Ui.DIM), lp(0, WRAP, 1f))
-        recHead.addView(button("Clear all", Emphasis.TERTIARY) { confirmClear() })
-        content.addView(recHead)
+        // Clear all sits in the header, right after the title (the filter row has no room to spare); where that would
+        // squeeze the title (large text, narrow phone) it gets its own line above the filters
+        val title = window.decorView.findViewWithTag<TextView>("headerTitle")
+        val header = title.parent as LinearLayout
+        val inHeader = button("Clear all", Emphasis.TERTIARY, Ui.pal.onHeaderBand) { confirmClear() }
+        if (fitsBeside(header, title, inHeader)) header.addView(inHeader, 1)
+        else content.addView(button("Clear all", Emphasis.TERTIARY) { confirmClear() },
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { gravity = Gravity.END })
         // five equal icon buttons across the width: nothing scrolls sideways or hides off-screen
         chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; tag = "guide:notifFilter" }
         // chips take their natural width and the row scrolls sideways when they don't fit ("Deadli…" at large text, D1);
@@ -87,6 +95,16 @@ class NotificationsActivity : BaseActivity() {
 
         seenBefore = p.lastSeen
         handleIntent(intent)
+    }
+
+    /** Whether [extra] fits in [header] beside the whole [title], at this text size and screen width. */
+    private fun fitsBeside(header: LinearLayout, title: TextView, extra: View): Boolean {
+        var need = header.paddingLeft + header.paddingRight + title.paint.measureText(title.text.toString())
+        for (v in (0 until header.childCount).map { header.getChildAt(it) }.filter { it !== title } + extra) {
+            val lp = v.layoutParams as? LinearLayout.LayoutParams
+            need += (lp?.width?.takeIf { it > 0 } ?: v.apply { measure(0, 0) }.measuredWidth) + (lp?.leftMargin ?: 0) + (lp?.rightMargin ?: 0)
+        }
+        return need <= resources.displayMetrics.widthPixels
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -122,7 +140,7 @@ class NotificationsActivity : BaseActivity() {
 
     private fun confirmClear() {
         if (entries.isEmpty()) return
-        AlertDialog.Builder(this, Ui.dialogTheme)
+        this.appDialog()
             .setTitle("Clear all notifications?")
             .setMessage("This only clears the list in the app. Nothing changes on Spectrum.")
             .setPositiveButton("Clear") { _, _ ->
@@ -161,8 +179,8 @@ class NotificationsActivity : BaseActivity() {
 
     /** Course page URL from a real /course/view.php link in the entry (never module ids). */
     private fun courseSiteId(anyUrl: String, e: NotifyLog.Entry): String? {
-        val site = Regex("""https?://[^/]+""").find(anyUrl)?.value ?: return null
-        val re = Regex("""https?://[^\s"'<>)]*/course/view\.php\?id=(\d+)""")
+        val site = SITE_RE.find(anyUrl)?.value ?: return null
+        val re = COURSE_RE
         val id = re.findAll(e.body).map { it.groupValues[1] }.firstOrNull()
             ?: e.buttons.firstOrNull()?.let { re.find(it.second)?.groupValues?.get(1) }
         return id?.let { "$site/course/view.php?id=$it" }
@@ -193,7 +211,7 @@ class NotificationsActivity : BaseActivity() {
                 background = rippleBg(if (sel) Ui.SIGNAL else Ui.BAR, if (sel) Ui.SIGNAL else Ui.BORDER, this@NotificationsActivity, Radius.MD)
                 isClickable = true
                 isSelected = sel
-                contentDescription = f.second + (if (n > 0) ", $n" else "") + (if (sel) ", selected" else "")
+                contentDescription = f.second + (if (n > 0) ", $n" else "")
                 setOnClickListener {
                     filter = f.first
                     chipSig = ""
@@ -226,24 +244,48 @@ class NotificationsActivity : BaseActivity() {
 
     private fun renderRecords(loggedIn: Boolean) {
         val shown = entries.filter { filter.isEmpty() || (it.kind == "notif" && catOf(it) == filter) }
-        val sig = "$loggedIn:$filter:$seenBefore:${shown.size}:${shown.firstOrNull()?.ts}:${shown.firstOrNull()?.title}"
+        val offline = loggedIn && !online()
+        // the offline banner's "synced 5 min ago" counts on in place
+        recordsBox.findViewWithTag<TextView>("offlineSince")?.let { v ->
+            val words = offlineWords(p.lastRunTs)
+            if (v.text.toString() != words) v.text = words
+        }
+        // nothing on the list moves with the clock, except "last checked" on an empty one
+        val sig = "$loggedIn$offline:$filter:$seenBefore:${shown.size}:${shown.firstOrNull()?.ts}:${shown.firstOrNull()?.title}:${rowSig()}" +
+            if (shown.isEmpty()) lastChecked() else ""
         if (sig == recSig) return
         recSig = sig
-        TransitionManager.beginDelayedTransition(recordsBox, AutoTransition().setDuration(180))
+        if (!FloatingOli.still(this)) TransitionManager.beginDelayedTransition(recordsBox, AutoTransition().setDuration(180))
         recordsBox.removeAllViews()
         cards.clear()
+        if (!loggedIn) recordsBox.addView(loggedOutBanner(), lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
+        if (offline) recordsBox.addView(offlineBanner(p.lastRunTs) { Scheduler.checkByHand(this) }, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
         if (shown.isEmpty()) {
-            recordsBox.addView(emptyState(loggedIn), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            recordsBox.addView(emptyState(loggedIn), lp(MATCH, WRAP))
             return
         }
+        val today = LocalDate.now(zone())
+        val courses = Courses.all(this).map { it.code }
+        val colours = Timetable.colours(this, courses)
+        var heading = ""
         for (e in shown) {
+            val day = DayLine.dayHeading(localDt(NotifyLog.atOf(e)).toLocalDate(), today)
+            if (day != heading) {
+                heading = day
+                recordsBox.addView(sectionLabel(day), lp(MATCH, WRAP).apply { topMargin = dp(16); bottomMargin = dp(4) })
+            }
             if (e.kind == "notif") {
-                val c = card(e)
+                // a message about several courses carries no single one's label
+                val about = if (!e.title.startsWith("Your lecturers' notes:")) 0
+                    else courses.distinct().count { it in e.body || Shorts.display(this, it) in e.body }
+                val code = if (about > 1) "" else DayLine.courseIn(e.title + " " + e.body, courses)
+                val c = row(e, code, colours[code] ?: Ui.CYAN, if (about > 1) "$about courses" else "")
                 cards[e.ts] = c
-                recordsBox.addView(c, lp(MATCH, WRAP).apply { bottomMargin = dp(10) })
+                recordsBox.addView(c, lp(MATCH, WRAP))
+                recordsBox.addView(View(this).apply { setBackgroundColor(Ui.BORDER) }, lp(MATCH, dp(1)))
             } else {
                 val count = if (e.n > 1) " (×${e.n})" else ""
-                recordsBox.addView(tv("${ago(NotifyLog.atOf(e))} · ${e.title}$count", Type.CAPTION, Ui.YELLOW).apply { setPadding(dp(4), dp(2), dp(4), dp(12)) })
+                recordsBox.addView(tv("${hhmm(NotifyLog.atOf(e))} · ${NotifyLog.shown(e.title).text}$count", Type.CAPTION, Ui.YELLOW).apply { setPadding(0, dp(6), 0, dp(6)) })
             }
         }
         if (openTs > 0) {
@@ -253,40 +295,51 @@ class NotificationsActivity : BaseActivity() {
         }
     }
 
-    private fun emptyState(loggedIn: Boolean): View {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(16), dp(32), dp(16), dp(32))
+    private var savedStamp = ""
+    private var savedSig = 0
+
+    /**
+     * What a row shows besides its record, read every 2 s: settings (course colours), the date (day headings), short
+     * names, hidden and done marks, and the courses and deadlines in state.json. By content, as [dataSig], so a check
+     * that saves nothing new does not fold an opened row; the content is read again only when the file changed.
+     */
+    internal fun rowSig(): String {
+        fun prefs(n: String) = getSharedPreferences(n, MODE_PRIVATE).all
+        val state = File(filesDir, "state.json")
+        val settings = DataStamp.settingsVersion(this)
+        val today = LocalDate.now(zone())
+        val stamp = "${state.lastModified()}:${state.length()}:$settings:$today"
+        if (stamp != savedStamp) {
+            savedStamp = stamp
+            val j = State.readOnly(this).j
+            savedSig = listOf(Courses.all(this).map { it.code }, j.optJSONArray("deadlines")?.toString(), j.optJSONArray("overdue")?.toString()).hashCode()
         }
-        box.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_cat_other)
-            setColorFilter(Ui.DIM)
-        }, lp(dp(44), dp(44)))
-        box.addView(tv(
-            if (!loggedIn) "Nothing here yet" else if (filter.isEmpty()) "You're all caught up" else "Nothing in this category",
-            Type.TITLE, Ui.TEXT, true,
-        ).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, 0) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        box.addView(tv(
-            if (!loggedIn) "Log in to start receiving class links, deadlines and materials."
-            else "New class links, deadlines and materials will show up here.",
-            Type.LABEL, Ui.DIM,
-        ).apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        return box
+        // by prefix: "handDoneMs" (a check by hand) is not a mark
+        val marks = prefs("health").filterKeys { k -> listOf("hidden", "done", "dueDone", "notif").any { k.startsWith(it) } }
+        return "$settings:$today:$savedSig:${prefs("shorts").hashCode()}:${marks.hashCode()}"
+    }
+
+    private fun lastChecked(): String = if (p.lastRunTs == 0L) "Not checked yet." else "Last checked ${ago(p.lastRunTs)}."
+
+    /** One calm line; the logged-out and offline states have their banner above it. */
+    private fun emptyState(loggedIn: Boolean): View {
+        val words = if (!loggedIn) "Nothing here yet." else
+            (if (filter.isEmpty()) "You're all caught up." else "Nothing in this category.") + " " + lastChecked()
+        return tv(words, Type.BODY, Ui.DIM).apply { setPadding(0, dp(24), 0, dp(24)) }
     }
 
     // ------------------------------------------------------------ one notification record
-    private fun card(e: NotifyLog.Entry): View {
+    private fun row(e: NotifyLog.Entry, code: String, tint: Int, several: String = ""): View {
         // a deadline reminder is done when its task is (marked here or on Home)
         val task = Checker.reminderTaskName(e.title)
-        val done = NotifyLog.isDone(this, e.ts) || (task != null && Checker.isTaskDone(this, task))
+        val done = NotifyLog.isDone(this, e.ts) || (task != null && Checker.isTaskDone(this, task, text = e.body))
         val cat = catOf(e)
-        val col = Cat.color(cat)
         var open = e.ts == openTs
         val btns = if (e.buttons.isNotEmpty()) e.buttons else
-            Regex("""https?://[^\s"'<>)]+""").findAll(e.body).map { Pair("Open link", it.value) }.distinct().take(3).toList()
+            URL_RE.findAll(e.body).map { Pair("Open link", it.value) }.distinct().take(3).toList()
 
-        val card = SwipeCard(this) {
+        // the swipe, the "Clear" button of an opened row and the accessibility action all do this
+        val clear = {
             // hidden rather than deleted, so Undo can bring it straight back
             NotifyLog.hide(this, e.ts)
             logStamp = -1L
@@ -299,51 +352,55 @@ class NotificationsActivity : BaseActivity() {
                 render()
             }
         }
-        card.orientation = LinearLayout.VERTICAL
-        card.setPadding(dp(14), dp(14), dp(14), dp(14))
-
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val badge = FrameLayout(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.tint(Ui.TEXT, 0x14)) }
-        }
-        badge.addView(ImageView(this).apply {
-            setImageResource(Cat.icon(cat))
-            setColorFilter(Ui.DIM)
-        }, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
-        row.addView(badge, lp(dp(40), dp(40)))
-
-        val col2 = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, dp(8), 0)
-        }
-        val meta = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        meta.addView(tv(Cat.label(cat).lowercase().replaceFirstChar { it.uppercase() } + ", " + ago(NotifyLog.atOf(e)), Type.CAPTION, Ui.DIM))
-        col2.addView(meta)
-        val title = tv(unesc(e.title), Type.BODY_L, Ui.TEXT, true).apply {
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(3), 0, 0)
-        }
-        if (done) title.paintFlags = title.paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
-        col2.addView(title)
-        var body: TextView? = null
-        if (e.body.isNotEmpty()) {
-            body = tv(unesc(e.body.take(3000)), Type.LABEL, Ui.DIM).apply {
-                ellipsize = TextUtils.TruncateAt.END
-                setLinkTextColor(Ui.CYAN)
-                setPadding(0, dp(6), 0, 0)
-                Linkify.addLinks(this, Linkify.WEB_URLS)       // links inside the text open when tapped
-                movementMethod = LinkMovementMethod.getInstance()
+        val card = SwipeCard(this) { clear() }
+        val clearAction = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(v: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(v, info)
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_DISMISS, "Clear"))
             }
-            col2.addView(body)
+            override fun performAccessibilityAction(v: View, action: Int, args: Bundle?): Boolean =
+                if (action == AccessibilityNodeInfo.ACTION_DISMISS) { clear(); true } else super.performAccessibilityAction(v, action, args)
         }
-        row.addView(col2, lp(0, WRAP, 1f))
-        val unread = NotifyLog.atOf(e) > seenBefore
+        card.accessibilityDelegate = clearAction
+        card.orientation = LinearLayout.VERTICAL
+        card.setPadding(0, dp(12), 0, dp(12))
+
+        val meta = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        if (code.isNotEmpty()) meta.addView(courseTag(Shorts.display(this, code), tint), lp(WRAP, WRAP).apply { rightMargin = dp(8) })
+        if (several.isNotEmpty()) meta.addView(courseTag(several, tint), lp(WRAP, WRAP).apply { rightMargin = dp(8) })
+        val kindWord = Cat.label(cat).lowercase().replaceFirstChar { it.uppercase() }
+        meta.addView(iconText(Cat.icon(cat), "$kindWord · ${hhmm(NotifyLog.atOf(e))}", Type.CAPTION, Ui.DIM))
+        card.addView(meta)
+
+        var unread = NotifyLog.atOf(e) > seenBefore
+        // a dot and bold, so it is not told by colour alone; TalkBack says "unread"
         val dot = View(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Ui.CYAN) }
+            contentDescription = "unread"
             visibility = if (unread) View.VISIBLE else View.GONE
         }
-        row.addView(dot, lp(dp(10), dp(10)).apply { topMargin = dp(4) })
-        card.addView(row)
+        val title = tv(NotifyLog.shown(unesc(e.title)).text, Type.BODY_L, Ui.TEXT).apply {
+            ellipsize = TextUtils.TruncateAt.END
+            setTypeface(typeface, if (unread) Typeface.BOLD else Typeface.NORMAL)
+        }
+        if (done) title.paintFlags = title.paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
+        card.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, 0)
+            addView(dot, lp(dp(9), dp(9)).apply { topMargin = dp((7 * Ui.fontScale).toInt()); rightMargin = dp(8) })
+            addView(title, lp(0, WRAP, 1f))
+        })
+        var body: TextView? = null
+        val words = NotifyLog.shown(unesc(e.body.take(3000)))
+        if (e.body.isNotEmpty()) {
+            body = tv(words.text, Type.LABEL, Ui.DIM).apply {
+                ellipsize = TextUtils.TruncateAt.END
+                setLinkTextColor(Ui.CYAN)
+                setPadding(0, dp(4), 0, 0)
+                accessibilityDelegate = clearAction   // the text is its own TalkBack stop
+            }
+            card.addView(body)
+        }
 
         // link buttons: the first is always visible, the rest appear when the card is opened
         val chips = ArrayList<TextView>()
@@ -362,19 +419,17 @@ class NotificationsActivity : BaseActivity() {
             extraChips.add(Pair(if (done) "Mark as not done" else "Mark as done") {
                 if (done) {
                     NotifyLog.unmarkDone(this, e.ts)
-                    if (task != null) Checker.setTaskDone(this, task, false)
+                    if (task != null) Checker.setTaskDone(this, task, false, text = e.body)
                     logStamp = -1L; recSig = ""; render()
                 } else {
-                    AlertDialog.Builder(this, Ui.dialogTheme)
-                        .setTitle("Mark as done?")
-                        .setMessage("The title stays on the list with a line through it, so you can still find it, and you get no more reminders for this task. Nothing is deleted, and you can undo with \"Mark as not done\".")
-                        .setPositiveButton("Mark as done") { _, _ ->
-                            NotifyLog.markDone(this, e.ts)
-                            if (task != null) Checker.setTaskDone(this, task, true)
-                            logStamp = -1L; recSig = ""; render()
-                        }
-                        .setNegativeButton("Cancel", null)
-                        .show()
+                    // at once, as on Home
+                    val mark = { on: Boolean ->
+                        if (on) NotifyLog.markDone(this, e.ts) else NotifyLog.unmarkDone(this, e.ts)
+                        if (task != null) Checker.setTaskDone(this, task, on, text = e.body)
+                        logStamp = -1L; recSig = ""; render()
+                    }
+                    mark(true)
+                    undoBar("Marked as done") { mark(false) }
                 }
             })
             extraChips.add(Pair("Hide this (wrong?)") {
@@ -396,32 +451,34 @@ class NotificationsActivity : BaseActivity() {
                 }
             })
         }
-        if (btns.isNotEmpty() || extraChips.isNotEmpty()) {
-            val chipLine = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                // lines up with the title, not the category badge (40dp badge + 12dp gap)
-                setPadding(dp(52), dp(12), 0, 0)
-            }
-            for ((i, b) in btns.withIndex()) {
-                val chip = button(b.first, if (i == 0) Emphasis.SECONDARY else Emphasis.TERTIARY, Ui.CYAN) { openUrl(b.second) }
-                // a document / slides / sheet / PDF / folder / video gets its icon (Drive, OneDrive, Spectrum files)
-                FileKind.of(b.second, b.first)?.let { k ->
-                    chip.leadingIcon(k.icon)
-                    chip.contentDescription = "${b.first}, ${k.word}"
-                }
-                chips.add(chip)
-                chipLine.addView(chip, lp(WRAP, WRAP).apply { rightMargin = dp(8) })
-            }
-            for (x in extraChips) {
-                val chip = button(x.first, Emphasis.TERTIARY, Ui.CYAN) { x.second() }
-                chips.add(chip)
-                chipLine.addView(chip, lp(WRAP, WRAP).apply { rightMargin = dp(8) })
-            }
-            card.addView(HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(chipLine)
-            })
+        val clearChip = button("Clear", Emphasis.TERTIARY, Ui.CYAN) { clear() }
+        val chipLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
         }
+        val chipScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipLine)
+        }
+        for ((i, b) in btns.withIndex()) {
+            val chip = button(b.first, if (i == 0) Emphasis.SECONDARY else Emphasis.TERTIARY, Ui.CYAN) {
+                if (b.second.startsWith(Notes.REVIEW)) review(b.second.removePrefix(Notes.REVIEW).toLongOrNull() ?: 0L) else openUrl(b.second)
+            }
+            // a document / slides / sheet / PDF / folder / video gets its icon (Drive, OneDrive, Spectrum files)
+            FileKind.of(b.second, b.first)?.let { k ->
+                chip.leadingIcon(k.icon)
+                chip.contentDescription = "${b.first}, ${k.word}"
+            }
+            chips.add(chip)
+            chipLine.addView(chip, lp(WRAP, WRAP).apply { rightMargin = dp(8) })
+        }
+        for (x in extraChips) {
+            val chip = button(x.first, Emphasis.TERTIARY, Ui.CYAN) { x.second() }
+            chips.add(chip)
+            chipLine.addView(chip, lp(WRAP, WRAP).apply { rightMargin = dp(8) })
+        }
+        chipLine.addView(clearChip)
+        card.addView(chipScroll)
 
         fun applyOpen() {
             title.maxLines = if (open) Int.MAX_VALUE else 2
@@ -431,27 +488,41 @@ class NotificationsActivity : BaseActivity() {
             // links make the text spannable, which turns ellipsizing off: folded, plain text (a tap opens the card);
             // open, the links come back
             body?.let { b ->
-                val raw = b.text.toString()
                 b.movementMethod = null
-                b.text = raw
-                if (open) { Linkify.addLinks(b, Linkify.WEB_URLS); b.movementMethod = LinkMovementMethod.getInstance() }
+                b.text = words.text
+                if (open && words.links.isNotEmpty()) {
+                    b.text = SpannableString(words.text).apply {
+                        words.links.forEach { setSpan(URLSpan(it.url), it.from, it.to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                    }
+                    b.movementMethod = LinkMovementMethod.getInstance()
+                }
             }
             body?.setTextColor(if (open) Ui.TEXT else Ui.DIM)
             for ((i, c) in chips.withIndex()) c.visibility = if (i == 0 || open) View.VISIBLE else View.GONE
-            card.background = roundBg(Ui.BAR, if (open) col else Ui.BORDER, this, Radius.MD)
-            if (open) dot.visibility = View.GONE
+            clearChip.visibility = if (open) View.VISIBLE else View.GONE
+            chipScroll.visibility = if (chips.isNotEmpty() || open) View.VISIBLE else View.GONE
+            if (open && unread) {
+                unread = false
+                dot.visibility = View.GONE
+                title.setTypeface(Typeface.create(title.typeface, Typeface.NORMAL), Typeface.NORMAL)
+            }
         }
         fun toggle() {
-            TransitionManager.beginDelayedTransition(recordsBox, AutoTransition().setDuration(180))
+            if (!FloatingOli.still(this)) TransitionManager.beginDelayedTransition(recordsBox, AutoTransition().setDuration(180))
             open = !open
             applyOpen()
         }
         applyOpen()
-        card.pressRipple()
+        card.background = rippleBg(Ui.BG, Ui.BG, this, Radius.SM)
         card.setOnClickListener { toggle() }
         body?.setOnClickListener { toggle() }       // tapping plain text still expands; tapping a link opens it
         return card
     }
+
+    /** The sheet a tapped note notification opens: Home's, which also says when nothing is left to answer. */
+    private fun review(courseId: Long) = startActivity(Intent(this, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        .putExtra(MainActivity.EXTRA_NOTE, courseId))
 
     // ------------------------------------------------------------ intent from a phone notification
     private fun handleIntent(i: Intent?) {

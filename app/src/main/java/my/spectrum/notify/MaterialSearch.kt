@@ -22,13 +22,16 @@ object MaterialSearch {
         val added: Long,             // when the file was added (seconds), 0 if not known
     ) {
         internal val words: List<String> by lazy { tokens("$name $inItem $page") }
+        internal val nameWords: List<String> by lazy { tokens(name) }
     }
 
     class Hit(val entry: Entry, val score: Int, val marks: List<IntRange>)
 
+    private val WORD = Regex("""[\p{L}]+|\d+""")
+
     /** Lower-case words, split at letters / digits too ("Lab5_brief" → lab, 5, brief). */
     fun tokens(s: String): List<String> =
-        Regex("""[\p{L}]+|\d+""").findAll(s.lowercase()).map { it.value }.toList()
+        WORD.findAll(s.lowercase()).map { it.value }.toList()
 
     /** Everything searchable, from the saved materials of every course (or [onlyCourse]). */
     fun entries(ctx: Context, onlyCourse: Long = 0L): List<Entry> {
@@ -70,9 +73,8 @@ object MaterialSearch {
         val hits = ArrayList<Hit>()
         for (e in entries) {
             if (!q.all { w -> e.words.any { it.startsWith(w) } }) continue
-            val nameWords = tokens(e.name)
-            val inName = q.count { w -> nameWords.any { it.startsWith(w) } }
-            val exact = q.count { w -> nameWords.any { it == w } }
+            val inName = q.count { w -> e.nameWords.any { it.startsWith(w) } }
+            val exact = q.count { w -> e.nameWords.any { it == w } }
             hits.add(Hit(e, inName * 10 + exact * 3 + (if (e.file != null) 1 else 0), marks(e.name, q)))
         }
         // best first; among equals the newest file, then Spectrum's own order
@@ -84,7 +86,7 @@ object MaterialSearch {
     fun marks(text: String, q: List<String>): List<IntRange> {
         val low = text.lowercase()
         val out = ArrayList<IntRange>()
-        for (m in Regex("""[\p{L}]+|\d+""").findAll(low)) for (w in q) if (m.value.startsWith(w)) {
+        for (m in WORD.findAll(low)) for (w in q) if (m.value.startsWith(w)) {
             out.add(m.range.first until m.range.first + w.length); break
         }
         return out

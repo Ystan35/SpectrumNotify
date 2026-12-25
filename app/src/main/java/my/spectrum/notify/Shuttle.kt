@@ -18,6 +18,8 @@ object Shuttle {
 
     private lateinit var sp: SharedPreferences
     @Volatile private var cache: ShuttleModel.Data? = null
+    /** The timetable without your places, with the downloaded text it was chosen over (null = none downloaded). */
+    private var read: Pair<String?, ShuttleModel.Data>? = null
 
     private fun prefs(ctx: Context): SharedPreferences {
         if (!::sp.isInitialized) sp = ctx.applicationContext.getSharedPreferences("shuttle", Context.MODE_PRIVATE)
@@ -29,16 +31,33 @@ object Shuttle {
         synchronized(this) {
             cache?.let { return it }
             val app = ctx.applicationContext
-            val transit = transit(app)
-            val bundled = ShuttleModel.parse(app.assets.open("bus.json").bufferedReader().use { it.readText() }, transit)
-            // the downloaded copy wins when it is not older; a broken one counts as none
-            val stored = prefs(app).getString("json", null)?.let { s ->
-                try { ShuttleModel.parse(s, transit).takeIf { it.routes.isNotEmpty() && it.generatedAt >= bundled.generatedAt } }
-                catch (_: Exception) { null }
-            }
-            return withMine(app, stored ?: bundled).also { cache = it }
+            val text = prefs(app).getString("json", null)
+            // parsed once: saving or deleting a place of yours only adds the places again
+            val d = read?.takeIf { it.first == text }?.second ?: load(app, text).also { read = Pair(text, it) }
+            return withMine(app, d).also { cache = it }
         }
     }
+
+    /** The downloaded copy [text] wins when it is not older than the app's own; a broken one counts as none. */
+    private fun load(app: Context, text: String?): ShuttleModel.Data {
+        val transit = transit(app)
+        fun bundled() = ShuttleModel.parse(app.assets.open("bus.json").bufferedReader().use { it.readText() }, transit)
+        val stored = text?.let { s ->
+            try { ShuttleModel.parse(s, transit).takeIf { it.routes.isNotEmpty() } } catch (_: Exception) { null }
+        } ?: return bundled()
+        // the app's own file is read whole only when it is the newer one (or does not start with its date)
+        val date = bundledDate(app)
+        if (date != null) return if (stored.generatedAt >= date) stored else bundled()
+        return bundled().let { if (stored.generatedAt >= it.generatedAt) stored else it }
+    }
+
+    /** generatedAt of assets/bus.json from its first line, without reading 375 KB; null when it is not the first key. */
+    private fun bundledDate(app: Context): String? {
+        val head = CharArray(100)
+        val n = app.assets.open("bus.json").bufferedReader().use { it.read(head) }
+        return BUNDLED_DATE.find(String(head, 0, maxOf(n, 0)))?.groupValues?.get(1)
+    }
+    private val BUNDLED_DATE = Regex("""^\s*\{\s*"generatedAt"\s*:\s*"([^"\\]*)"""")
 
     /** [d] plus the places you added yourself ([MyPlaces]). */
     private fun withMine(ctx: Context, d: ShuttleModel.Data): ShuttleModel.Data {
@@ -57,23 +76,30 @@ object Shuttle {
     fun invalidate() { synchronized(this) { cache = null } }
 
     /** Downloads the current bus.json and keeps it when newer. Called from the background check; failures are quiet. */
-    fun refresh(ctx: Context) {
+    fun refresh(ctx: Context, url: String = REMOTE_URL) {
         if (!enabled(ctx)) return
         try {
-            val conn = URL(REMOTE_URL).openConnection() as HttpURLConnection
+            val conn = URL(url).openConnection() as HttpURLConnection
+            var etag: String? = null
             val text: String = try {
                 conn.connectTimeout = 15000
                 conn.readTimeout = 30000
+                prefs(ctx).getString("etag", null)?.let { conn.setRequestProperty("If-None-Match", it) }
+                // also leaves on 304: the file is the one already read
                 if (conn.responseCode !in 200..299) return
+                etag = conn.getHeaderField("ETag")
                 conn.inputStream.bufferedReader().use { it.readText() }
             } finally {
                 conn.disconnect()
             }
             val now = data(ctx)
             val fresh = ShuttleModel.parse(text, now.transit)
-            if (fresh.routes.isEmpty() || fresh.generatedAt <= now.generatedAt) return
-            prefs(ctx).edit().putString("json", text).apply()
-            synchronized(this) { cache = withMine(ctx, fresh) }
+            if (fresh.routes.isEmpty()) return
+            // saved only for a reply that parsed, newer or not; a reply without one clears it
+            val edit = prefs(ctx).edit().putString("etag", etag)
+            if (fresh.generatedAt <= now.generatedAt) return edit.apply()
+            edit.putString("json", text).apply()
+            synchronized(this) { read = Pair(text, fresh); cache = withMine(ctx, fresh) }
         } catch (_: Exception) {
         }
     }
@@ -112,8 +138,13 @@ object Shuttle {
     }
 
     /** Places sorted for pickers: stops on campus first, then the rest, by name. */
-    fun placesForPicker(ctx: Context): List<ShuttleModel.Place> =
-        data(ctx).places.values.sortedBy { it.name.lowercase(Locale.ROOT) }
+    fun placesForPicker(ctx: Context): List<ShuttleModel.Place> {
+        val d = data(ctx)
+        // sorted once for each load of the data (every picker and every key in Where to? asks)
+        picker?.let { if (it.first === d) return it.second }
+        return d.places.values.sortedBy { it.name.lowercase(Locale.ROOT) }.also { picker = Pair(d, it) }
+    }
+    @Volatile private var picker: Pair<ShuttleModel.Data, List<ShuttleModel.Place>>? = null
 
     // ------------------------------------------------------------------ your trip to a class
 
@@ -126,18 +157,21 @@ object Shuttle {
 
     /**
      * Your trip to [course]'s class starting at [startMin] on [date]: from the previous class that day (when it
-     * ends at most 3 hours before), else from your home stop. Null when there is nothing to plan: an online class,
+     * ends at most 3 hours before), else from your home stop. Null when there is nothing to plan: an online, recorded or cancelled class,
      * no teaching that day, the place of either end is not known, or no home stop is set for the first class.
      */
     fun tripFor(ctx: Context, course: String, date: LocalDate, startMin: Int): TripInfo? {
         if (!enabled(ctx)) return null
-        if (Timetable.locationOf(ctx, course).startsWith("online:")) return null
+        val ts = date.atStartOfDay(zone()).toEpochSecond() + startMin * 60L
+        if (Timetable.venueAt(ctx, course, ts).let { it == "Online" || Timetable.away(it) }) return null
         if (!AcademicCalendar.inTeaching(ctx, date)) return null
         val d = data(ctx)
         val to = placeFor(ctx, course) ?: return null
         val sem = AcademicCalendar.labelFor(ctx, date)
         val prev = Timetable.on(Timetable.all(ctx, sem), date)
             .filter { it.end <= startMin && startMin - it.end <= 180 && !it.course.equals(course, true) }
+            // you were not there for a class that was not in a room
+            .filter { s -> Timetable.venueOf(ctx, s, date).let { it != "Online" && !Timetable.away(it) } }
             .maxByOrNull { it.end }
         val from = prev?.let { placeFor(ctx, it.course) }
             ?: d.places[homeId(ctx)]

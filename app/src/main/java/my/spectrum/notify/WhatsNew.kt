@@ -13,7 +13,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 
 /**
  * What changed in each version, for the people using the app. The words are CHANGELOG.md's, bundled at build time
@@ -152,9 +151,14 @@ internal fun MainActivity.renderWhatsNew() {
     val box = whatsNewBox
     box.removeAllViews()
     // the page below scrolls past the note, so its last card is never stuck under it
-    val page = (box.parent as? android.view.ViewGroup)?.getChildAt(0) as? ScrollView
-    page?.clipToPadding = false
-    box.post { page?.setPadding(0, 0, 0, if (box.childCount > 0) box.height + dp(12) else 0) }
+    val page = scroll
+    page.clipToPadding = false
+    box.post {
+        val room = if (box.childCount > 0) box.height + dp(12) else 0
+        page.setPadding(0, 0, 0, room)
+        // "back to top" stands above the note, not on its close button
+        window.decorView.findViewWithTag<View>("toTop")?.translationY = -room.toFloat()
+    }
     val newest = pending.firstOrNull() ?: return
     // the app's colours turned round, so the note stands out from the page in both modes
     val ink = Ui.BG; val soft = Ui.tint(Ui.BG, 0xD0)
@@ -163,7 +167,7 @@ internal fun MainActivity.renderWhatsNew() {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.TOP
         setPadding(dp(14), dp(12), dp(4), dp(12))
-        background = roundBg(Ui.TEXT, Ui.TEXT, this@renderWhatsNew, Radius.LG)
+        background = roundBg(Ui.TEXT, Ui.TEXT, this@renderWhatsNew, Radius.MD)
         elevation = dp(6).toFloat()
         contentDescription = "New in ${newest.name}. ${newest.summary}"
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -202,24 +206,10 @@ internal fun MainActivity.renderWhatsNew() {
 /** The full list as a bottom sheet: each version's summary and every item, bold leads kept. */
 fun Activity.showWhatsNew(entries: List<WhatsNew.Entry>): android.app.AlertDialog {
     var dialog: android.app.AlertDialog? = null
-    val sheet = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(20), dp(18), dp(20), dp(12))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(Radius.LG).toFloat()
-            setColor(Ui.RAISED)
-            setStroke(dp(1), Ui.RAISED_BORDER)
-        }
-    }
+    val sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     sheet.addView(tv("What's new", Type.HEADLINE, Ui.TEXT, true).apply {
         if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
     })
-    // the list scrolls inside the sheet; the sheet itself stops at 70% of the screen
-    val maxH = (resources.displayMetrics.heightPixels * 0.7f).toInt()
-    val scroll = object : ScrollView(this) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST))
-    }
     val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     if (entries.isEmpty()) list.addView(tv("Nothing to show for this version.", Type.BODY, Ui.DIM).apply { setPadding(0, dp(12), 0, 0) })
     entries.forEachIndexed { i, e ->
@@ -233,19 +223,12 @@ fun Activity.showWhatsNew(entries: List<WhatsNew.Entry>): android.app.AlertDialo
             setLineSpacing(0f, 1.15f)
         })
     }
-    scroll.addView(list)
-    sheet.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    sheet.addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     val close = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
     close.addView(button("Close", Emphasis.PRIMARY) { dialog?.dismiss() })
     sheet.addView(close, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
 
-    val dlg = android.app.AlertDialog.Builder(this, Ui.dialogTheme).setView(sheet).create()
+    val dlg = showSheet(sheet)
     dialog = dlg
-    dlg.show()
-    dlg.window?.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT)
-    dlg.window?.setGravity(Gravity.BOTTOM)
-    dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
-    dlg.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-    dlg.window?.setDimAmount(0.55f)
     return dlg
 }

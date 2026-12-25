@@ -117,7 +117,7 @@ fun Activity.kindIcon(k: PlaceKind, sizeDp: Int = 32): View {
     return ImageView(this).apply {
         setImageResource(PlaceKind.icon(k)); setColorFilter(ink)
         val pad = dp(sizeDp / 5); setPadding(pad, pad, pad, pad)
-        background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(bg) }
+        background = GradientDrawable().apply { cornerRadius = dp(Radius.SM).toFloat(); setColor(bg) }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 }
@@ -138,8 +138,13 @@ object RecentPlaces {
  * "kolej 8", "kolej kediaman 8" are all "kk8").
  */
 fun placeWords(q: String): List<String> =
-    q.lowercase(Locale.ROOT).replace(Regex("""\b(?:kk|kolej(?:\s+kediaman)?)[\s\-]*(\d{1,2})\b"""), "kk$1")
-        .split(Regex("\\s+")).filter { it.isNotBlank() }
+    q.lowercase(Locale.ROOT).replace(COLLEGE_NO, "kk$1").split(SPACES).filter { it.isNotBlank() }
+
+// compiled once: matching runs these for every place at every key typed
+private val COLLEGE_NO = Regex("""\b(?:kk|kolej(?:\s+kediaman)?)[\s\-]*(\d{1,2})\b""")
+private val SPACES = Regex("\\s+")
+private val NAME_BREAK = Regex("[^a-z0-9']+")
+private val NOT_ALNUM = Regex("[^a-z0-9]")
 
 /** A station's name without the mode in front ("MRT Putrajaya Sentral" → "putrajaya sentral"), lower case. */
 private val MODE = Regex("""^(?:lrt|mrt|monorail|brt|ktm)\s+""")
@@ -156,7 +161,7 @@ fun placeRank(p: ShuttleModel.Place, words: List<String>): Int {
     val name = p.name.lowercase(Locale.ROOT)
     val bare = bareName(p)
     val akas = p.aka.map { it.lowercase(Locale.ROOT) }
-    val parts = name.split(Regex("[^a-z0-9']+")).filter { it.isNotEmpty() }
+    val parts = name.split(NAME_BREAK).filter { it.isNotEmpty() }
     return when {
         name == q || bare == q || akas.any { it == q } || p.id.lowercase(Locale.ROOT) == q -> 0
         name.startsWith(q) || bare.startsWith(q) || akas.any { it.startsWith(q) } -> 1
@@ -172,15 +177,17 @@ fun placeRank(p: ShuttleModel.Place, words: List<String>): Int {
 fun rankPlaces(all: Collection<ShuttleModel.Place>, typed: String): List<ShuttleModel.Place> {
     val words = placeWords(typed)
     if (words.isEmpty()) return emptyList()
+    // each hit's sort keys once, not at every comparison: rank, then in steps of 500 m (campus first), then name
+    class Hit(val place: ShuttleModel.Place, val rank: Int, val far: Int, val name: String)
     return all.filter { placeMatches(it, words) }
-        .sortedWith(compareBy<ShuttleModel.Place> { placeRank(it, words) }
-            .thenBy { p -> p.lat?.let { MyPlaces.metersFromUm(it, p.lng ?: 0.0) / 500 } ?: 0 }   // in steps of 500 m: campus first
-            .thenBy { it.name.lowercase(Locale.ROOT) })
+        .map { p -> Hit(p, placeRank(p, words), p.lat?.let { MyPlaces.metersFromUm(it, p.lng ?: 0.0) / 500 } ?: 0, p.name.lowercase(Locale.ROOT)) }
+        .sortedWith(compareBy<Hit> { it.rank }.thenBy { it.far }.thenBy { it.name })
+        .map { it.place }
 }
 
 /** Does every word of [q] start a word of the place's name, one of its short names, or its id ("api" finds "(API)", not "Rapid")? */
 fun placeMatches(p: ShuttleModel.Place, words: List<String>): Boolean {
-    val parts = p.name.lowercase(Locale.ROOT).split(Regex("[^a-z0-9']+")).filter { it.isNotEmpty() }
+    val parts = p.name.lowercase(Locale.ROOT).split(NAME_BREAK).filter { it.isNotEmpty() }
     val akas = p.aka.flatMap { it.lowercase(Locale.ROOT).split(" ") }
     val line = p.line.lowercase(Locale.ROOT).split(" ")
     if (words.all { w -> parts.any { it.startsWith(w) } || akas.any { it.startsWith(w) } || line.any { it.startsWith(w) } ||
@@ -190,8 +197,8 @@ fun placeMatches(p: ShuttleModel.Place, words: List<String>): Boolean {
     val joined = words.joinToString("")
     val names = (listOf(p.name) + p.aka).map { it.lowercase(Locale.ROOT) }
     return names.any { n ->
-        val flat = n.replace(Regex("[^a-z0-9]"), "")
-        val wordsOf = n.split(Regex("[^a-z0-9']+")).filter { it.isNotEmpty() }
+        val flat = n.replace(NOT_ALNUM, "")
+        val wordsOf = n.split(NAME_BREAK).filter { it.isNotEmpty() }
         // from the start of a word of the name, ignoring the spaces
         wordsOf.indices.any { i -> wordsOf.drop(i).joinToString("").startsWith(joined) } || (words.size == 1 && flat.startsWith(joined))
     }
@@ -316,11 +323,10 @@ fun Activity.placeField(
         firstHit = hits.firstOrNull()?.id
         // the group with the best match first ("KL Sentral": the stations, not UM Central's Rapid KL code KL1109);
         // groups that match as well keep their usual order
-        val wordsQ = placeWords(q)
-        val kinds = PlaceKind.entries.sortedBy { k -> hits.filter { PlaceKind.of(it) == k }.minOfOrNull { placeRank(it, wordsQ) } ?: 9 }
+        val byKind = hits.groupBy { PlaceKind.of(it) }
+        val kinds = PlaceKind.entries.sortedBy { k -> byKind[k]?.minOf { placeRank(it, words) } ?: 9 }
         for (k in kinds) {
-            val inK = hits.filter { PlaceKind.of(it) == k }
-            if (inK.isEmpty()) continue
+            val inK = byKind[k] ?: continue
             head(k.head)
             // long groups (Rapid KL has many stops) show a few, then the rest on request
             val cap = if (k == PlaceKind.RAPID || k == PlaceKind.UM_STOP) 4 else 6

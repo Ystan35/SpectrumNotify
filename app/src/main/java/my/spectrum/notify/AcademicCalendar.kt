@@ -41,15 +41,20 @@ object AcademicCalendar {
      * 19–25 Apr, UM iFest 08–11 Jun no T&L), revision 14–20 Jun, exams 21.06–04.07, break to 25 Jul.
      * Special: lectures 19.07–05.09.2027, exam 06–12 Sep, break to 19 Sep.
      */
-    fun bundled(): List<Dates> = listOf(
-        Dates("2026/27 Sem 1", d("2026-10-05"), d("2027-01-17"), d("2026-11-30"), d("2026-12-06"),
-            d("2027-01-25"), d("2027-02-04"), d("2027-02-28")),
-        Dates("2026/27 Sem 2", d("2027-03-01"), d("2027-06-13"), d("2027-04-19"), d("2027-04-25"),
-            d("2027-06-21"), d("2027-07-04"), d("2027-07-25"),
-            extraBreaks = listOf(Pair(d("2027-06-08"), d("2027-06-11")))),
-        Dates("2026/27 Special", d("2027-07-19"), d("2027-09-05"), null, null,
-            d("2027-09-06"), d("2027-09-12"), d("2027-09-19")),
-    )
+    fun bundled(): List<Dates> = BUNDLED
+
+    // lazy: built once, after [F]; it was rebuilt on almost every class lookup
+    private val BUNDLED: List<Dates> by lazy {
+        listOf(
+            Dates("2026/27 Sem 1", d("2026-10-05"), d("2027-01-17"), d("2026-11-30"), d("2026-12-06"),
+                d("2027-01-25"), d("2027-02-04"), d("2027-02-28")),
+            Dates("2026/27 Sem 2", d("2027-03-01"), d("2027-06-13"), d("2027-04-19"), d("2027-04-25"),
+                d("2027-06-21"), d("2027-07-04"), d("2027-07-25"),
+                extraBreaks = listOf(Pair(d("2027-06-08"), d("2027-06-11")))),
+            Dates("2026/27 Special", d("2027-07-19"), d("2027-09-05"), null, null,
+                d("2027-09-06"), d("2027-09-12"), d("2027-09-19")),
+        )
+    }
 
     /** Kept for callers that want the single bundled default (the first semester). */
     fun defaults(): Dates = bundled().first()

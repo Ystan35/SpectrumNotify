@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -18,7 +19,7 @@ import java.util.Locale
 /**
  * Month-grid calendar (replaces the flat Events list, per user decision):
  * month header with ‹ ›, 7-column day cells with markers, tap a day → its timeline under the grid.
- * Markers: theme dot = user event, red dot = academic date (exam/break).
+ * Markers as on the rail: a round dot for classes, a diamond for your events. The chosen day is filled.
  */
 object MonthGridView {
 
@@ -42,7 +43,7 @@ object MonthGridView {
     private var keptAt = 0L
 
     /** Renders the whole month view into [box]. [onChanged] after edits; [onClass] when a class in the day timeline is tapped. */
-    fun render(activity: Activity, box: LinearLayout, onClass: ((Slot) -> Unit)? = null, onChanged: () -> Unit) {
+    fun render(activity: Activity, box: LinearLayout, onClass: ((Slot, LocalDate) -> Unit)? = null, onChanged: () -> Unit) {
         val dp = { n: Int -> (n * activity.resources.displayMetrics.density).toInt() }
         val fresh = System.currentTimeMillis() - keptAt < 30 * 60 * 1000L
         var month: YearMonth = (if (fresh) keptMonth else null) ?: YearMonth.now(zone())
@@ -97,10 +98,7 @@ object MonthGridView {
                     gravity = Gravity.CENTER
                     setPadding(dp(12), 0, dp(12), 0)
                     contentDescription = desc
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        shape = android.graphics.drawable.GradientDrawable.OVAL
-                        setStroke(activity.outline(), Ui.BORDER)
-                    }
+                    background = rippleBg(Ui.BG, Ui.BORDER, activity, Radius.SM)
                     setOnClickListener { onClick() }
                 }
             head.addView(arrowBtn("‹", "Previous month") { showMonth(month.minusMonths(1)) })
@@ -112,15 +110,15 @@ object MonthGridView {
                 isClickable = true
                 contentDescription = "Choose month"
                 minHeight = dp(Ui.touch(48))   // was 30dp tall (A4)
-                background = rippleBg(Ui.BAR, 0, activity, Radius.MD)
+                background = rippleBg(Ui.BAR, 0, activity, Radius.SM)
                 setPadding(dp(8), dp(4), dp(8), dp(4))
                 setOnClickListener {
-                    android.app.DatePickerDialog(activity, { _, y, m, d ->
-                        selected = LocalDate.of(y, m + 1, d)
-                        showMonth(YearMonth.of(y, m + 1))
-                    }, selected.year, selected.monthValue - 1, selected.dayOfMonth).show()
+                    activity.datePicker(selected) {
+                        selected = it
+                        showMonth(YearMonth.from(it))
+                    }.show()
                 }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(8); rightMargin = dp(8) })
             head.addView(arrowBtn("›", "Next month") { showMonth(month.plusMonths(1)) })
             holder.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -167,30 +165,37 @@ object MonthGridView {
                     background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = dp(Radius.SM).toFloat()
                         when {
-                            isSel -> setColor(Ui.tint(Ui.CYAN, 0x30))
+                            isSel -> setColor(Ui.SIGNAL)
                             hasAnything -> setColor(Ui.tint(Ui.CYAN, 0x14))
                             else -> setColor(0x00000000)
                         }
-                        setStroke(dp(1), if (isToday) Ui.CYAN else 0x00000000)
+                        setStroke(dp(2), if (isToday) Ui.CYAN else 0x00000000)
                     }
                     isClickable = true
-                    contentDescription = "Day $dayNum ${month.format(DateTimeFormatter.ofPattern("MMMM yyyy"))}" +
+                    contentDescription = date.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy")) +
                         (if (hasClasses) ", has classes" else "") +
-                        (if (hasEvents) ", has events" else "")
+                        (if (hasEvents) ", has events" else "") + (if (isToday) ", today" else "") + (if (isSel) ", selected" else "")
                     // the day's timeline shows under the grid; no popup repeating it
                     setOnClickListener { selected = date; redraw() }
+                    accessibilityDelegate = object : View.AccessibilityDelegate() {
+                        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                            super.onInitializeAccessibilityNodeInfo(host, info)
+                            info.className = android.widget.Button::class.java.name
+                        }
+                    }
                 }
                 cellBox.addView(TextView(activity).apply {
                     text = dayNum.toString()
                     textSize = Type.LABEL * Ui.fontScale
-                    setTextColor(if (isSel) Ui.TEXT else if (date.isBefore(LocalDate.now(zone()))) Ui.DIM else Ui.TEXT)
+                    setTextColor(if (isSel) onFill(Ui.SIGNAL) else if (date.isBefore(LocalDate.now(zone()))) Ui.DIM else Ui.TEXT)
                     setTypeface(typeface, if (isToday || isSel) Typeface.BOLD else Typeface.NORMAL)
                     gravity = Gravity.CENTER
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                // marker row: orange dot = classes that day, cyan dot = events; plain days have none
+                // marker row: a round dot = classes that day, a diamond = events; plain days have none
                 val dots = LinearLayout(activity).apply { gravity = Gravity.CENTER }
-                if (hasClasses) dots.addView(dot(activity, Ui.ORANGE))
-                if (hasEvents) dots.addView(dot(activity, Ui.CYAN))
+                if (hasClasses) dots.addView(dot(activity, if (isSel) onFill(Ui.SIGNAL) else Ui.CYAN), LinearLayout.LayoutParams(dp(6), dp(6)))
+                if (hasEvents) dots.addView(dot(activity, if (isSel) onFill(Ui.SIGNAL) else Ui.PURPLE, diamond = true),
+                    LinearLayout.LayoutParams(dp(5), dp(5)).apply { leftMargin = dp(4) })
                 if (dots.childCount > 0) cellBox.addView(dots, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
                 else cellBox.addView(View(activity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)))
                 cell.addView(cellBox, LinearLayout.LayoutParams(0, dp(Ui.touch(48)), 1f))
@@ -221,10 +226,12 @@ object MonthGridView {
         redraw()
     }
 
-    private fun dot(activity: Activity, color: Int): View =
+    private fun dot(activity: Activity, color: Int, diamond: Boolean = false): View =
         View(activity).apply {
+            if (diamond) rotation = 45f
             background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color)
+                if (!diamond) shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(color)
             }
         }
 
@@ -235,13 +242,13 @@ object MonthGridView {
         date: LocalDate,
         events: List<Events.Event>,
         onChanged: () -> Unit,
-        onClass: ((Slot) -> Unit)?,
+        onClass: ((Slot, LocalDate) -> Unit)?,
         redraw: () -> Unit,
     ) {
         val dp = { n: Int -> (n * activity.resources.displayMetrics.density).toInt() }
 
         AcademicCalendar.describe(activity, date)?.let {
-            box.label(it, Type.LABEL, Ui.ORANGE, 6).setTypeface(null, Typeface.BOLD)
+            box.label(it, Type.LABEL, Ui.YELLOW, 6).bold()
         }
 
         // classes (only inside teaching weeks: holiday mode) and your events on one timeline
@@ -251,7 +258,7 @@ object MonthGridView {
             box.addView(DayTimeline.build(
                 activity, date, slots, events,
                 onEvent = { e -> EventsUi.open(activity, e, { onChanged(); redraw() }) },
-                onClass = onClass,
+                onClass = onClass?.let { open -> { s: Slot -> open(s, date) } },
             ), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         } else if (inTeaching) {
             box.label("Nothing on this day.", Type.LABEL, Ui.DIM, 6)

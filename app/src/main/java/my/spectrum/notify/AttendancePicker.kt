@@ -27,7 +27,7 @@ object AttendancePicker {
     /** From a Courses card: asks Lectures / Tutorials first when the course has both, then the list. */
     fun openForCourse(a: Activity, course: String, cid: Long, onDone: () -> Unit) {
         if (!hasBothKinds(a, course)) return open(a, course, cid, "", onDone)
-        AlertDialog.Builder(a, Ui.dialogTheme)
+        a.appDialog()
             .setTitle("Attendance link for $course")
             .setItems(arrayOf(
                 "Lectures: " + label(a, course, cid, "lec"),
@@ -69,7 +69,7 @@ object AttendancePicker {
         val sel = if (chosen.isEmpty()) 0 else cands.indexOfFirst { it.second == chosen }.let { if (it >= 0) it + 1 else items.size - 1 }
         val both = kind.isNotEmpty()
         val title = "Attendance for $course" + if (both) ", ${kindName(kind).lowercase()}" else ""
-        AlertDialog.Builder(a, Ui.dialogTheme)
+        a.appDialog()
             .setTitle(title)
             .apply {
                 if (cands.isNotEmpty()) setCustomTitle(LinearLayout(a).apply {
@@ -105,7 +105,7 @@ object AttendancePicker {
         val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(a.dp(24), a.dp(8), a.dp(24), 0) }
         val f: EditText = col.field(current, "https://…/mod/attendance/view.php?id=…")
         f.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        val d = AlertDialog.Builder(a, Ui.dialogTheme)
+        val d = a.appDialog()
             .setTitle("Paste the attendance link")
             .setView(col)
             .setPositiveButton("Save", null)

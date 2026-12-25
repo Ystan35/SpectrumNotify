@@ -32,7 +32,8 @@ class TripActivity : BaseActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
-            Thread { LiveBuses.refresh(); handler.post { render() } }.start()
+            val live = TripTracker.needsLive(TripTracker.trip(this@TripActivity, Shuttle.data(this@TripActivity)))
+            Thread { if (live) LiveBuses.refresh(); handler.post { render() } }.start()
             handler.postDelayed(this, 15_000)
         }
     }
@@ -83,7 +84,7 @@ class TripActivity : BaseActivity() {
 
     private fun showFollow() {
         followBtn.text = if (follow) "Following you" else "Follow me"
-        followBtn.background = roundBg(if (follow) Ui.CYAN else Ui.RAISED, Ui.CYAN, this, Radius.LG)
+        followBtn.background = roundBg(if (follow) Ui.CYAN else Ui.RAISED, Ui.CYAN, this, Radius.SM)
         followBtn.setTextColor(if (follow) onFill(Ui.CYAN) else Ui.TEXT)
         followBtn.contentDescription = if (follow) "Following you on the map. Tap to stop." else "Follow me on the map"
     }
@@ -109,7 +110,7 @@ class TripActivity : BaseActivity() {
         // what to do now, big
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(16))
-            background = roundBg(Ui.tint(Ui.CYAN, 0x22), Ui.CYAN, this@TripActivity, Radius.LG)
+            background = roundBg(Ui.tint(Ui.CYAN, 0x22), Ui.CYAN, this@TripActivity, Radius.MD)
         }
         if (s.live) card.addView(iconText(R.drawable.ic_dot, "Live", Type.LABEL, if (Ui.dark) 0xFF7DDC9C.toInt() else 0xFF0B6B2A.toInt(), true).apply { compoundDrawablePadding = dp(4) })
         card.addView(tv(s.title, Type.HEADLINE, Ui.TEXT, true).apply { setPadding(0, dp(2), 0, 0); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
@@ -176,7 +177,7 @@ class TripActivity : BaseActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), dp(8), dp(10), dp(8)); minimumHeight = dp(Ui.touch(48))
-                background = if (on) roundBg(Ui.tint(Ui.CYAN, 0x22), Ui.CYAN, this@TripActivity, Radius.MD) else null
+                background = if (on) pickedBg(true) else null
             }
             row.addView(tv("${i + 1}", Type.CAPTION, if (i < s.leg) Ui.DIM else Ui.TEXT, true).apply {
                 gravity = Gravity.CENTER

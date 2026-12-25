@@ -34,8 +34,6 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
           restore-keys: robolectric-
-      - name: Placeholder Firebase config (no secret needed; an APK built with it gets no push messages)
-        run: cp tools/ci/google-services.placeholder.json app/google-services.json
       - name: Unit tests, debug and release APKs
         run: |
           chmod +x gradlew
@@ -86,8 +84,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Placeholder Firebase config
-        run: cp tools/ci/google-services.placeholder.json app/google-services.json
       # only what ships in the APK: build tools (Android Gradle plugin, its netty etc.) never reach a phone
       - uses: gradle/actions/dependency-submission@v4
         with:

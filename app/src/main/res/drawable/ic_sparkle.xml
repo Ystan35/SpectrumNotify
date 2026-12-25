@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AI assistant: a large and a small four-point sparkle -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10,4 C10.8,9.2 12.8,11.2 18,12 C12.8,12.8 10.8,14.8 10,20 C9.2,14.8 7.2,12.8 2,12 C7.2,11.2 9.2,9.2 10,4 Z M18.5,2 C18.9,4.4 19.6,5.1 22,5.5 C19.6,5.9 18.9,6.6 18.5,9 C18.1,6.6 17.4,5.9 15,5.5 C17.4,5.1 18.1,4.4 18.5,2 Z" />
+</vector>

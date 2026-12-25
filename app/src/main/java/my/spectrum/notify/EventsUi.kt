@@ -32,7 +32,7 @@ object EventsUi {
      */
     fun render(activity: Activity, box: LinearLayout, onChanged: () -> Unit) {
         val dp = { n: Int -> (n * activity.resources.displayMetrics.density).toInt() }
-        box.label("Your events", Type.BODY_L, Ui.TEXT, 20).setTypeface(null, Typeface.BOLD)
+        box.label("Your events", Type.BODY_L, Ui.TEXT, 20).bold()
         val now = java.time.LocalDateTime.now(zone())
         val today = now.toLocalDate()
         val rows = ArrayList<Triple<Events.Event, LocalDate, Int>>() // event, occurrence date, minutes
@@ -133,15 +133,11 @@ object EventsUi {
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(10), dp(24), 0) }
 
         fun field(hintText: String, value: String, single: Boolean = true): EditText =
-            EditText(activity).apply {
+            activity.editText().apply {
                 setText(value); hint = hintText
-                textSize = Type.BODY * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM)
                 setSingleLine(single)
-                minimumHeight = dp(Ui.touch(48))   // A7
-                background = roundBg(Ui.BAR, Ui.BORDER, activity, Radius.SM)
-                setPadding(dp(10), dp(9), dp(10), dp(9))
             }
-        fun lbl(t: String) { col.label(t, Type.LABEL, Ui.TEXT, 12).setTypeface(null, Typeface.BOLD) }
+        fun lbl(t: String) { col.label(t, Type.LABEL, Ui.TEXT, 12).bold() }
 
         val titleF = field("e.g. Presentation, study group", existing?.title ?: "")
         lbl("Title"); col.addView(titleFieldRow(activity, titleF))
@@ -157,15 +153,14 @@ object EventsUi {
         lateinit var dateBtn: Button
         lbl("Date")
         dateBtn = col.btn(dateLabel(date)) {
-            val parts = date.toString().split("-").map { it.toInt() }
-            android.app.DatePickerDialog(activity, { _, y, m, d ->
-                date = LocalDate.of(y, m + 1, d)
+            activity.datePicker(date) {
+                date = it
                 dateBtn.text = dateLabel(date)
                 // the last day moves with the first, so the length stays the same
                 if (endDate != null) endDate = date.plusDays(length)
                 drawEnd()
                 redrawUntil()
-            }, parts[0], parts[1] - 1, parts[2]).show()
+            }.show()
         }
         dateBtn.asField(activity)
 
@@ -180,7 +175,7 @@ object EventsUi {
         val times = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; visibility = if (allDay) View.GONE else View.VISIBLE }
         lateinit var drawReminders: () -> Unit
         val reminders = LinkedHashSet<Int>().apply { addAll(existing?.reminders ?: listOf(30)) }
-        col.addView(android.widget.Switch(activity).apply {
+        col.addView(activity.appSwitch().apply {
             text = "All day"; setTextColor(Ui.TEXT); textSize = Type.BODY_L * Ui.fontScale
             minHeight = dp(Ui.touch(48)); isChecked = allDay
             setOnCheckedChangeListener { _, on ->
@@ -199,15 +194,14 @@ object EventsUi {
         val endBox = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         col.addView(endBox)
         lateinit var endBtn: Button
-        endBox.label("Last day", Type.LABEL, Ui.TEXT, 12).setTypeface(null, Typeface.BOLD)
+        endBox.label("Last day", Type.LABEL, Ui.TEXT, 12).bold()
         endBtn = endBox.btn("") {
             val cur = endDate ?: date
-            android.app.DatePickerDialog(activity, { _, y, m, d ->
-                val picked = LocalDate.of(y, m + 1, d)
+            activity.datePicker(cur) { picked ->
                 endDate = picked.takeIf { it.isAfter(date) }
                 length = endDate?.let { java.time.temporal.ChronoUnit.DAYS.between(date, it) } ?: 0L
                 drawEnd()
-            }, cur.year, cur.monthValue - 1, cur.dayOfMonth).apply { datePicker.minDate = date.atStartOfDay(zone()).toInstant().toEpochMilli() }.show()
+            }.apply { datePicker.minDate = date.atStartOfDay(zone()).toInstant().toEpochMilli() }.show()
         }
         endBtn.asField(activity)
         drawEnd = {
@@ -218,7 +212,7 @@ object EventsUi {
         drawEnd()
         for ((name, f) in listOf("Starts" to startF, "Ends" to endF)) {
             val half = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            half.label(name, Type.LABEL, Ui.TEXT, 12).setTypeface(null, Typeface.BOLD)
+            half.label(name, Type.LABEL, Ui.TEXT, 12).bold()
             half.addView(f.view)
             times.addView(half, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (name == "Ends") leftMargin = dp(10) })
         }
@@ -246,16 +240,16 @@ object EventsUi {
             drawUntil()
         }
         col.addView(untilBox)
-        untilBox.label("Until", Type.LABEL, Ui.TEXT, 12).setTypeface(null, Typeface.BOLD)
+        untilBox.label("Until", Type.LABEL, Ui.TEXT, 12).bold()
         untilBtn = untilBox.btn("") {
             val cur = until ?: semesterEnd(date) ?: date.plusWeeks(14)
-            android.app.DatePickerDialog(activity, { _, y, m, d ->
-                until = LocalDate.of(y, m + 1, d); untilChosen = true; drawUntil()
-            }, cur.year, cur.monthValue - 1, cur.dayOfMonth).apply { datePicker.minDate = date.atStartOfDay(zone()).toInstant().toEpochMilli() }.show()
+            activity.datePicker(cur) {
+                until = it; untilChosen = true; drawUntil()
+            }.apply { datePicker.minDate = date.atStartOfDay(zone()).toInstant().toEpochMilli() }.show()
         }
         untilBtn.asField(activity)
         noEnd = untilBox.label("Repeat with no end", Type.LABEL, Ui.CYAN, 6).apply {
-            setTypeface(null, Typeface.BOLD); minHeight = dp(Ui.touch(48)); gravity = Gravity.CENTER_VERTICAL; isClickable = true
+            setTypeface(typeface, Typeface.BOLD); minHeight = dp(Ui.touch(48)); gravity = Gravity.CENTER_VERTICAL; isClickable = true
             setOnClickListener { until = null; untilChosen = true; drawUntil() }
         }
         drawUntil()
@@ -305,13 +299,34 @@ object EventsUi {
         val noteF = field("What to bring, where to go…", existing?.note ?: "", single = false)
         noteF.setSingleLine(false); noteF.minLines = 2
         col.addView(noteF)
+        // where it is; Directions opens the shuttle planner to it when it is a place on the map
+        lbl("Place")
+        val placeF = field("Building or room, like FSKTM block B", existing?.place ?: "")
+        col.addView(placeF)
+        val dirBtn = col.btn("Directions") {
+            Assistant.placeOf(activity, placeF.text.toString())?.let { to ->
+                activity.startActivity(android.content.Intent(activity, ShuttleActivity::class.java)
+                    .putExtra(ShuttleActivity.EXTRA_TO, to.id).putExtra(ShuttleActivity.EXTRA_FROM, ShuttleActivity.ME))
+            }
+        }
+        fun drawDir() { dirBtn.visibility = if (Shuttle.enabled(activity) && Assistant.placeOf(activity, placeF.text.toString()) != null) View.VISIBLE else View.GONE }
+        // the shuttle data is read off the main thread, ready for the first key
+        if (Shuttle.enabled(activity)) Thread { try { Shuttle.data(activity) } catch (_: Exception) { } }.start()
+        drawDir()
+        // matched at a pause in typing, not at every key
+        val later = Runnable { drawDir() }
+        placeF.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) { placeF.removeCallbacks(later); placeF.postDelayed(later, 300) }
+            override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+            override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+        })
 
         val scroll = android.widget.ScrollView(activity).apply { addView(col) }
         scroll.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             (activity.resources.displayMetrics.heightPixels * 0.6).toInt().coerceAtLeast(dp(200)),
         )
-        val dialog = AlertDialog.Builder(activity, Ui.dialogTheme)
+        val dialog = activity.appDialog()
             .setTitle(if (existing == null) "Add an event" else "Edit event")
             .setView(scroll)
             .setPositiveButton("Save", null)
@@ -333,6 +348,7 @@ object EventsUi {
                             date, if (allDay) 0 else st, if (allDay) DAY else en, repeat, reminders.sorted(), allDay, colour,
                             endDate.takeIf { allDay }, existing?.calendarId,
                             until = until.takeIf { repeat == Events.REPEAT_WEEKLY },
+                            place = placeF.text.toString().trim(),
                         ))
                         Toast.makeText(activity, "Event saved.", Toast.LENGTH_SHORT).show()
                         dialog.dismiss()
@@ -344,7 +360,7 @@ object EventsUi {
                         val hit = if (allDay || !teaching) emptyList()
                             else Timetable.clashes(Timetable.all(activity).filter { it.occursOn(date) }, setOf(date.dayOfWeek.value), st, en)
                         if (hit.isEmpty()) save()
-                        else AlertDialog.Builder(activity, Ui.dialogTheme)
+                        else activity.appDialog()
                             .setTitle("Clashes with a class")
                             .setMessage("At the same time as " + hit.take(3).joinToString("; ") { Timetable.clashText(it) } + ".")
                             .setPositiveButton("Change time", null)
@@ -353,7 +369,7 @@ object EventsUi {
                     }
                     // a one-off event that is already over would be saved where you never see it (no list, no reminder): ask first
                     if (repeat == Events.REPEAT_NONE && isOver(date, if (allDay) endDate ?: date else date, if (allDay) DAY else en, java.time.LocalDateTime.now(zone()))) {
-                        AlertDialog.Builder(activity, Ui.dialogTheme)
+                        activity.appDialog()
                             .setTitle("This time has passed")
                             .setMessage("The event is already over, so it will not show in your events or remind you. Change the date, or save it anyway.")
                             .setPositiveButton("Change date", null)
@@ -364,7 +380,7 @@ object EventsUi {
             }
         }
         if (existing != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            AlertDialog.Builder(activity, Ui.dialogTheme)
+            activity.appDialog()
                 .setTitle("Delete this event?")
                 .setMessage("“${existing.title}”" + (if (existing.repeat == Events.REPEAT_WEEKLY) " and all its weekly repeats" else "") + " will be removed.")
                 .setPositiveButton("Delete") { _, _ ->
@@ -384,7 +400,7 @@ object EventsUi {
         val leads = ClockAlarm.usableLeads(e, day, java.time.ZonedDateTime.now(zone()))
         if (leads.isEmpty()) { Toast.makeText(activity, "Too late for an alarm: it has started.", Toast.LENGTH_LONG).show(); return }
         fun ring(lead: Int) = Math.floorMod(e.remindFrom() - lead, DAY)
-        AlertDialog.Builder(activity, Ui.dialogTheme)
+        activity.appDialog()
             .setTitle("Alarm for “${e.title}”")
             .setItems(leads.map {
                 (if (it == 0) (if (e.allDay) "On the day" else "At the start") else "${Events.remindLabel(it)} before") + ": rings at the next " + fmt(ring(it))
@@ -404,15 +420,13 @@ object EventsUi {
         val units = (if (allDay) emptyList() else listOf("minutes" to 1, "hours" to 60)) + listOf("days" to DAY, "weeks" to 7 * DAY)
         var unit = units.indexOfFirst { it.first == "days" }
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
-        val number = EditText(activity).apply {
+        val number = activity.editText().apply {
             hint = "How many"; inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            textSize = Type.BODY_L * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM); setSingleLine()
-            background = roundBg(Ui.BAR, Ui.BORDER, activity, Radius.SM)
-            setPadding(dp(12), dp(10), dp(12), dp(10)); minimumHeight = dp(Ui.touch(48))
+            setSingleLine()
         }
         col.addView(number, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         col.chips(units.map { it.first }, setOf(unit), false) { sel -> unit = sel.firstOrNull() ?: unit }
-        val d = AlertDialog.Builder(activity, Ui.dialogTheme)
+        val d = activity.appDialog()
             .setTitle("Remind me before")
             .setView(col)
             .setPositiveButton("Add", null)
@@ -442,6 +456,7 @@ object EventsUi {
     /** A date button drawn as an input box (like the time fields): it holds a value you can change, it is not an action. */
     private fun Button.asField(activity: Activity) {
         background = rippleBg(Ui.BAR, Ui.BORDER_STRONG, activity, Radius.SM)
+        foreground = null
         setTextColor(Ui.TEXT)
         setTypeface(Typeface.create(typeface, Typeface.NORMAL))
         textSize = Type.BODY_L * Ui.fontScale

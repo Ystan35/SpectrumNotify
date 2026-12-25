@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +22,8 @@ class CoursesActivity : BaseActivity() {
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         /** A course code: this screen becomes that course's page, with everything about the course in one place. */
         const val EXTRA_CODE = "code"
+        /** The course's Spectrum id, where the opener knows it: a retaken course has the same code twice. */
+        const val EXTRA_ID = "id"
     }
 
     private lateinit var box: LinearLayout
@@ -31,7 +32,7 @@ class CoursesActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         box = only?.let { screen(Shorts.display(this, it)) }
-            ?: screen("Courses", navTo = CoursesActivity::class.java, onRefresh = { Scheduler.pollNow(this) })
+            ?: screen("Courses", navTo = CoursesActivity::class.java, onRefresh = {})
     }
 
     override fun onResume() {
@@ -39,6 +40,7 @@ class CoursesActivity : BaseActivity() {
         recreateIfLookChanged()
         render()
         ticker.run()
+        redrawWhenChanged(::stateSig) { render() }
     }
 
     override fun onPause() {
@@ -62,21 +64,35 @@ class CoursesActivity : BaseActivity() {
     /** The course page's links: web pages in the in-app browser tab, Join class in the meeting app (R12). */
     private fun open(url: String) = openLink(url)
 
-    /** Card order while this screen is open: a card stays put when its Occ changes, instead of jumping out of view. */
+    /** The list's order while this screen is open: sorted once, so a row never moves under your finger. */
     private val order = LinkedHashMap<String, Int>()
+    /** Keeps each row's class line current, in place. */
+    private val rowTicks = ArrayList<(Long) -> Unit>()
+
+    /** The data; on a course page also which classes have started or gone (its "Now" and "Next" marks). */
+    private fun stateSig(): String {
+        if (only == null) return dataSig()
+        val now = System.currentTimeMillis() / 1000
+        // the course page also shows your work, late tasks and marks
+        val work = listOf("work", "marks").map { getSharedPreferences(it, MODE_PRIVATE).all.hashCode() }
+        val late = State.readOnly(this).j.optJSONArray("overdue")?.toString().hashCode()
+        return dataSig() + "$work$late" + Checker.classes(this).filter { it.end > now }.joinToString { "${it.start}${it.start <= now}" }
+    }
 
     private fun render() {
+        draw()
+        markDrawn()
+    }
+
+    private fun draw() {
         val fresh = Courses.all(this)
         only?.let { code -> renderCourse(code, fresh); return }
-        for (c in fresh) if (c.code !in order) order[c.code] = order.size
-        val list = fresh.sortedBy { order[it.code] }
-        // read once for the whole page: state.json is large, and every read parses all of it
-        val st = State.readOnly(this)   // never written here
-        val learned = Groups.learnedPerCourse(this, st)
         box.removeAllViews()
-        if (list.isEmpty()) {
+        rowTicks.clear()
+        countdownTick = { val t = System.currentTimeMillis() / 1000; rowTicks.forEach { it(t) } }
+        if (fresh.isEmpty()) {
             val loggedIn = Prefs(this).loggedIn
-            box.label("No courses yet", Type.HEADLINE, Ui.TEXT, 24).setTypeface(null, Typeface.BOLD)
+            box.label("No courses yet", Type.HEADLINE, Ui.TEXT, 24).bold()
             box.label(
                 if (loggedIn) "Your courses appear after the next check of Spectrum."
                 else "Log in first, then your courses are listed here.",
@@ -84,16 +100,23 @@ class CoursesActivity : BaseActivity() {
             )
             if (loggedIn) {
                 box.btn("Check Spectrum now") {
-                    Scheduler.pollNow(this)
-                    Toast.makeText(this, "Checking Spectrum...", Toast.LENGTH_SHORT).show()
+                    checkNow()
                 }
             } else {
-                box.btn("Log in") { startActivity(Intent(this, AccountActivity::class.java)) }
+                box.btn("Log in") { startActivity(Intent(this, LoginWebActivity::class.java)) }
             }
             return
         }
-        val colours = Timetable.colours(this, list.map { it.code }.toSet())
+        // read once for the whole page: state.json is large, and every read parses all of it
+        val st = State.readOnly(this)   // never written here
+        val learned = Groups.learnedPerCourse(this, st)
+        val colours = Timetable.colours(this, fresh.map { it.code }.toSet())
         val ov = try { Checker.overview(this) } catch (_: Exception) { Checker.Overview(emptyList(), emptyList()) }
+        fun nextOf(c: Courses.Course) = ov.classes.firstOrNull { it.code.equals(c.code, true) }
+        // the next class first, then by name; courses that turn up later go to the end
+        fresh.filter { it.code !in order }.sortedWith(compareBy<Courses.Course>({ nextOf(it)?.start ?: Long.MAX_VALUE }, { nameOf(it) }))
+            .forEach { order[it.code] = order.size }
+        val list = fresh.sortedBy { order[it.code] }
         // search every course's files (R7): opens Materials with the box focused
         box.addView(iconText(R.drawable.ic_search, "Search your course files", Type.BODY, Ui.DIM).apply {
             minHeight = dp(Ui.touch(48))
@@ -103,128 +126,152 @@ class CoursesActivity : BaseActivity() {
             isClickable = true
             contentDescription = "Search your course files"
             setOnClickListener { startActivity(Intent(this@CoursesActivity, MaterialsActivity::class.java).putExtra(MaterialsActivity.EXTRA_SEARCH, true)) }
-        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
-        box.label("${list.size} course" + (if (list.size == 1) "" else "s"), Type.BODY, Ui.DIM, 8)
-        // page actions: two equal SECONDARY buttons, then a quiet text action (none outshouts the courses)
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); bottomMargin = dp(4) })
+        list.forEachIndexed { i, c ->
+            if (i > 0) box.addView(divider(), LinearLayout.LayoutParams(MATCH, dp(1)))
+            box.addView(row(c, colours[c.code] ?: Ui.CYAN, learned[c.code.uppercase()] ?: emptyList(), ov, Checker.classes(this)).apply {
+                if (i == 0) tag = "guide:course"
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        box.addView(divider(), LinearLayout.LayoutParams(MATCH, dp(1)))
+        // page actions, under the courses: two equal SECONDARY buttons, then a quiet text action
+        box.label("${list.size} course" + (if (list.size == 1) "" else "s"), Type.CAPTION, Ui.DIM, 12)
+        val actions = FlowRow(this, dp(8))
         actions.addView(button("Refresh classes", Emphasis.SECONDARY) { refreshClasses() }.apply {
             contentDescription = "Refresh my classes from Spectrum"
-        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        })
         actions.addView(button("Short names", Emphasis.SECONDARY) { batchShorts(list) }.apply {
             contentDescription = "Set short names for all courses"
-        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = dp(8) })
-        box.addView(actions, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        })
+        box.addView(actions, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         if (Prefs.isUm(this)) box.addView(button("+  Add a course from the UM timetable", Emphasis.TERTIARY) {
             startActivity(Intent(this, CatalogActivity::class.java))
         }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })   // stays left when it wraps (D5)
-        for (c in list) {
-            box.addView(card(c, colours[c.code] ?: Ui.CYAN, learned[c.code.uppercase()] ?: emptyList(), st, ov, full = false).apply {
-                if (c == list.first()) tag = "guide:course"
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+    }
+
+    private fun divider() = View(this).apply { setBackgroundColor(Ui.BORDER) }
+
+    private fun nameOf(c: Courses.Course) = titleCase(Timetable.classTitle(c.code, c.name, "").ifEmpty { c.code })
+
+    private fun occsOf(c: Courses.Course, learned: List<String>): List<String> =
+        (Catalog.find(this, c.code)?.occs() ?: emptyList()).ifEmpty { learned }
+
+    private fun occNow(code: String): String = Regex(Regex.escape(code) + ":occ([0-9]+[a-z]?)", RegexOption.IGNORE_CASE)
+        .find(Prefs(this).myGroups)?.groupValues?.get(1) ?: ""
+
+    /** Spectrum's weekly classes this Occ does not have (the Occ may be wrong). */
+    private fun notInOcc(c: Courses.Course): List<Slot> {
+        val fromList = c.slots.filter { it.grp.startsWith("cat-") }
+        return c.slots.filter { s -> !s.manual && fromList.none { it.day == s.day && it.start < s.end && s.start < it.end } }
+    }
+
+    private fun mismatch(c: Courses.Course, current: String) = current.isNotEmpty() && c.slots.any { it.grp.startsWith("cat-") } &&
+        notInOcc(c).isNotEmpty() && "${c.code.uppercase()}|$current" !in occOk()
+
+    /** By course id, which every saved task carries; by the code in the short name only where there is no id. */
+    private fun isOf(c: Courses.Course, id: Long, short: String?) =
+        if (c.id > 0L && id > 0L) id == c.id else short?.contains(c.code, true) == true
+
+    /** One course on the list: tag, name, the next class, and how much is due. A tap opens its page. */
+    private fun row(c: Courses.Course, colour: Int, learned: List<String>, ov: Checker.Overview, classes: List<Checker.ClassItem>): View {
+        val now = System.currentTimeMillis() / 1000
+        val title = nameOf(c)
+        val current = occNow(c.code)
+        val occMissing = current.isEmpty() && occsOf(c, learned).isNotEmpty()
+        val occCheck = current.isNotEmpty() && (Prefs(this).occNeedsCheck(c.code) || mismatch(c, current))
+        fun nextAt(t: Long) = classes.firstOrNull {
+            it.code.equals(c.code, true) && it.end > t && it.start < t + 7 * 86400L && !Timetable.cancelledAt(this, c.code, it.start)
+        }
+        // the next class, else the weekly times
+        fun words(t: Long): String {
+            val next = nextAt(t) ?: return DayLine.weeklyTimes(c.slots.map { it.day to it.start }).ifEmpty { "No class times known yet" }
+            val venue = Timetable.venueAt(this, c.code, next.start)
+            return (if (next.start <= t) "Now, ends " + hhmm(next.end) else "Next: " + dayLabel(next.start) + " " + hhmm(next.start)) +
+                if (venue.isNotEmpty()) " · $venue" else ""
+        }
+        val due = ov.due.count { isOf(c, it.courseId, it.course) && !Checker.isTaskDone(this, it.name, it.eventId, it.ts) }
+
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(courseTag(Shorts.display(this, c.code.uppercase()), colour))
+        if (current.isNotEmpty()) head.addView(tv("Occ $current", Type.CAPTION, Ui.DIM).apply { setPadding(dp(8), 0, 0, 0) })
+        col.addView(head)
+        col.addView(tv(title, Type.BODY_L, Ui.TEXT, true).apply {
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(4), 0, 0)
+        })
+        val whenLine = tv("", Type.LABEL, Ui.DIM).apply { setPadding(0, dp(2), 0, 0) }
+        col.addView(whenLine)
+        if (occMissing || occCheck) col.addView(tv(if (occMissing) "Set your Occ" else "Check your Occ", Type.LABEL, Ui.YELLOW, true)
+            .apply { setPadding(0, dp(2), 0, 0) })
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(Ui.touch(64))
+            setPadding(0, dp(12), 0, dp(12))
+            addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
+            if (due > 0) addView(tv("$due due", Type.LABEL, Ui.PURPLE, true).apply { setPadding(dp(8), 0, 0, 0) })
+            addView(chevron(), LinearLayout.LayoutParams(dp(24), dp(24)).apply { leftMargin = dp(4) })
+            isClickable = true
+            pressRipple(Radius.SM)
+            val row = this
+            var said = ""
+            val show: (Long) -> Unit = show@{ t ->
+                val w = words(t)
+                if (w == said) return@show
+                said = w
+                whenLine.text = w
+                whenLine.setTextColor(if (nextAt(t) != null) Ui.TEXT else Ui.DIM)
+                row.contentDescription = "${c.code}, $title. $w." + (if (due > 0) " $due due." else "") +
+                    (if (occMissing) " Set your Occ." else if (occCheck) " Check your Occ." else "") + " Tap for its classes, deadlines and materials"
+            }
+            show(now)
+            rowTicks.add(show)
+            setOnClickListener { startActivity(Intent(this@CoursesActivity, CoursesActivity::class.java).putExtra(EXTRA_CODE, c.code).putExtra(EXTRA_ID, c.id)) }
         }
     }
 
-    /**
-     * One course. [full] = the top of its course page (short name, rich class times, attendance, the Occ check);
-     * otherwise the compact card on the list, which opens that page when tapped.
-     */
-    private fun card(c: Courses.Course, colour: Int, learned: List<String>, st: State, ov: Checker.Overview, full: Boolean): View {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = roundBg(Ui.BAR, Ui.BORDER, this@CoursesActivity, Radius.MD)
-        }
-        val r = dp(Radius.MD).toFloat()
-        card.addView(View(this).apply {
-            background = GradientDrawable().apply {
-                setColor(colour)
-                cornerRadii = floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
-            }
-        }, LinearLayout.LayoutParams(dp(5), MATCH))
+    private fun chevron() = android.widget.ImageView(this).apply {
+        setImageResource(R.drawable.ic_chevron_right)
+        setColorFilter(Ui.DIM)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
 
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), if (full) dp(10) else dp(14))
-        }
+    /** The top of a course's page: short name, Occ, name, class times, attendance and the Occ check. */
+    private fun top(c: Courses.Course, colour: Int, learned: List<String>, ov: Checker.Overview): View {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        // the Occ is worked out first: its pill sits on the code line
         val pp = Prefs(this)
-        val catOccs = Catalog.find(this, c.code)?.occs() ?: emptyList()
-        val occs = if (catOccs.isNotEmpty()) catOccs else learned
-        val current = Regex(Regex.escape(c.code) + ":occ([0-9]+[a-z]?)", RegexOption.IGNORE_CASE)
-            .find(pp.myGroups)?.groupValues?.get(1) ?: ""
+        val occs = occsOf(c, learned)
+        val current = occNow(c.code)
         val occMissing = current.isEmpty() && occs.isNotEmpty()
 
-        // header: code (and your short form) in the course colour, the Occ pill at the end of the same line
-        val short = Shorts.get(this, c.code)
+        // the course tag (with your short form), the Occ pill at the end of the same line
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(tv(c.code.uppercase() + (if (short.isNotEmpty()) "  ($short)" else "") +
-                (if (!full && current.isNotEmpty()) "  ·  Occ $current" else ""), Type.LABEL, colour, true).apply {
-            minHeight = dp(Ui.touch(48))
-            gravity = Gravity.CENTER_VERTICAL
-            // on the course page, tapping the code changes the short name; on the list the whole card opens the page
-            if (full) {
-                isClickable = true
-                contentDescription = c.code + (if (short.isNotEmpty()) ", short name $short" else "") + ". Tap to change the short name"
-                pressRipple(Radius.SM, colour)
-                setOnClickListener { editShortName(c.code, short) }
-            }
+        head.addView(android.widget.FrameLayout(this).apply {
+            addView(courseTag(Shorts.display(this@CoursesActivity, c.code.uppercase()), colour).apply { textSize = Type.TITLE * Ui.fontScale },
+                android.widget.FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_VERTICAL))
+            minimumHeight = dp(Ui.touch(48))
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        // the Occ is picked on the course page only; the list just names it
-        if (full && occs.isNotEmpty()) {
-            // not set: a pale-blue "Set Occ" you cannot miss; set: a quiet outlined "Occ 3"
-            head.addView(chip(if (occMissing) "Set Occ" else "Occ $current", occMissing, Ui.SIGNAL, Type.LABEL, 14) {
-                pickOcc(c.code, occs, current, catOccs.isEmpty())
-            }.apply {
-                tag = "guide:occ"   // the first-run guide points at the first one
-                if (occMissing) setTextColor(onFill(Ui.SIGNAL))
-                setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_expand_more, 0)
-                compoundDrawableTintList = android.content.res.ColorStateList.valueOf(if (occMissing) onFill(Ui.SIGNAL) else Ui.TEXT)
-                contentDescription = "Occ for ${c.code}: " + (if (current.isEmpty()) "not set" else current) + ". Tap to change"
-            }, LinearLayout.LayoutParams(WRAP, WRAP))
-        }
+        val settings = { startActivity(ClassSettingsActivity.intent(this, c.code)) }
+        // not set: a filled "Set Occ" you cannot miss
+        if (occMissing) head.addView(chip("Set Occ", true, Ui.SIGNAL, Type.LABEL, 14) { settings() }.apply {
+            tag = "guide:occ"   // the first-run guide points at the first one
+            setTextColor(onFill(Ui.SIGNAL))
+            contentDescription = "Occ for ${c.code}: not set. Tap to choose it"
+        }, LinearLayout.LayoutParams(WRAP, WRAP))
+        else if (current.isNotEmpty()) head.addView(tv("Occ $current", Type.LABEL, Ui.DIM))
         col.addView(head)
-        val title = titleCase(Timetable.classTitle(c.code, c.name, "").ifEmpty { c.code })
-        col.addView(tv(title, Type.TITLE, Ui.TEXT, true).apply {
+        col.addView(tv(nameOf(c), Type.TITLE, Ui.TEXT, true).apply {
             if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-            if (!full) { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
         })
 
         // ONE notice when the Occ needs a look: just picked (check it against MAYA), or Spectrum has
-        // weekly classes this Occ does not (the Occ may be wrong). "Looks right" settles both.
-        val fromList = c.slots.filter { it.grp.startsWith("cat-") }
-        val notInOcc = c.slots.filter { s -> !s.manual && fromList.none { it.day == s.day && it.start < s.end && s.start < it.end } }
+        // weekly classes this Occ does not. "Looks right" settles both.
+        val notInOcc = notInOcc(c)
         val okKey = "${c.code.uppercase()}|$current"
-        val mismatch = current.isNotEmpty() && fromList.isNotEmpty() && notInOcc.isNotEmpty() && okKey !in occOk()
+        val mismatch = mismatch(c, current)
         val occCheck = current.isNotEmpty() && (pp.occNeedsCheck(c.code) || mismatch)
-
-        if (!full) {
-            // the next class, or the weekly times when none is coming up in the next two weeks
-            val next = ov.classes.firstOrNull { it.code.equals(c.code, true) }
-            val whenText = when {
-                next != null -> {
-                    val venue = Timetable.venueAt(this, c.code, next.start)
-                    "Next: " + dayLabel(next.start) + " " + hhmm(next.start) + if (venue.isNotEmpty()) " · $venue" else ""
-                }
-                c.slots.isNotEmpty() -> c.slots.take(3).joinToString(", ") { "${Timetable.DAYS[it.day - 1]} ${Timetable.fmtMin(it.start)}" }
-                else -> "No class times known yet"
-            }
-            col.addView(iconText(R.drawable.ic_cat_deadline, whenText, Type.BODY, Ui.TEXT).apply { setPadding(0, dp(8), 0, 0) })
-            if (occMissing || occCheck) col.addView(tv(if (occMissing) "Set your Occ" else "Check your Occ", Type.LABEL, Ui.TEXT, true).apply {
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                background = roundBg(Ui.tint(Ui.YELLOW, 0x2A), Ui.tint(Ui.YELLOW, 0x2A), this@CoursesActivity, Radius.PILL)
-            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
-            card.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
-            card.addView(android.widget.ImageView(this).apply {
-                setImageResource(R.drawable.ic_chevron_right)
-                setColorFilter(Ui.DIM)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { gravity = Gravity.CENTER_VERTICAL; rightMargin = dp(10) })
-            card.isClickable = true
-            card.pressRipple()
-            card.contentDescription = "${c.code}, $title. $whenText. Tap for its classes, deadlines and materials"
-            card.setOnClickListener { startActivity(Intent(this, CoursesActivity::class.java).putExtra(EXTRA_CODE, c.code)) }
-            return card
-        }
 
         // class times: each one with where it is and who teaches it; tap for the class popup in Timetable
         if (c.slots.isEmpty()) {
@@ -233,7 +280,7 @@ class CoursesActivity : BaseActivity() {
                 Type.BODY, Ui.DIM).apply { setPadding(0, dp(10), 0, 0) }
             col.addView(nh)
             col.addView(button("Refresh class times", Emphasis.TERTIARY) {
-                Scheduler.pollNow(this)
+                Scheduler.checkByHand(this)
                 nh.text = "Checking Spectrum…"
                 Toast.makeText(this, "Checking Spectrum — class times update when the check finishes.", Toast.LENGTH_SHORT).show()
             }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(-12) })
@@ -255,7 +302,7 @@ class CoursesActivity : BaseActivity() {
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(8), dp(8), dp(8), dp(8))
-                    background = rippleBg(Ui.BAR, 0, this@CoursesActivity, Radius.SM)
+                    background = rippleBg(Ui.BG, 0, this@CoursesActivity, Radius.SM)
                     contentDescription = "${Timetable.DAY_FULL[s.day - 1]} ${Timetable.fmtMin(s.start)} to ${Timetable.fmtMin(s.end)}$kind, " +
                         venue.ifEmpty { "place not known" } + (if (lecturer.isNotEmpty()) ", $lecturer" else "") + ". Tap for details"
                     setOnClickListener {
@@ -269,9 +316,9 @@ class CoursesActivity : BaseActivity() {
                     "${Timetable.DAY_FULL[s.day - 1]}  ${Timetable.fmtMin(s.start)} – ${Timetable.fmtMin(s.end)}$kind",
                     Type.BODY, Ui.TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
                 if (tag != null) {
-                    line.addView(tv(tag, Type.CAPTION, onAccent(), true).apply {
+                    line.addView(tv(tag, Type.CAPTION, Ui.ON_ACCENT, true).apply {
                         setPadding(dp(9), dp(2), dp(9), dp(2))
-                        background = roundBg(Ui.CYAN, Ui.CYAN, this@CoursesActivity, Radius.PILL)
+                        background = roundBg(Ui.ACCENT, Ui.ACCENT, this@CoursesActivity, Radius.SM)
                     }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(6) })
                     row.contentDescription = "$tag. " + row.contentDescription
                 }
@@ -280,7 +327,7 @@ class CoursesActivity : BaseActivity() {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, LinearLayout.LayoutParams(dp(20), dp(20)))
                 row.addView(line)
-                if (venue.isNotEmpty()) row.addView(iconText(if (online) R.drawable.ic_laptop else R.drawable.ic_place, venue,
+                if (venue.isNotEmpty()) row.addView(iconText(Timetable.venueIcon(venue), venue,
                     Type.LABEL, if (online) Ui.CYAN else Ui.TEXT, true).apply { setPadding(0, dp(4), 0, 0) })
                 if (lecturer.isNotEmpty()) row.addView(tv(lecturer, Type.LABEL, Ui.DIM).apply { setPadding(dp(28), dp(2), 0, 0) })
                 times.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2) })
@@ -288,19 +335,21 @@ class CoursesActivity : BaseActivity() {
             col.addView(times)
         }
 
-        // which attendance page the classes use; tap to choose (lectures and tutorials can differ)
-        if (c.id > 0L && c.slots.isNotEmpty()) {
-            val both = AttendancePicker.hasBothKinds(this, c.code)
-            val text = if (both) "Attendance: lectures " + AttendancePicker.label(this, c.code, c.id, "lec") +
-                    ", tutorials " + AttendancePicker.label(this, c.code, c.id, "tut")
-                else "Attendance: " + AttendancePicker.label(this, c.code, c.id, "")
-            col.addView(iconText(R.drawable.ic_check, text, Type.LABEL, Ui.TEXT, trailing = R.drawable.ic_chevron_right).apply {
-                minHeight = dp(Ui.touch(48))
-                setPadding(0, dp(4), 0, dp(4))
-                background = rippleBg(Ui.BAR, 0, this@CoursesActivity, Radius.SM)
-                contentDescription = "$text. Tap to choose the attendance page"
-                setOnClickListener { AttendancePicker.openForCourse(this@CoursesActivity, c.code, c.id) { render() } }
-            })
+        // today's class: the one on now, else one you can say you are going to, else the last one
+        val now = System.currentTimeMillis() / 1000
+        val today = Checker.classes(this).filter { it.code.equals(c.code, true) && localDt(it.start).toLocalDate() == localDt(now).toLocalDate() }
+            .sortedBy { it.start }
+        val started = today.lastOrNull { it.start <= now }
+        listOfNotNull(started?.takeIf { now < it.end }, today.firstOrNull { it.start > now }, started)
+            .firstNotNullOfOrNull { AttendanceRow.view(this, it) }?.let { col.addView(it, LinearLayout.LayoutParams(MATCH, WRAP)) }
+
+        // what Spectrum's own gradebook says, when it has attendance in it
+        val percents = Marks.shown(this, c.id)?.let { Marks.attendance(it) }.orEmpty()
+        if (percents.isNotEmpty()) {
+            val figures = percents.singleOrNull()?.let { "${it.second}%" }
+                ?: percents.joinToString(", ") { "${it.first} ${it.second}%" }.let { ": $it" }
+            col.addView(tv("Attendance so far" + (if (percents.size == 1) " " else "") + "$figures, from Spectrum's marks", Type.LABEL, Ui.TEXT)
+                .apply { setPadding(0, dp(4), 0, dp(4)) })
         }
 
         if (occCheck) {
@@ -322,21 +371,19 @@ class CoursesActivity : BaseActivity() {
                 occOkAdd(okKey)
                 render()
             }.apply { contentDescription = "Occ $current for ${c.code} looks right" }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
-            row.addView(button("Change Occ", Emphasis.SECONDARY, Ui.CYAN) {
-                pickOcc(c.code, occs, current, catOccs.isEmpty())
-            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            row.addView(button("Change Occ", Emphasis.SECONDARY, Ui.CYAN) { settings() }, LinearLayout.LayoutParams(0, WRAP, 1f))
             note.addView(row)
             col.addView(note, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
         }
 
-        card.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
-        return card
+        return col
     }
 
     /** The course page: its card at the top, then next class, online or in person, deadlines, materials and notifications. */
     private fun renderCourse(code: String, all: List<Courses.Course>) {
         box.removeAllViews()
-        val c = all.firstOrNull { it.code.equals(code, true) }
+        val wanted = intent.getLongExtra(EXTRA_ID, 0L)
+        val c = all.firstOrNull { wanted > 0L && it.id == wanted } ?: all.firstOrNull { it.code.equals(code, true) }
         if (c == null) {
             box.label("$code is not in your courses any more.", Type.BODY, Ui.DIM, 8)
             return
@@ -345,29 +392,31 @@ class CoursesActivity : BaseActivity() {
         val colour = Timetable.colours(this, all.map { it.code }.toSet())[c.code] ?: Ui.CYAN
         val ov = try { Checker.overview(this) } catch (_: Exception) { Checker.Overview(emptyList(), emptyList()) }
         countdownTick = null
-        box.addView(card(c, colour, Groups.learnedPerCourse(this, st)[c.code.uppercase()] ?: emptyList(), st, ov, full = true),
+        box.addView(top(c, colour, Groups.learnedPerCourse(this, st)[c.code.uppercase()] ?: emptyList(), ov),
             LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
 
-        fun section(t: String) = box.addView(sectionLabel(t).apply { setPadding(dp(2), dp(24), 0, dp(8)) })
-        fun navRow(title: String, sub: String, go: () -> Unit) {
+        fun section(t: String) = box.addView(sectionLabel(t).apply { setPadding(0, dp(24), 0, dp(8)) })
+        // [said]: what a screen reader hears, one sentence; [go] null = a row to read, not to tap
+        fun navRow(title: String, sub: String, said: String = "$title. $sub", full: Boolean = false, go: (() -> Unit)?) {
             box.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(12), dp(10), dp(12))
-                background = roundBg(Ui.BAR, Ui.BORDER, this@CoursesActivity, Radius.MD)
-                pressRipple()
-                isClickable = true
-                contentDescription = "$title. $sub"
-                setOnClickListener { go() }
+                minimumHeight = dp(Ui.touch(48))
+                setPadding(0, dp(10), 0, dp(10))
+                contentDescription = said
+                isFocusable = true
+                if (go != null) {
+                    pressRipple(Radius.SM)
+                    setOnClickListener { go() }
+                }
                 addView(LinearLayout(this@CoursesActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(tv(title, Type.BODY_L, Ui.TEXT, true))
-                    if (sub.isNotEmpty()) addView(tv(sub, Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(2), 0, 0); maxLines = 2 })
+                    if (sub.isNotEmpty()) addView(tv(sub, Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(2), 0, 0); if (!full) maxLines = 2 })
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                addView(android.widget.ImageView(this@CoursesActivity).apply {
-                    setImageResource(R.drawable.ic_chevron_right); setColorFilter(Ui.DIM)
-                }, LinearLayout.LayoutParams(dp(24), dp(24)))
-            }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+                if (go != null) addView(chevron(), LinearLayout.LayoutParams(dp(24), dp(24)))
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
+            box.addView(divider(), LinearLayout.LayoutParams(MATCH, dp(1)))
         }
 
         // next class: a highlighted card right under the course, with a countdown that updates each minute (R3, B3),
@@ -379,87 +428,106 @@ class CoursesActivity : BaseActivity() {
             val nc = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16), dp(14), dp(16), dp(14))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(Radius.MD).toFloat(); setColor(Ui.RAISED); setStroke(dp(2), Ui.CYAN)
-                }
+                background = roundBg(Ui.BAR, Ui.BORDER, this@CoursesActivity, Radius.MD)
+                elevation = dp(1).toFloat()
             }
-            nc.addView(tv("Next class", Type.LABEL, Ui.CYAN, true).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
+            val kicker = tv("Next class", Type.LABEL, Ui.CYAN, true).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
+            nc.addView(kicker)
             nc.addView(tv(dayLabel(n.start) + ", " + hhmm(n.start) + "–" + hhmm(n.end) + (if (venue.isNotEmpty() && !online) " · $venue" else ""),
                 Type.BODY_L, Ui.TEXT, true).apply { setPadding(0, dp(2), 0, 0) })
             if (online) nc.addView(iconText(R.drawable.ic_laptop, venue, Type.BODY, Ui.CYAN, true).apply { setPadding(0, dp(4), 0, 0) })
             val pill = tv("", Type.TITLE, Ui.TEXT, true).apply {
-                setPadding(dp(14), dp(8), dp(14), dp(8))
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
             }
-            nc.addView(pill, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
-            val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 1000
-                progressTintList = android.content.res.ColorStateList.valueOf(Ui.CYAN)
-                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Ui.BORDER)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
+            nc.addView(pill, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(6) })
+            val (bar, showProgress) = progressTrack()
             nc.addView(bar, LinearLayout.LayoutParams(MATCH, dp(4)).apply { topMargin = dp(12) })
             fun tick() {
                 val now = System.currentTimeMillis() / 1000
                 val live = now >= n.start
                 pill.text = nextClassCountdown(n.start, n.end, now)
-                val fill = if (live) Ui.CYAN else Ui.SIGNAL
-                pill.setTextColor(if (live) onAccent() else onFill(Ui.SIGNAL))
-                pill.background = roundBg(fill, fill, this, Radius.PILL)
                 bar.visibility = if (live) View.VISIBLE else View.GONE
-                if (live) bar.progress = (1000 * (now - n.start) / (n.end - n.start).coerceAtLeast(1)).toInt().coerceIn(0, 1000)
-                nc.contentDescription = "Next class, ${dayLabel(n.start)}, ${hhmm(n.start)} to ${hhmm(n.end)}" +
+                if (live) showProgress(((now - n.start).toFloat() / (n.end - n.start).coerceAtLeast(1)).coerceIn(0f, 1f))
+                kicker.text = if (live) "Happening now" else "Next class"
+                nc.contentDescription = "${kicker.text}, ${dayLabel(n.start)}, ${hhmm(n.start)} to ${hhmm(n.end)}" +
                     (if (venue.isNotEmpty()) ", $venue" else "") + ". ${pill.text}"
             }
             tick()
             countdownTick = { if (System.currentTimeMillis() / 1000 >= n.end) render() else tick() }
-            if (n.link.isNotEmpty() && (online || venue.isEmpty())) nc.addView(button("Join class", Emphasis.PRIMARY, Ui.SIGNAL) { open(n.link) },
+            if (n.link.isNotEmpty() && (online || venue.isEmpty())) nc.addView(button("Join class", Emphasis.PRIMARY, Ui.SIGNAL) { open(n.link); AttendanceMark.joined(this, n) },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
             box.addView(nc, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
         }
 
-        // the long-term setting for the whole course, the same as the row in Settings → Online or in person
-        section("Online or in person")
-        val code = c.code.uppercase()
-        // at large text the label goes above and the dropdown takes the full width ("As time.." was cut, D4)
-        val stacked = Ui.fontScale > 1.1f
-        val modeRow = LinearLayout(this).apply {
-            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = if (stacked) Gravity.START else Gravity.CENTER_VERTICAL
-        }
-        modeRow.addView(tv("Usually", Type.BODY, Ui.TEXT, true), if (stacked) LinearLayout.LayoutParams(MATCH, WRAP) else LinearLayout.LayoutParams(0, WRAP, 1f))
-        val modes = Timetable.COURSE_MODES
-        modeRow.addView(spinner(modes.map { it.second }, modes.indexOfFirst { it.first == Timetable.courseMode(this, code) }.coerceAtLeast(0)) { pos ->
-            val m = modes[pos].first
-            if (m != Timetable.courseMode(this, code)) {
-                Timetable.setCourseMode(this, code, m)
-                Timetable.changed(this)
-                render()
-                if (m == "online") askMissingMeetingLinks(code) { render() }
-            }
-        }.apply { contentDescription = "$code: usually as timetable, online or in person" },
-            if (stacked) LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) } else LinearLayout.LayoutParams(dp(176), WRAP))
-        box.addView(modeRow)
-        box.addView(tv(Timetable.COURSE_MODES_HELP + " For one class, or just one week, tap the class above.", Type.CAPTION, Ui.DIM)
-            .apply { setPadding(0, dp(4), 0, 0) })
-
-        // the links Join class opens: yours, else the one found on Spectrum; lectures and tutorials apart when both exist
-        section("Meeting links")
-        for (k in meetingKinds(code)) {
-            val own = Timetable.meetingLinkOf(this, code, when (k) { "lec" -> true; "tut" -> false; else -> null })
-            val host = try { android.net.Uri.parse(own).host ?: own } catch (_: Exception) { own }
-            // no Spectrum lookup here: it parses the whole sync state, too slow to do per row on every render
-            navRow(meetingKindName(k), if (own.isNotEmpty()) "Your link · $host"
-                else "The one found on Spectrum, if any. Tap to paste your own.") { editMeetingLink(code, k) { render() } }
+        navRow("Class settings", "Room, time, Occ, reminders, attendance, meeting link, short name and colour") {
+            startActivity(ClassSettingsActivity.intent(this, c.code))
         }
 
-        // this course's deadlines, each opening the same sheet as on Home
+        // this course's work: late but still open, what is due (each opening the same sheet as on Home), handed in
         section("Due")
-        val due = ov.due.filter { it.course.contains(c.code, true) }
-        if (due.isEmpty()) box.addView(tv("Nothing due for ${c.code} in what the app has synced.", Type.BODY, Ui.DIM))
+        val now = System.currentTimeMillis() / 1000
+        fun row(name: String, parts: List<String>, go: (() -> Unit)?) {
+            val words = parts.filter { it.isNotEmpty() }
+            navRow(name, words.joinToString(" · "), said = (listOf(name) + words).joinToString(", "), full = true, go = go)
+        }
+        fun openTask(url: String): (() -> Unit)? = if (url.isEmpty()) null else ({ open(url) })
+        val late = st.j.optJSONArray("overdue")?.objs().orEmpty().filter {
+            val course = it.optJSONObject("course")
+            isOf(c, course?.optLong("id") ?: 0L, course?.str("shortname")) && Work.stillOpen(this, it.optLong("id"), now) &&
+                !Checker.isHiddenDeadline(this, it)
+        }
+        for (e in late) {
+            val id = e.optLong("id")
+            row(unesc(e.str("name")).ifEmpty { "Deadline" }, listOf(Work.note(this, id, e.optLong("instance"), true, now)), openTask(e.str("url")))
+        }
+        val due = ov.due.filter { isOf(c, it.courseId, it.course) }
         for (d in due.take(10)) {
-            val left = d.ts - System.currentTimeMillis() / 1000
-            navRow(d.name, "Due in " + relShort(left) + " · " + dayLabel(d.ts) + ", " + hhmm(d.ts)) { showDueSheet(d) { render() } }
+            row(d.name, listOf("Due in " + relShort(d.ts - now), dayLabel(d.ts) + ", " + hhmm(d.ts), Work.note(this, d.eventId, if (d.mod == "assign") d.instance else 0L, false, now))) {
+                showDueSheet(d) { render() }
+            }
+        }
+        // handed-in work leaves Spectrum's list: shown until a week after it was due
+        val above = late.map { it.optLong("id") }.toSet() + due.map { it.eventId }
+        val handedIn = Work.records(this).filter {
+            it.str("state") in setOf("submitted", "attempted") && isOf(c, it.optLong("courseid"), it.str("course")) &&
+                it.optLong("id") !in above && it.optLong("due") > now - 7 * 86400
+        }.sortedBy { it.optLong("due") }
+        for (r in handedIn) row(r.str("name"), listOf(Work.note(this, r.optLong("id"), 0L, false, now)), openTask(r.str("url")))
+        if (late.isEmpty() && due.isEmpty() && handedIn.isEmpty()) {
+            box.addView(tv("Nothing due for ${c.code} in what the app has synced.", Type.BODY, Ui.DIM))
+        }
+
+        // read from what the last check saved: this screen never asks Spectrum
+        Marks.shown(this, c.id)?.let { marks ->
+            section("Marks")
+            box.addView(tv("as of " + Work.stamp(marks.optLong("asOf")), Type.CAPTION, Ui.DIM))
+            if (!marks.optBoolean("open")) {
+                box.addView(tv("Not available", Type.BODY, Ui.DIM).apply { setPadding(0, dp(6), 0, 0) })
+                return@let
+            }
+            val items = marks.optJSONArray("items")?.objs().orEmpty()
+            if (items.isEmpty()) box.addView(tv("No items in Spectrum's gradebook yet.", Type.BODY, Ui.DIM).apply { setPadding(0, dp(6), 0, 0) })
+            for (item in items) {
+                val name = item.str("name").ifEmpty {
+                    when (item.str("type")) { "course" -> "Course total"; "category" -> "Category total"; else -> "Item" }
+                }
+                val mark = item.str("mark")
+                val max = item.optDouble("max", 0.0)
+                val words = when {
+                    mark.isEmpty() -> "No mark shown yet"
+                    // a scale's word has no "out of"
+                    max > 0 && mark.replace(",", "").toDoubleOrNull() != null -> "$mark out of " + java.math.BigDecimal.valueOf(max).stripTrailingZeros().toPlainString()
+                    else -> mark
+                }
+                val feedback = Assignments.plainText(item.str("feedback"))
+                // said in words too: the arrow alone does not say there is something to read
+                navRow(name, if (feedback.isEmpty()) words else "$words · Feedback",
+                    said = "$name, $words" + (if (feedback.isEmpty()) "" else ", tap for feedback"), full = true,
+                    go = if (feedback.isEmpty()) null else ({
+                        this.appDialog().setTitle(name).setMessage(feedback).setPositiveButton("Close", null).show()
+                        Unit
+                    }))
+            }
         }
 
         section("Materials and notifications")
@@ -472,64 +540,15 @@ class CoursesActivity : BaseActivity() {
             navRow("Notification pages", Sections.summary(this, c.id, st)) {
                 startActivity(Intent(this, SectionsActivity::class.java)
                     .putExtra(SectionsActivity.EXTRA_ID, c.id)
-                    .putExtra(SectionsActivity.EXTRA_NAME, c.code + Timetable.classTitle(c.code, c.name, "").let { if (it.isNotEmpty()) " · $it" else "" }))
+                    .putExtra(SectionsActivity.EXTRA_NAME, c.code + Timetable.classTitle(c.code, c.name, "").let { if (it.isNotEmpty()) " · " + titleCase(it) else "" }))
             }
         }
         if (c.url.isNotEmpty()) navRow("Open on Spectrum", "The course's own page") { open(c.url) }
     }
 
-    /** The Occ picker (from the pill or "Change Occ"): same saving and Undo as the old dropdown. */
-    private fun pickOcc(code: String, occs: List<String>, current: String, learnedOnly: Boolean) {
-        val names = (listOf("Not set") + occs.map { "Occ $it" }).toTypedArray()
-        val sel = occs.indexOf(current) + 1
-        android.app.AlertDialog.Builder(this, Ui.dialogTheme)
-            .setTitle("Your Occ for $code")
-            .apply { if (learnedOnly) setMessage("These Occs were learned from Spectrum (the course is not in the UM list).") }
-            .setSingleChoiceItems(names, sel) { d, pos ->
-                d.dismiss()
-                val picked = if (pos <= 0) "" else occs[pos - 1]
-                if (picked == current) return@setSingleChoiceItems
-                setOcc(code, picked)
-                render()
-                // a slip of the finger is one tap to put back: the old Occ and its classes return
-                val what = if (picked.isEmpty()) "Occ cleared for $code" else "$code set to Occ $picked"
-                undoBar(if (current.isEmpty()) what else "$what (was Occ $current)") { setOcc(code, current); render() }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
     /** Courses whose Occ you said looks right despite Spectrum's extra times ("CODE|occ"). */
     private fun occOk(): Set<String> = getSharedPreferences("courses", MODE_PRIVATE).getStringSet("occOk", emptySet())!!
     private fun occOkAdd(k: String) = getSharedPreferences("courses", MODE_PRIVATE).edit().putStringSet("occOk", occOk() + k).apply()
-
-    /** Saves the Occ for [code] ("" = not set) and swaps its UM-list classes to that Occ's (none when not set). */
-    private fun setOcc(code: String, occ: String) { Timetable.setOcc(this, code, occ) }
-
-    /** Short name for one course, e.g. "ENT": shown with the code everywhere (Home, timetable, alerts). Empty = none. */
-    private fun editShortName(code: String, current: String) {
-        val field = EditText(this).apply {
-            setText(current)
-            setSelection(current.length)
-            hint = "e.g. ENT, HCI"
-            textSize = Type.BODY * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM); setSingleLine()
-            minimumHeight = dp(Ui.touch(48))
-            background = roundBg(Ui.BAR, Ui.BORDER_STRONG, this@CoursesActivity, Radius.SM)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-        }
-        val wrap = LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(field, LinearLayout.LayoutParams(MATCH, WRAP)) }
-        val d = AlertDialog.Builder(this, Ui.dialogTheme)
-            .setTitle("Short name for $code")
-            .setMessage("Shown next to $code everywhere in the app.")
-            .setView(wrap)
-            .setPositiveButton("Save") { _, _ ->
-                Shorts.set(this, code, field.text.toString())
-                render()
-            }
-            .setNegativeButton("Cancel", null)
-        if (current.isNotEmpty()) d.setNeutralButton("Remove") { _, _ -> Shorts.set(this, code, ""); render() }
-        d.show()
-    }
 
     /** Rebuilds timetable entries for every course with a set Occ. */
     private fun refreshClasses() {
@@ -559,19 +578,17 @@ class CoursesActivity : BaseActivity() {
             val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             left.addView(tv(c.code, Type.BODY, Ui.TEXT, true))
             // the name without the code in front ("GIG1003 BASIC …" repeated the code and cut the name off)
-            val name = Timetable.classTitle(c.code, c.name, "")
+            val name = titleCase(Timetable.classTitle(c.code, c.name, ""))
             if (name.isNotEmpty()) {
                 left.addView(tv(name, Type.CAPTION, Ui.DIM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
             }
             row.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
-            val f = EditText(this).apply {
+            val f = editText().apply {
                 setText(Shorts.get(this@CoursesActivity, c.code))
                 hint = "short name"
-                textSize = Type.LABEL * Ui.fontScale
-                setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM); setSingleLine()
-                minWidth = dp(90); minimumHeight = dp(Ui.touch(48))
-                background = roundBg(Ui.BAR, Ui.BORDER, this@CoursesActivity, Radius.SM)
-                setPadding(dp(10), dp(8), dp(10), dp(8))
+                textSize = Type.BODY * Ui.fontScale
+                setSingleLine()
+                minWidth = dp(90)
             }
             fields[c.code] = f
             row.addView(f, LinearLayout.LayoutParams(dp(120), WRAP))
@@ -582,7 +599,7 @@ class CoursesActivity : BaseActivity() {
             MATCH,
             (resources.displayMetrics.heightPixels * 0.5).toInt().coerceAtLeast(dp(180)),
         )
-        AlertDialog.Builder(this, Ui.dialogTheme)
+        this.appDialog()
             .setTitle("Short names")
             .setMessage("Blank = code only.")
             .setView(scroll)
@@ -603,7 +620,7 @@ class CoursesActivity : BaseActivity() {
 /** Spectrum sends course names in capitals; show them in title case (roman numerals and short codes stay). */
 fun titleCase(t: String): String {
     if (t != t.uppercase()) return t
-    val small = setOf("and", "of", "the", "in", "for", "to", "a", "an", "on", "with")
+    val small = setOf("and", "of", "the", "in", "for", "to", "a", "an", "on", "with", "dan", "di")
     return t.split(" ").mapIndexed { i, w ->
         when {
             w.matches(Regex("[IVX]+")) || w.any { it.isDigit() } -> w

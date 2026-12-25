@@ -2,37 +2,82 @@ package my.spectrum.notify
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
-import android.view.View
+import android.util.TypedValue
 import android.widget.RemoteViews
 
 /**
  * Home-screen widget: your UM links as a grid of tiles. Resize it and the grid follows (1x2, 2x2, 2x3, 2x4, and the
- * wide ways round). The app icon opens the app, the pencil opens Settings → UM links; every widget shows that same list, updated on each edit.
+ * wide ways round). The picture opens the app, the pencil opens Settings → UM links; every widget shows that same list, updated on each edit.
  */
-class UmLinksWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
-        update(ctx, mgr, ids)
-    }
+class UmLinksWidget : SceneWidget() {
+    // as before: a links grid counts its rows from the taller of the launcher's two heights
+    override val heightOption get() = AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
 
-    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, options: Bundle) {
-        update(ctx, mgr, intArrayOf(id))
+    override fun views(p: Pass, id: Int, wDp: Int, hDp: Int): RemoteViews {
+        if (!p.loggedIn) return AppWidgets.draw(p, AppWidgets.loggedOut(p), wDp, hDp)
+        val ctx = p.ctx
+        val links = Shortcuts.all(ctx)
+        val g = grid(wDp, hDp, links.size)
+        // the tiles are 48dp with 6dp between at least; what is left above them is the picture and the pencil
+        val top = if (g.iconsOnly) 3 else (hDp - g.rows * 54 - 6).coerceAtMost(if (hDp >= 220) 84 else 60)
+        val v = AppWidgets.frame(p, wDp, if (g.iconsOnly) 0 else top - 10, tile = !g.iconsOnly)
+        // the tiles bring 3dp of margin: their edge is the same 12dp as everything else
+        AppWidgets.body(p, v, 9, if (g.iconsOnly) 3 else top - 3, 9, 3)
+        if (!g.iconsOnly) with(AppWidgets) {
+            v.show(R.id.w_tile, true)
+            v.tint(R.id.w_tile_bg, p.pal.surface)
+            v.setImageViewResource(R.id.w_tile_icon, R.drawable.ic_widget_edit)
+            v.tint(R.id.w_tile_icon, p.pal.primary)
+            v.setContentDescription(R.id.w_tile, "Edit links")
+            v.setOnClickPendingIntent(R.id.w_tile, editor(ctx, id * 100))
+        }
+        val tileColour = blend(p.pal.primary, p.pal.surface, 0x24)
+        for (r in 0 until g.rows) {
+            val row = RemoteViews(ctx.packageName, R.layout.widget_link_row)
+            row.removeAllViews(R.id.widget_link_row)
+            for (c in 0 until g.cols) {
+                val i = r * g.cols + c
+                val t = RemoteViews(ctx.packageName, R.layout.widget_link_tile)
+                fun tile(icon: Int, name: String, say: String, tap: PendingIntent) {
+                    t.setInt(R.id.widget_tile_bg, "setColorFilter", tileColour)
+                    t.setImageViewResource(R.id.widget_tile_icon, icon)
+                    t.setInt(R.id.widget_tile_icon, "setColorFilter", p.pal.primary)
+                    t.setTextViewText(R.id.widget_tile_name, name)
+                    t.setTextColor(R.id.widget_tile_name, p.pal.text)
+                    // the name keeps inside its 48dp tile at large text
+                    t.setTextViewTextSize(R.id.widget_tile_name, TypedValue.COMPLEX_UNIT_DIP, 12 * p.font.coerceAtMost(1.4f))
+                    t.setViewVisibility(R.id.widget_tile_name, if (g.iconsOnly) android.view.View.GONE else android.view.View.VISIBLE)
+                    t.setContentDescription(R.id.widget_tile, say)
+                    t.setOnClickPendingIntent(R.id.widget_tile, tap)
+                }
+                when {
+                    i < g.shown -> {
+                        val l = links[i]
+                        tile(Shortcuts.iconRes(l.icon), l.name, "Open ${l.name}", PendingIntent.getActivity(
+                            ctx, id * 100 + i + 1,
+                            Intent(Intent.ACTION_VIEW, Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            PICK_FLAGS,
+                        ))
+                    }
+                    i == g.shown && (g.more || links.isEmpty()) -> {
+                        val label = if (links.isEmpty()) "Add links" else "+${links.size - g.shown} more"
+                        tile(R.drawable.lk_link, label, label, editor(ctx, id * 100 + 99))
+                    }
+                    else -> t.setViewVisibility(R.id.widget_tile, android.view.View.INVISIBLE)
+                }
+                row.addView(R.id.widget_link_row, t)
+            }
+            v.addView(R.id.w_list, row)
+        }
+        return v
     }
 
     companion object {
         private const val MAX_CELLS = 4
         private const val PICK_FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-
-        fun updateAll(ctx: Context) {
-            val mgr = AppWidgetManager.getInstance(ctx)
-            val ids = mgr.getAppWidgetIds(ComponentName(ctx, UmLinksWidget::class.java))
-            if (ids.isNotEmpty()) update(ctx, mgr, ids)
-        }
 
         /** Tiles that fit across / down, from the space the launcher gives (home screens differ, so not a cell count). */
         private fun fit(sizeDp: Int, chrome: Int, tile: Int): Int = ((sizeDp - chrome) / tile).coerceIn(1, MAX_CELLS)
@@ -67,59 +112,5 @@ class UmLinksWidget : AppWidgetProvider() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PICK_FLAGS,
         )
-
-        private fun update(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
-            val links = Shortcuts.all(ctx)
-            for (id in ids) {
-                val opts = mgr.getAppWidgetOptions(id)
-                val g = grid(opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110), opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110), links.size)
-                val cols = g.cols; val rows = g.rows; val shown = g.shown
-                val v = RemoteViews(ctx.packageName, R.layout.widget_links)
-                v.setViewVisibility(R.id.widget_links_header, if (g.iconsOnly) View.GONE else View.VISIBLE)
-                v.setTextViewText(R.id.widget_links_label, if (cols == 1) "" else "Links")
-                // one column has room for one 48dp header button: the pencil (it opens the full list)
-                v.setViewVisibility(R.id.widget_links_open, if (cols == 1) View.GONE else View.VISIBLE)
-                v.setOnClickPendingIntent(R.id.widget_links_edit, editor(ctx, id * 100))
-                v.setOnClickPendingIntent(R.id.widget_links_open, PendingIntent.getActivity(
-                    ctx, id * 100 + 98,
-                    Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                    PICK_FLAGS,
-                ))
-                v.removeAllViews(R.id.widget_links_grid)
-                for (r in 0 until rows) {
-                    val row = RemoteViews(ctx.packageName, R.layout.widget_link_row)
-                    row.removeAllViews(R.id.widget_link_row)
-                    for (c in 0 until cols) {
-                        val i = r * cols + c
-                        val t = RemoteViews(ctx.packageName, R.layout.widget_link_tile)
-                        when {
-                            i < shown -> {
-                                val l = links[i]
-                                t.setImageViewResource(R.id.widget_tile_icon, Shortcuts.iconRes(l.icon))
-                                t.setTextViewText(R.id.widget_tile_name, l.name)
-                                if (g.iconsOnly) t.setViewVisibility(R.id.widget_tile_name, View.GONE)
-                                t.setContentDescription(R.id.widget_tile, "Open ${l.name}")
-                                t.setOnClickPendingIntent(R.id.widget_tile, PendingIntent.getActivity(
-                                    ctx, id * 100 + i + 1,
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    PICK_FLAGS,
-                                ))
-                            }
-                            i == shown && (g.more || links.isEmpty()) -> {
-                                val label = if (links.isEmpty()) "Add links" else "+${links.size - shown} more"
-                                t.setImageViewResource(R.id.widget_tile_icon, R.drawable.lk_link)
-                                t.setTextViewText(R.id.widget_tile_name, label)
-                                t.setContentDescription(R.id.widget_tile, label)
-                                t.setOnClickPendingIntent(R.id.widget_tile, editor(ctx, id * 100 + 99))
-                            }
-                            else -> t.setViewVisibility(R.id.widget_tile, View.INVISIBLE)
-                        }
-                        row.addView(R.id.widget_link_row, t)
-                    }
-                    v.addView(R.id.widget_links_grid, row)
-                }
-                mgr.updateAppWidget(id, v)
-            }
-        }
     }
 }

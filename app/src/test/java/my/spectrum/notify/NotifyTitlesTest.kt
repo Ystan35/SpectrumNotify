@@ -17,8 +17,13 @@ class NotifyTitlesTest {
         "Leave by X for X" to Cat.CLASS,
         "X has started: sign your attendance" to Cat.CLASS,
         "X: signed your attendance?" to Cat.CLASS,
-        "Upcoming class in ~X min: X · in person" to Cat.CLASS,
+        "X: in class? Mark me present" to Cat.CLASS,
         "Upcoming class in ~X min: X (no link yet)" to Cat.CLASS,
+        "Tomorrow: X X" to Cat.CLASS,   // the evening before, from a lecturer's note
+        "Tomorrow: X X is X" to Cat.CLASS,
+        "Tomorrow: X X: read your lecturer's note" to Cat.CLASS,
+        "X: your lecturer's note about your class" to Cat.CLASS,
+        "Nothing was changed" to Cat.OTHER,
         "Upcoming: X" to Cat.CLASS,
         "X posted a meeting link" to Cat.CLASS,
         "Bring an umbrella" to Cat.DAILY,
@@ -34,7 +39,24 @@ class NotifyTitlesTest {
     /** Titles built in a variable before the push: the values that variable can take. */
     private val built = mapOf(
         "Online link posted: X" to Cat.CLASS,
-        "Upcoming class in ~X min: X" to Cat.CLASS,
+        "X: attendance recorded" to Cat.CLASS,
+        "X: attendance not signed" to Cat.CLASS,
+        "X: check your attendance" to Cat.CLASS,
+        "X: class password needed" to Cat.CLASS,
+        "X: wrong class password" to Cat.CLASS,
+        "X: attendance will be signed at 12:00" to Cat.CLASS,
+        "X: attendance will not be signed" to Cat.CLASS,
+        "X: nothing was signed" to Cat.CLASS,
+        "Upcoming class in ~X min: X" to Cat.CLASS,   // only on the timetable, for a course that signs by itself
+        "Upcoming class in ~X min: X · in person" to Cat.CLASS,
+        "Recorded class today: X" to Cat.CLASS,
+        "Your lecturers' notes: 1 thing to check" to Cat.CLASS,
+        "Your lecturers' notes: 3 things to check" to Cat.CLASS,
+        "WIA2001: your lecturer changed 1 class" to Cat.CLASS,
+        "WIA2001: your lecturer changed 3 classes" to Cat.CLASS,
+        "WIA2001: your lecturer's note about your class" to Cat.CLASS,
+        "WIA2001: Test 2 on Mon 4 Jan" to Cat.CLASS,
+        "WIA2001: Lab Assignment (Lab 9) on Mon 4 Jan and 1 more" to Cat.CLASS,
         "Good morning - Thu 10 Dec" to Cat.DAILY,
         "Classes done for today" to Cat.DAILY,
         "One class to go" to Cat.DAILY,
@@ -45,7 +67,8 @@ class NotifyTitlesTest {
     )
 
     /** The push calls whose title is not a literal, by file: each is covered by [built] (or is Spectrum's own subject). */
-    private val variableTitles = mapOf("Alerts.kt" to 3, "Feedback.kt" to 1, "Checker.kt" to 1, "PushService.kt" to 1)
+    private val variableTitles = mapOf("Alerts.kt" to 6, "AttendanceMark.kt" to 2, "Feedback.kt" to 1, "Checker.kt" to 1,
+        "Notes.kt" to 1)
 
     // each ${...} (braces may nest) becomes X, or 2 for a count (Cat.of reads ": 2 new"); each $name becomes X
     private fun fill(t: String): String {

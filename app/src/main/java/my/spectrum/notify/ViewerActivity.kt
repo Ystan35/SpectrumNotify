@@ -43,6 +43,15 @@ class ViewerActivity : BaseActivity() {
         const val EXTRA_MIME = "mime"
         const val EXTRA_SUB = "sub"
 
+        /** Page sizes read before a PDF is first shown. */
+        private const val FIRST_SIZES = 6
+
+        /** Reading view: how many blocks are added at a time, and from how many rows a table is added in parts. */
+        private const val SLICE = 30
+        private const val LARGE_TABLE = 100
+
+        private const val BIG_FILE = 30_000_000L
+
         /** Kinds the viewer shows; anything else goes to another app as before. */
         fun reads(file: File) = file.extension.lowercase().let { it == "pdf" || it in IMAGES || it in OfficeReader.READS }
 
@@ -61,7 +70,10 @@ class ViewerActivity : BaseActivity() {
         file = File(intent.getStringExtra(EXTRA_PATH).orEmpty())
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.BG) }
         val head = headerRow(file.name, toolbox = false, back = true).apply { setPadding(dp(8), dp(10), dp(8), dp(2)) }
-        head.findViewWithTag<TextView>("headerTitle")?.apply { textSize = Type.TITLE * Ui.fontScale; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
+        head.findViewWithTag<TextView>("headerTitle")?.apply {
+            setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)   // a short name stays title size
+            textSize = Type.TITLE * Ui.fontScale; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        }
         root.addView(head)
         val sub = listOfNotNull(intent.getStringExtra(EXTRA_SUB)?.ifEmpty { null }, kindName(), sizeText()).joinToString(" · ")
         root.addView(tv(sub, Type.CAPTION, Ui.DIM).apply { setPadding(dp(20), 0, dp(20), dp(8)) })
@@ -85,43 +97,74 @@ class ViewerActivity : BaseActivity() {
     /** This file could not be drawn: the reading view for it, without changing the saved choice. */
     private var fallback = false
 
+    /** Counts the views shown: a read or a drawing asked for by an earlier one is left alone. */
+    @Volatile private var generation = 0
+
+    // what has been read, kept while the viewer is open: "Pages" and "Reading" don't read the file again
+    private var loadedPages: PageSource? = null
+    private var loadedGrids: List<Sheets.Grid>? = null
+    private var loadedDoc: OfficeReader.Doc? = null
+
     private fun show() {
         // a file read in the background can finish after the screen went (rotated, or closed): nothing to show then
         if (isDestroyed || drawer.isShutdown) return
-        drawer.execute { }   // nothing pending from the other view
-        try { src?.close() } catch (_: Exception) { }
+        generation++
+        dropDrawings()
         src = null; sheetView = null
         zoom = 1f
+        // a big file is held once, not for both views: its pictures would fill the memory
+        if (file.length() > BIG_FILE) { if (reading || fallback) { loadedPages = null; loadedGrids = null } else loadedDoc = null }
         val ext = file.extension.lowercase()
         modeBtn?.let { it.visibility = if (hasPageView()) View.VISIBLE else View.GONE; (it as? TextView)?.let { b -> val page = reading || fallback; b.text = if (page) "Pages" else "Reading"; b.contentDescription = if (page) "Page view" else "Reading view" } }
         fitBtn?.visibility = View.GONE
         (fitBtn as? TextView)?.let { it.text = "Fit"; it.contentDescription = "Fit width" }
         when {
-            ext == "pdf" -> showPdf()
-            ext in IMAGES -> showImage()
+            ext == "pdf" -> openInBackground({ PdfPages(file) }, "This PDF can't be shown here (it may be protected or damaged). Try \"Open in…\".")
+            ext in IMAGES -> openInBackground({ ImagePages(file) }, "This picture can't be shown here (it may be damaged). Try \"Open in…\".")
             hasPageView() && !reading && !fallback -> showPageView()
             else -> showOffice()
         }
     }
 
+    /** Opens a PDF or a picture on the drawing thread, with the first pages' sizes, then shows it. */
+    private fun openInBackground(open: () -> PageSource, error: String) {
+        message("Opening…")
+        drawer.execute {
+            var s: PageSource? = null
+            val first = try { open().let { p -> s = p; (0 until minOf(p.count, FIRST_SIZES)).map { p.size(it) } } } catch (t: Throwable) { null }
+            runOnUiThread {
+                val p = s
+                if (isDestroyed || first == null || p == null) p?.close()
+                if (!isDestroyed) { if (first == null || p == null) message(error) else showPages(p, first) }
+            }
+        }
+    }
+
     /** Slides, Word pages and sheets drawn like the original; the reading view is one tap away. */
     private fun showPageView() {
-        message("Opening…")
         val ext = file.extension.lowercase()
+        val asked = generation
+        fun unreadable(said: String) { fallback = true; show(); Toast.makeText(this, said, Toast.LENGTH_LONG).show() }
         if (ext == "xlsx" || ext == "xls") {
+            loadedGrids?.let { showGrids(it); return }
+            message("Opening…")
             Thread {
                 val grids = try { Sheets.read(file) } catch (t: Throwable) { null }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    if (grids.isNullOrEmpty()) { fallback = true; show(); Toast.makeText(this, "Shown as values: the sheet view couldn't read this file.", Toast.LENGTH_LONG).show() }
+                    if (!grids.isNullOrEmpty()) loadedGrids = grids
+                    if (asked != generation) return@runOnUiThread
+                    if (grids.isNullOrEmpty()) unreadable("Shown as values: the sheet view couldn't read this file.")
                     else showGrids(grids)
                 }
             }.start()
             return
         }
+        loadedPages?.let { showPages(it); return }
+        message("Opening…")
         Thread {
             val pages: PageSource? = try {
-                when (file.extension.lowercase()) {
+                when (ext) {
                     "pptx" -> java.util.zip.ZipFile(file).use { DrawnPages(PptxPages.read(it), "Slide") }
                     "ppt" -> DrawnPages(HslfPages.read(file), "Slide")
                     "docx", "doc" -> DrawnPages(WordPages.read(file), "Page")
@@ -130,15 +173,24 @@ class ViewerActivity : BaseActivity() {
             } catch (t: Throwable) { null }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                if (pages == null || pages.count == 0) { fallback = true; show(); Toast.makeText(this, "Shown as text: the page view couldn't read this file.", Toast.LENGTH_LONG).show() }
+                if (pages != null && pages.count > 0) loadedPages = pages
+                if (asked != generation) return@runOnUiThread
+                if (pages == null || pages.count == 0) unreadable("Shown as text: the page view couldn't read this file.")
                 else showPages(pages)
             }
         }.start()
     }
 
     override fun onDestroy() {
-        drawer.shutdownNow()
-        try { src?.close() } catch (_: Exception) { }
+        generation++
+        dropDrawings()
+        val s = loadedPages
+        loadedPages = null; src = null
+        // on the drawing thread, after the page it may be drawing right now
+        if (!drawer.isShutdown) {
+            drawer.execute { try { s?.close() } catch (_: Exception) { }; Draw.forgetPictures() }
+            drawer.shutdown()
+        }
         super.onDestroy()
     }
 
@@ -214,27 +266,29 @@ class ViewerActivity : BaseActivity() {
     private lateinit var vScroll: ScrollView
     private lateinit var pageLabel: TextView
     private var src: PageSource? = null
-    private val drawer = java.util.concurrent.Executors.newSingleThreadExecutor()
+    internal val drawer: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor()
 
-    private fun showImage() {
-        val s = try { ImagePages(file) } catch (e: Exception) {
-            message("This picture can't be shown here (it may be damaged). Try \"Open in…\".")
-            return
-        }
-        showPages(s)
-    }
+    /** Each page's size in points; the ones not read yet are taken to be like page 1. */
+    private val sizes = ArrayList<Pair<Float, Float>>()
+    private var pageWidth = 0
 
-    private fun showPdf() {
-        val s = try { PdfPages(file) } catch (e: Exception) {
-            message("This PDF can't be shown here (it may be protected or damaged). Try \"Open in…\".")
-            return
-        }
-        showPages(s)
-    }
+    /** A page's drawing, asked for or on screen; kept as the tag of its view. */
+    private class Drawing(val source: PageSource, val page: Int, val width: Int, val height: Int, val view: ImageView, var inView: Boolean)
+    /** The pages that have a [Drawing] (main thread only). */
+    private val drawn = HashSet<Int>()
+    /** Drawings not started yet, shared with the drawing thread: guarded by itself. */
+    private val pending = ArrayList<Drawing>()
+
+    /** The most pixels in one page's bitmap; Android closes an app that draws one over 100 MB. */
+    private val maxPixels by lazy { if ((getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass >= 256) 16_000_000 else 12_000_000 }
 
     /** Pages one under the other, drawn as they come into view (in the background), pinch to zoom. */
-    private fun showPages(s: PageSource) {
-        src = s
+    internal fun showPages(s: PageSource, first: List<Pair<Float, Float>> = emptyList()) {
+        dropDrawings()
+        src = s; loadedPages = s
+        sizes.clear()
+        for (i in 0 until s.count) sizes.add(first.getOrNull(i) ?: if (s.slowSizes) first.first() else s.size(i))
+        pageWidth = 0
         content.removeAllViews(); pages.clear()
         pageCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(8), 0, dp(8)) }
         for (i in 0 until s.count) pageCol.addView(ImageView(this).apply {
@@ -260,54 +314,136 @@ class ViewerActivity : BaseActivity() {
         vScroll.setOnTouchListener { _, ev -> pinch.onTouchEvent(ev); false }
         hScroll.setOnTouchListener { _, ev -> pinch.onTouchEvent(ev); false }
         content.post { layoutPages() }
+        if (s.slowSizes && first.size < s.count) readSizes(s, first.size, ArrayList(first), generation)
+    }
+
+    /** The other pages' sizes, a few at a time so drawings get their turn in between; put in place all at once. */
+    private fun readSizes(s: PageSource, from: Int, found: ArrayList<Pair<Float, Float>>, asked: Int) {
+        try {
+            drawer.execute {
+                if (asked != generation) return@execute
+                val end = minOf(from + 16, s.count)
+                // a page that can't be measured keeps page 1's size
+                for (i in from until end) found.add(try { s.size(i) } catch (_: Exception) { found[0] })
+                if (end < s.count) readSizes(s, end, found, asked) else runOnUiThread { if (asked == generation && !isDestroyed) applySizes(found) }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { /* the screen has gone */ }
+    }
+
+    /** Corrects the pages that are not the size assumed, keeping what the reader looks at where it is. */
+    private fun applySizes(found: List<Pair<Float, Float>>) {
+        val changed = found.indices.filter { found[it] != sizes[it] }
+        if (changed.isEmpty()) return
+        for (i in changed) sizes[i] = found[i]
+        if (pageWidth == 0) return   // not laid out yet
+        val anchor = firstPageBelow(vScroll.scrollY).coerceAtMost(pages.size - 1)
+        val offset = vScroll.scrollY - pages[anchor].top
+        for (i in changed) pages[i].layoutParams = pageParams(i)
+        val col = pageCol
+        col.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                col.viewTreeObserver.removeOnPreDrawListener(this)
+                for (i in changed) drop(i)   // drawn for the old shape: again, now the pages have their new one
+                vScroll.scrollTo(vScroll.scrollX, pages[anchor].top + offset)
+                renderVisible()
+                return true
+            }
+        })
+    }
+
+    private fun pageParams(i: Int): LinearLayout.LayoutParams {
+        val (pw, ph) = sizes[i]
+        return LinearLayout.LayoutParams(pageWidth, (pageWidth * ph / pw).toInt().coerceAtLeast(1)).apply { topMargin = if (i > 0) dp(8) else 0; leftMargin = dp(8); rightMargin = dp(8) }
     }
 
     /** Sizes every page placeholder for the width and zoom, then draws the ones in view. */
     private fun layoutPages() {
-        val s = src ?: return
-        val w = ((content.width - dp(16)) * zoom).toInt().coerceAtLeast(dp(100))
-        for (i in 0 until s.count) {
-            val (pw, ph) = s.size(i)
-            pages[i].layoutParams = LinearLayout.LayoutParams(w, (w * ph / pw).toInt().coerceAtLeast(1)).apply { topMargin = if (i > 0) dp(8) else 0; leftMargin = dp(8); rightMargin = dp(8) }
-            pages[i].setImageBitmap(null); pages[i].tag = null
-        }
+        if (src == null) return
+        pageWidth = ((content.width - dp(16)) * zoom).toInt().coerceAtLeast(dp(100))
+        dropDrawings()
+        for (i in pages.indices) pages[i].layoutParams = pageParams(i)
         // only when zoomed in: otherwise it is gone and the other buttons share the bar evenly
         fitBtn?.visibility = if (zoom > 1.01f) View.VISIBLE else View.GONE
         pageCol.requestLayout()
         vScroll.post { renderVisible() }
     }
 
-    /** Draws the pages on screen (and one either side), and frees the rest, so a long file stays light. */
-    private fun renderVisible() {
+    /** The first page that ends below [y] (pages are one under the other, so a binary search). */
+    private fun firstPageBelow(y: Int): Int {
+        var lo = 0; var hi = pages.size
+        while (lo < hi) { val m = (lo + hi) / 2; if (pages[m].bottom > y) hi = m else lo = m + 1 }
+        return lo
+    }
+
+    /** Takes back page [i]'s drawing: not started if it still waits, and its bitmap freed. */
+    private fun drop(i: Int) {
+        val d = pages.getOrNull(i)?.tag as? Drawing ?: return
+        synchronized(pending) { pending.remove(d) }
+        d.view.setImageBitmap(null); d.view.tag = null
+        drawn.remove(i)
+    }
+
+    private fun dropDrawings() { for (i in drawn.toList()) drop(i); drawn.clear(); synchronized(pending) { pending.clear() } }
+
+    /** Draws the pages on screen (and near it), and frees the rest, so a long file stays light. */
+    internal fun renderVisible() {
         val s = src ?: return
-        if (drawer.isShutdown) return   // the screen has gone
+        if (drawer.isShutdown || pages.isEmpty()) return   // the screen has gone
         val top = vScroll.scrollY; val bottom = top + vScroll.height
-        var first = -1
-        for ((i, iv) in pages.withIndex()) {
-            val near = iv.bottom >= top - vScroll.height && iv.top <= bottom + vScroll.height
-            if (first < 0 && iv.bottom > top + dp(40)) first = i
-            if (near && iv.tag == null && iv.width > 0) {
-                val w = iv.width; val h = iv.height.coerceAtLeast(1)
-                iv.tag = w
-                drawer.execute {
-                    val bmp = try { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> b.eraseColor(Color.WHITE); s.draw(i, b) } } catch (t: Throwable) { null }
-                    runOnUiThread { if (iv.tag == w && bmp != null) iv.setImageBitmap(bmp) }
-                }
-            } else if (!near && iv.tag != null) { iv.setImageBitmap(null); iv.tag = null }
+        val label = firstPageBelow(top + dp(40))
+        pageLabel.text = "${s.unit} ${(if (label < pages.size) label else 0) + 1} of ${s.count}"
+        if (pages[0].width == 0) return   // not laid out yet
+        val near = ArrayList<Int>()
+        var i = firstPageBelow(top - vScroll.height - 1)
+        while (i < pages.size && pages[i].top <= bottom + vScroll.height) near.add(i++)
+        for (j in drawn.toList()) if (j < near.firstOrNull() ?: 0 || j > near.lastOrNull() ?: -1) drop(j)
+        // pages in view first, then their neighbours while there is room for them
+        fun inView(p: Int) = pages[p].bottom > top && pages[p].top < bottom
+        val budget = maxPixels * 5L / 2
+        var held = 0L
+        for (p in near.sortedBy { if (inView(it)) 0 else 1 }) {
+            val iv = pages[p]
+            val w = iv.width; val h = iv.height.coerceAtLeast(1)
+            val scale = minOf(1.0, Math.sqrt(maxPixels.toDouble() / (w.toDouble() * h)), 8192.0 / maxOf(w, h))
+            val bw = (w * scale).toInt().coerceAtLeast(1); val bh = (h * scale).toInt().coerceAtLeast(1)
+            val seen = inView(p)
+            if (!seen && held + bw.toLong() * bh > budget) { drop(p); continue }
+            held += bw.toLong() * bh
+            val old = iv.tag as? Drawing
+            if (old != null) {
+                if (old.width == bw && old.height == bh) { synchronized(pending) { old.inView = seen }; continue }
+                drop(p)   // drawn for the size before a zoom
+            }
+            val d = Drawing(s, p, bw, bh, iv, seen)
+            iv.tag = d; drawn.add(p)
+            synchronized(pending) { pending.add(d) }
+            drawer.execute { drawNext() }
         }
-        pageLabel.text = "${s.unit} ${(first.coerceAtLeast(0)) + 1} of ${s.count}"
+    }
+
+    /** One waiting drawing, a page in view before a neighbour; pages scrolled past were taken off the list. */
+    private fun drawNext() {
+        val d = synchronized(pending) {
+            if (pending.isEmpty()) return
+            pending.removeAt(pending.indexOfFirst { it.inView }.coerceAtLeast(0))
+        }
+        val bmp = try { Bitmap.createBitmap(d.width, d.height, Bitmap.Config.ARGB_8888).also { b -> b.eraseColor(Color.WHITE); d.source.draw(d.page, b) } } catch (t: Throwable) { null }
+        runOnUiThread { if (d.view.tag === d && bmp != null) d.view.setImageBitmap(bmp) }
     }
 
     // ------------------------------------------------------------ Word, Excel, PowerPoint
 
     private fun showOffice() {
+        fun display(doc: OfficeReader.Doc) = if (doc.sheets.isNotEmpty()) showSheets(doc.sheets) else showBlocks(doc)
+        loadedDoc?.let { display(it); return }
+        val asked = generation
         message("Opening…")
         Thread {
             val doc = try { OfficeReader.read(file) } catch (t: Throwable) {
-                runOnUiThread { if (!isDestroyed) message("This file can't be shown here (${t.javaClass.simpleName}). Try \"Open in…\" to use another app.") }
+                runOnUiThread { if (!isDestroyed && asked == generation) message("This file can't be shown here (${t.javaClass.simpleName}). Try \"Open in…\" to use another app.") }
                 return@Thread
             }
-            runOnUiThread { if (!isFinishing && !isDestroyed) { if (doc.sheets.isNotEmpty()) showSheets(doc.sheets) else showBlocks(doc) } }
+            runOnUiThread { if (!isFinishing && !isDestroyed) { loadedDoc = doc; if (asked == generation) display(doc) } }
         }.start()
     }
 
@@ -322,23 +458,39 @@ class ViewerActivity : BaseActivity() {
         note(col, "Reading view: the text and pictures in large print, not the layout. " +
             if (hasPageView()) "\"Pages\" below shows it as designed." else "\"Open in…\" shows it as designed.")
         if (doc.blocks.isEmpty()) col.addView(tv(doc.note.ifEmpty { "This file has no text to show." }, Type.BODY, Ui.DIM))
-        for (b in doc.blocks) col.addView(when (b) {
-            is OfficeReader.Block.Slide -> tv("Slide ${b.number}" + (if (b.title.isNotEmpty()) "\n${b.title}" else ""), Type.TITLE, Ui.TEXT, true).apply {
-                setPadding(0, dp(if (b.number == 1) 4 else 28), 0, dp(4))
-                if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-            }
-            is OfficeReader.Block.Heading -> tv(b.text, if (b.level <= 1) Type.TITLE else Type.BODY_L, Ui.TEXT, true).apply {
-                setPadding(0, dp(16), 0, dp(4)); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-            }
-            is OfficeReader.Block.Para -> tv(styled(b), Type.BODY, Ui.TEXT).apply { setPadding(0, dp(6), 0, 0); setTextIsSelectable(true); setLineSpacing(0f, 1.15f) }
-            is OfficeReader.Block.Bullet -> tv("•  " + b.text, Type.BODY, Ui.TEXT).apply {
-                setPadding(dp(16 * b.level), dp(4), 0, 0); setTextIsSelectable(true)
-                text = SpannableString(text).apply { setSpan(android.text.style.LeadingMarginSpan.Standard(0, dp(14)), 0, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE) }
-            }
-            is OfficeReader.Block.Table -> HorizontalScrollView(this).apply { addView(grid(b.rows, header = true)); setPadding(0, dp(8), 0, dp(4)) }
-            is OfficeReader.Block.Picture -> picture(b.bytes)
-        }, LinearLayout.LayoutParams(MATCH, WRAP))
         content.addView(ScrollView(this).apply { addView(col) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // added a slice at a time, so the first screen shows at once and scrolling never waits
+        val jobs = ArrayDeque<() -> Unit>()
+        for (b in doc.blocks) {
+            fun add(v: View) = col.addView(v, LinearLayout.LayoutParams(MATCH, WRAP))
+            if (b is OfficeReader.Block.Table && b.rows.size > LARGE_TABLE) largeTable(b.rows, jobs, ::add)
+            else jobs.add { add(blockView(b)) }
+        }
+        val asked = generation
+        fun slice() {
+            if (asked != generation || isDestroyed) return
+            var n = 0
+            while (n++ < SLICE && jobs.isNotEmpty()) jobs.removeFirst()()
+            if (jobs.isNotEmpty()) col.post { slice() }
+        }
+        slice()
+    }
+
+    private fun blockView(b: OfficeReader.Block): View = when (b) {
+        is OfficeReader.Block.Slide -> tv("Slide ${b.number}" + (if (b.title.isNotEmpty()) "\n${b.title}" else ""), Type.TITLE, Ui.TEXT, true).apply {
+            setPadding(0, dp(if (b.number == 1) 4 else 28), 0, dp(4))
+            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        }
+        is OfficeReader.Block.Heading -> tv(b.text, if (b.level <= 1) Type.TITLE else Type.BODY_L, Ui.TEXT, true).apply {
+            setPadding(0, dp(16), 0, dp(4)); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        }
+        is OfficeReader.Block.Para -> tv(styled(b), Type.BODY, Ui.TEXT).apply { setPadding(0, dp(6), 0, 0); setTextIsSelectable(true); setLineSpacing(0f, 1.15f) }
+        is OfficeReader.Block.Bullet -> tv("•  " + b.text, Type.BODY, Ui.TEXT).apply {
+            setPadding(dp(16 * b.level), dp(4), 0, 0); setTextIsSelectable(true)
+            text = SpannableString(text).apply { setSpan(android.text.style.LeadingMarginSpan.Standard(0, dp(14)), 0, length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE) }
+        }
+        is OfficeReader.Block.Table -> HorizontalScrollView(this).apply { addView(grid(b.rows)); setPadding(0, dp(8), 0, dp(4)) }
+        is OfficeReader.Block.Picture -> picture(b.bytes)
     }
 
     private fun styled(b: OfficeReader.Block.Para): CharSequence {
@@ -353,15 +505,26 @@ class ViewerActivity : BaseActivity() {
     private fun picture(bytes: ByteArray): View {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-        if (o.outWidth <= 0) return tv("(a picture this view can't show)", Type.CAPTION, Ui.DIM).apply { setPadding(0, dp(6), 0, 0) }
+        fun unshown() = tv("(a picture this view can't show)", Type.CAPTION, Ui.DIM)
+        if (o.outWidth <= 0) return unshown().apply { setPadding(0, dp(6), 0, 0) }
         var sample = 1
         while (o.outWidth / sample > 1600) sample *= 2
-        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: return tv("(a picture this view can't show)", Type.CAPTION, Ui.DIM)
-        return ImageView(this).apply {
-            setImageBitmap(bmp); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_START
+        val view = ImageView(this).apply {
+            // holds the picture's shape until it is decoded, so nothing below it moves
+            setImageDrawable(android.graphics.drawable.GradientDrawable().apply { setSize(maxOf(1, o.outWidth / sample), maxOf(1, o.outHeight / sample)) })
+            adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_START
             setPadding(0, dp(8), 0, dp(8)); contentDescription = "Picture"
         }
+        val asked = generation
+        drawer.execute {
+            if (asked != generation) return@execute
+            val bmp = try { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) } catch (t: OutOfMemoryError) { null }
+            runOnUiThread {
+                if (bmp != null) view.setImageBitmap(bmp)
+                else (view.parent as? ViewGroup)?.let { p -> val at = p.indexOfChild(view); p.removeViewAt(at); p.addView(unshown(), at, view.layoutParams) }
+            }
+        }
+        return view
     }
 
     // ------------------------------------------------------------ sheets
@@ -411,7 +574,7 @@ class ViewerActivity : BaseActivity() {
             holder.removeAllViews()
             val s = sheets[i]
             holder.addView(if (s.rows.isEmpty()) tv("This sheet is empty.", Type.BODY, Ui.DIM).apply { setPadding(dp(20), dp(16), 0, 0) }
-                else ScrollView(this).apply { addView(HorizontalScrollView(this@ViewerActivity).apply { addView(grid(s.rows, header = false, letters = true)) }) },
+                else sheetList(s.rows),
                 FrameLayout.LayoutParams(MATCH, MATCH))
         }
         // one tab per sheet, as wide as its name; the row scrolls when they don't fit
@@ -430,29 +593,90 @@ class ViewerActivity : BaseActivity() {
         show(0)
     }
 
-    /** A grid of cells; [letters] adds the A B C… and 1 2 3… headers of a sheet. */
-    private fun grid(rows: List<List<String>>, header: Boolean, letters: Boolean = false): View {
+    private fun cell(text: String, head: Boolean, numeric: Boolean) = tv(text, Type.LABEL, if (head) Ui.DIM else Ui.TEXT, head).apply {
+        setPadding(dp(8), dp(6), dp(8), dp(6)); maxWidth = dp(260); maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END
+        gravity = if (numeric) Gravity.END else Gravity.START
+        background = roundBg(if (head) Ui.BAR else Ui.RAISED, Ui.BORDER, this@ViewerActivity, 0)
+    }
+
+    private fun numeric(v: String) = v.isNotEmpty() && v.replace(",", "").toDoubleOrNull() != null
+
+    /** A small table of a Word document; its first row is the header. */
+    private fun grid(rows: List<List<String>>): View {
         val t = android.widget.TableLayout(this).apply { setPadding(dp(8), dp(4), dp(8), dp(8)) }
         val width = rows.maxOfOrNull { it.size } ?: 0
-        fun cell(text: String, head: Boolean, numeric: Boolean) = tv(text, Type.LABEL, if (head) Ui.DIM else Ui.TEXT, head).apply {
-            setPadding(dp(8), dp(6), dp(8), dp(6)); maxWidth = dp(260); maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END
-            gravity = if (numeric) Gravity.END else Gravity.START
-            background = roundBg(if (head) Ui.BAR else Ui.RAISED, Ui.BORDER, this@ViewerActivity, 0)
-        }
-        if (letters) t.addView(android.widget.TableRow(this).apply {
-            addView(cell("", true, false))
-            for (c in 0 until width) addView(cell(colName(c), true, false).apply { gravity = Gravity.CENTER })
-        })
         rows.forEachIndexed { i, r ->
             t.addView(android.widget.TableRow(this).apply {
-                if (letters) addView(cell("${i + 1}", true, true))
-                for (c in 0 until width) {
-                    val v = r.getOrNull(c).orEmpty()
-                    addView(cell(v, header && i == 0, v.isNotEmpty() && v.replace(",", "").toDoubleOrNull() != null))
-                }
+                for (c in 0 until width) { val v = r.getOrNull(c).orEmpty(); addView(cell(v, i == 0, numeric(v))) }
             })
         }
         return t
+    }
+
+    /** Each column as wide as its widest cell needs (up to a cell's limit), measured once without building any. */
+    private fun columnWidths(rows: List<List<String>>, width: Int, header: Boolean): IntArray {
+        val plain = cell("", false, false).paint
+        val bold = cell("", true, false).paint
+        val out = IntArray(width)
+        fun take(c: Int, v: String, paint: android.text.TextPaint) {
+            if (out[c] >= dp(260)) return
+            val w = kotlin.math.ceil(android.text.Layout.getDesiredWidth(v, paint)).toInt() + 2 * dp(8)
+            if (w > out[c]) out[c] = minOf(w, dp(260))
+        }
+        rows.forEachIndexed { i, r -> for (c in r.indices) take(c, r[c], if (header && i == 0) bold else plain) }
+        return out
+    }
+
+    /** One row of cells in fixed [widths], laid out as a table's row is; [old] is filled again when given. */
+    private fun row(old: View?, widths: IntArray, text: (Int) -> String, head: (Int) -> Boolean, gravity: (Int, String) -> Int): LinearLayout {
+        val r = old as? LinearLayout ?: LinearLayout(this).apply {
+            for (c in widths.indices) addView(cell("", head(c), false), LinearLayout.LayoutParams(widths[c], WRAP))
+        }
+        for (c in widths.indices) (r.getChildAt(c) as TextView).let { val v = text(c); it.text = v; it.gravity = gravity(c, v) }
+        return r
+    }
+
+    private fun side(v: String) = if (numeric(v)) Gravity.END else Gravity.START
+
+    /** A sheet with its A B C… and 1 2 3… headers: only the rows in view are built, so a long sheet opens at once. */
+    private fun sheetList(rows: List<List<String>>): View {
+        val width = rows.maxOfOrNull { it.size } ?: 0
+        val cells = columnWidths(rows, width, header = false)
+        // the header row is bold too: a column is at least as wide as its letters; the first column holds the row numbers
+        val bold = cell("", true, false).paint
+        fun need(v: String) = minOf(dp(260), kotlin.math.ceil(android.text.Layout.getDesiredWidth(v, bold)).toInt() + 2 * dp(8))
+        val widths = IntArray(width + 1) { c -> if (c == 0) need("${rows.size}") else maxOf(cells[c - 1], need(colName(c - 1))) }
+        val list = android.widget.ListView(this).apply {
+            setPadding(dp(8), dp(4), dp(8), dp(8)); clipToPadding = false
+            divider = null; dividerHeight = 0; selector = android.graphics.drawable.ColorDrawable(0)
+            adapter = object : android.widget.BaseAdapter() {
+                override fun getCount() = rows.size + 1
+                override fun getItem(i: Int) = i
+                override fun getItemId(i: Int) = i.toLong()
+                override fun getViewTypeCount() = 2
+                override fun getItemViewType(i: Int) = if (i == 0) 0 else 1
+                override fun getView(i: Int, old: View?, parent: ViewGroup): View =
+                    if (i == 0) row(old, widths, { c -> if (c == 0) "" else colName(c - 1) }, { true }, { c, _ -> if (c == 0) Gravity.START else Gravity.CENTER })
+                    else row(old, widths, { c -> if (c == 0) "$i" else rows[i - 1].getOrNull(c - 1).orEmpty() }, { c -> c == 0 }, { c, v -> if (c == 0) Gravity.END else side(v) })
+            }
+        }
+        return HorizontalScrollView(this).apply { addView(list, ViewGroup.LayoutParams(widths.sum() + 2 * dp(8), MATCH)) }
+    }
+
+    /** A very large Word table: the same fixed columns, its rows added a few at a time with the rest of the document. */
+    private fun largeTable(rows: List<List<String>>, jobs: ArrayDeque<() -> Unit>, add: (View) -> Unit) {
+        val width = rows.maxOfOrNull { it.size } ?: 0
+        lateinit var body: LinearLayout
+        lateinit var widths: IntArray
+        jobs.add {
+            widths = columnWidths(rows, width, header = true)
+            body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(8)) }
+            add(HorizontalScrollView(this).apply { addView(body); setPadding(0, dp(8), 0, dp(4)) })
+        }
+        for (from in rows.indices step 5) jobs.add {
+            for (i in from until minOf(from + 5, rows.size))
+                body.addView(row(null, widths, { c -> rows[i].getOrNull(c).orEmpty() }, { i == 0 }, { _, v -> side(v) }))
+        }
     }
 
     private fun colName(i: Int): String { var n = i + 1; val sb = StringBuilder(); while (n > 0) { sb.insert(0, ('A' + (n - 1) % 26)); n = (n - 1) / 26 }; return sb.toString() }

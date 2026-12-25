@@ -8,6 +8,12 @@ import android.app.Application
  * the next successful launch reads and logs it, then clears it.
  */
 class App : Application() {
+    /** The phone switched light and dark, or changed its text size: the widgets follow while the app is alive. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        try { AppWidgets.updateAll(this) } catch (_: Exception) { }
+    }
+
     override fun onCreate() {
         super.onCreate()
         // the UM course list (2 000+ courses) is parsed once per process; doing it on first use froze Home (ANR)
@@ -20,15 +26,18 @@ class App : Application() {
                 if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode.toInt() else it.versionCode
             }
             keepLightOnUpdate(this, p.buildVersionCode, code)
-            if (p.buildVersionCode != code) {
+            val before = p.buildVersionCode
+            if (before != code) {
                 // nothing stored from before (the data was cleared): start as a new install, with the tour
-                if (p.buildVersionCode == 0) getSharedPreferences(Guide.FRESH, MODE_PRIVATE).edit().putBoolean("fresh", true).apply()
+                if (before == 0) getSharedPreferences(Guide.FRESH, MODE_PRIVATE).edit().putBoolean("fresh", true).apply()
                 p.buildVersionCode = code
                 p.updateSeenCode = 0   // new install/update: allow one update notification for newer versions
-                WhatsNew.onVersionChange(this, code, Guide.freshInstall(this))
+                WhatsNew.onVersionChange(this, code, freshInstall = before == 0)
                 p.dropOldAttendanceLabels()
             }
         } catch (_: Exception) { }
+        // a saved change redraws the home-screen widgets; off the main thread, as it opens the saved files
+        Thread { try { AppWidgets.watch(this) } catch (_: Exception) { } }.start()
         val default = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try {

@@ -24,6 +24,17 @@ class SheetsTest {
         assertEquals("-45.50", Sheets.format(-45.5, "0.00"))
     }
 
+    @Test fun aFormatCodeIsWorkedOutOnceForTheFile() {
+        val codes = HashMap<String, Sheets.Code>()
+        val shown = (1..500).map { Sheets.format(it + 0.5, "#,##0.00", codes) }
+        Sheets.format(46000.0, "d-mmm-yy", codes)
+        assertEquals("500.50", shown.last())
+        assertEquals(2, codes.size)
+        assertEquals("(1,000)", Sheets.format(-1000.0, "#,##0;(#,##0)", codes))
+        assertEquals("14:05:09", Sheets.date(46000.0 + (14 * 3600 + 5 * 60 + 9) / 86400.0, "hh:mm:ss"))
+        assertEquals("05:09 PM", Sheets.date(46000.0 + (17 * 3600 + 9 * 60) / 86400.0, "hh:mm AM/PM"))
+    }
+
     @Test fun dates() {
         assertEquals("09/12/2025", Sheets.date(46000.0, "dd/mm/yyyy"))
         assertEquals("02/03/2026 14:30", Sheets.date(46083.0 + 14.5 / 24, "dd/mm/yyyy hh:mm"))

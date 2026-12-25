@@ -57,7 +57,7 @@ object Sections {
     }
 
     /** Pages of a course as last seen. */
-    fun known(ctx: Context, cid: Long, st: State = State(ctx)): List<Page> {
+    fun known(ctx: Context, cid: Long, st: State = State.readOnly(ctx)): List<Page> {
         val arr = st.j.optJSONObject("sections")?.optJSONArray("$cid") ?: return emptyList()
         return arr.objs().map { Page(it.str("id"), unesc(it.str("name")), it.str("parent")) }
     }
@@ -67,7 +67,7 @@ object Sections {
         key !in kept && (key in off || parents[key]?.let { it in off } == true)
 
     /** "all pages on", or "2 pages off". */
-    fun summary(ctx: Context, cid: Long, st: State = State(ctx)): String {
+    fun summary(ctx: Context, cid: Long, st: State = State.readOnly(ctx)): String {
         val known = known(ctx, cid, st).map { it.id }.toSet()
         val off = offSet(ctx, cid).count { it in known }
         return if (off == 0) "all pages on" else "$off page" + (if (off == 1) "" else "s") + " off"

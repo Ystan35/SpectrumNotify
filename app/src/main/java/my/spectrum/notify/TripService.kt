@@ -106,8 +106,9 @@ class TripService : Service() {
     }
     private val tick = object : Runnable {
         override fun run() {
+            val live = TripTracker.needsLive(TripTracker.trip(this@TripService, Shuttle.data(this@TripService)))
             Thread {
-                LiveBuses.refresh()
+                if (live) LiveBuses.refresh()
                 handler.post { update() }
             }.start()
             handler.postDelayed(this, 30_000)

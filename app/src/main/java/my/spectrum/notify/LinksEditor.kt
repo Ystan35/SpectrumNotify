@@ -141,8 +141,8 @@ object LinksEditor {
                 // courses already in your links are left out, so a page is never added twice
                 val have = Shortcuts.all(activity).map { it.url }.toSet()
                 val left = courses.filter { it.url !in have }
-                val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(activity.dp(20), activity.dp(4), activity.dp(20), activity.dp(8)) }
-                val dlg = AlertDialog.Builder(activity, Ui.dialogTheme)
+                val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(activity.dp(24), activity.dp(4), activity.dp(24), activity.dp(8)) }
+                val dlg = activity.appDialog()
                     .setTitle("Add a course page")
                     .setView(android.widget.ScrollView(activity).apply { addView(list) })
                     .setNegativeButton("Cancel", null)
@@ -182,7 +182,7 @@ object LinksEditor {
         var pickedByHand = old != null
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
 
-        col.label("Icon", Type.LABEL, Ui.TEXT, 4).setTypeface(null, Typeface.BOLD)
+        col.label("Icon", Type.LABEL, Ui.TEXT, 4).bold()
         val cells = ArrayList<Pair<String, ImageView>>()
         fun paint() = cells.forEach { (k, v) ->
             val on = k == chosen
@@ -207,18 +207,14 @@ object LinksEditor {
         }
         paint()
 
-        fun field(hintText: String, value: String, uri: Boolean): EditText = EditText(activity).apply {
-            setText(value); hint = hintText
-            textSize = Type.BODY_L * Ui.fontScale; setTextColor(Ui.TEXT); setHintTextColor(Ui.DIM); setSingleLine()
+        fun field(hintText: String, value: String, uri: Boolean): EditText = activity.editText().apply {
+            setText(value); hint = hintText; setSingleLine()
             if (uri) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            background = roundBg(Ui.BAR, Ui.BORDER, activity, Radius.SM)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            minHeight = dp(Ui.touch(48))
         }
-        col.label("Name", Type.LABEL, Ui.TEXT, 14).setTypeface(null, Typeface.BOLD)
+        col.label("Name", Type.LABEL, Ui.TEXT, 14).bold()
         val nameF = field("e.g. Library", old?.name ?: "", false)
         col.addView(nameF, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
-        col.label("Web address", Type.LABEL, Ui.TEXT, 12).setTypeface(null, Typeface.BOLD)
+        col.label("Web address", Type.LABEL, Ui.TEXT, 12).bold()
         val urlF = field("e.g. umlib.um.edu.my", old?.url ?: "", true)
         col.addView(urlF, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
         col.label("https:// is added for you if you leave it out.", Type.CAPTION, Ui.DIM, 4)
@@ -235,7 +231,7 @@ object LinksEditor {
         urlF.addTextChangedListener(follow)
 
         val scroll = android.widget.ScrollView(activity).apply { addView(col) }
-        val b = AlertDialog.Builder(activity, Ui.dialogTheme)
+        val b = activity.appDialog()
             .setTitle(if (old == null) "Add a link" else "Edit link")
             .setView(scroll)
             .setPositiveButton("Save", null)   // set below, so a mistake keeps the dialog open

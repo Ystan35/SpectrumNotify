@@ -12,8 +12,8 @@ import java.time.ZonedDateTime
  * Not exposed, on purpose: deleting events or classes, any setting, the login, keys, Moodle and refresh calls.
  */
 object AiTools {
-    /** [text] goes back to the model; [proposal] (write tools) is shown to the user. */
-    class Result(val text: String, val proposal: Assistant.Reply? = null)
+    /** [text] goes back to the model; [proposal] (write tools) and the buttons of what was [looked] up are shown to the user. */
+    class Result(val text: String, val proposal: Assistant.Reply? = null, val looked: List<Assistant.Action> = emptyList())
 
     class Tool(val name: String, val description: String, val params: JSONObject, val write: Boolean, val handler: (Context, JSONObject) -> Result)
 
@@ -24,7 +24,7 @@ object AiTools {
 
     private val DATE = "Date as YYYY-MM-DD"
     private fun err(msg: String) = Result("error: $msg")
-    private fun answered(ctx: Context, r: Assistant.Reply) = Result(r.text.take(2000))
+    private fun answered(r: Assistant.Reply) = Result(r.text.take(2000), looked = r.actions)
 
     /**
      * Tool arguments from the model; null when it is not a JSON object (the model gets an error and may retry).
@@ -40,14 +40,14 @@ object AiTools {
 
     /** The user taps the button, then answers Yes: the only way a WRITE tool changes anything. */
     private fun confirmedAction(label: String, message: String, run: (android.app.Activity) -> Unit) = Assistant.Action(label) { a ->
-        android.app.AlertDialog.Builder(a, Ui.dialogTheme).setMessage(message)
+        a.appDialog().setMessage(message)
             .setPositiveButton("Yes") { _, _ -> run(a) }.setNegativeButton("Cancel", null).show()
     }
 
     private const val PENDING = "Shown to the user as a proposal. Nothing has changed yet: it only happens if they tap Yes. Tell them to check it."
 
     private fun read(name: String, description: String, params: JSONObject, run: (Context, JSONObject) -> Assistant.Reply) =
-        Tool(name, description, params, false) { ctx, a -> answered(ctx, run(ctx, a)) }
+        Tool(name, description, params, false) { ctx, a -> answered(run(ctx, a)) }
 
     private fun slots(vararg kv: Pair<String, String?>) = kv.filter { !it.second.isNullOrBlank() }.associate { it.first to it.second!!.trim() }
     private fun parsed(intent: String, s: Map<String, String>) = Assistant.Parsed(intent, 1f, s)
@@ -78,6 +78,13 @@ object AiTools {
             schema(emptyList(), "course" to prop("string", "Course code or name"))) { ctx, a ->
             val c = a.optString("course").trim()
             Assistant.route(ctx, parsed("route", slots("COURSE" to c)), if (c.isEmpty()) "bus to my next class" else "bus to my $c class")
+        },
+        read("plan_trip", "How to get to a place (stop, station, building, mall) by UM shuttle, Rapid KL bus, train or on foot, leaving now. " +
+            "Use for any way to a place.",
+            schema(listOf("to"), "to" to prop("string", "Where to go, e.g. 'FSKTM', 'KL Sentral', 'MRT Bandar Utama'"),
+                "from" to prop("string", "Where the user starts, only when they said it"))) { ctx, a ->
+            val to = a.optString("to").trim()
+            if (to.isEmpty()) Assistant.Reply("error: to is required") else Assistant.planTrip(ctx, to, a.optString("from").trim())
         },
         read("weather", "Rain and temperature outlook at UM for today or tomorrow.",
             schema(emptyList(), "date" to prop("string", "$DATE; only today or tomorrow"))) { ctx, a ->
@@ -139,6 +146,26 @@ object AiTools {
             val e = Events.all(ctx).firstOrNull { it.title.lowercase().contains(t) } ?: return@Tool err("no event with that title")
             Result(PENDING, Assistant.Reply("Add \"${e.title}\" to your phone calendar?", actions = listOf(
                 confirmedAction("Add to phone calendar", "Add \"${e.title}\" to your phone calendar?") { act -> CalendarSync.addToPhone(act, e) { } })))
+        },
+        read("list_todo", "The user's to-do list for today: their own items and the work due within 24 hours that is not ticked off.",
+            schema(emptyList())) { ctx, _ -> Assistant.todoLeft(ctx) },
+        Tool("add_todo", "Propose adding an item with no set time to the user's own to-do list. The user confirms.",
+            schema(listOf("text"), "text" to prop("string", "What to do, up to ${Todo.MAX_TEXT} characters")), true) { _, a ->
+            val text = a.optString("text").trim().take(Todo.MAX_TEXT)
+            if (text.isEmpty()) return@Tool err("text is required")
+            var added = false
+            Result(PENDING, Assistant.Reply("Add \"$text\" to your to-do list?", actions = listOf(
+                confirmedAction("Add to my list", "Add \"$text\" to your to-do list?") { if (!added) { added = true; Todo.add(it, text) } })))
+        },
+        Tool("tick_todo", "Propose ticking off one of the user's own to-do items (for Spectrum deadlines use mark_task_done). The user confirms.",
+            schema(listOf("text"), "text" to prop("string", "The item's words, as in list_todo")), true) { ctx, a ->
+            val what = a.optString("text").trim()
+            if (what.isEmpty()) return@Tool err("text is required")
+            val hits = Todo.all(ctx).filter { it.ticked == null && OliActions.namesTask(what, it.text) }
+            if (hits.size != 1) return@Tool err(if (hits.isEmpty()) "no such item" else "several items match: " + hits.take(5).joinToString("; ") { it.text })
+            val item = hits[0]
+            Result(PENDING, Assistant.Reply("Tick off \"${item.text}\"?", actions = listOf(
+                confirmedAction("Done: ${item.text}", "Tick off \"${item.text}\"?") { Todo.tick(it, item.id) })))
         },
         Tool("mark_task_done", "Propose marking a deadline/task as done (or not done). The user confirms.",
             schema(listOf("name"), "name" to prop("string", "Task name as in get_deadlines"), "done" to prop("boolean", "true (default) or false")), true) { ctx, a ->

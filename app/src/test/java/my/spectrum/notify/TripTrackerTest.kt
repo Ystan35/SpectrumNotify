@@ -1,6 +1,7 @@
 package my.spectrum.notify
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -61,6 +62,15 @@ class TripTrackerTest {
         assertNotNull(s.countdownTo)
         setLive(emptyList())
         TripTracker.end(ctx)
+    }
+
+    @Test fun theLiveFeedIsReadOnlyForATripWithARapidBus() {
+        val from = d.places.getValue("UMC"); val to = d.places.getValue("SKJ19")
+        val bus = ShuttleModel.journeys(d, from, to, mon, 9 * 60, false).first { jj -> jj.buses.any { it.ride.route.operator == "rapid" } }
+        assertTrue(TripTracker.needsLive(TripTracker.Trip(mon, from, to, bus)))
+        val walk = ShuttleModel.Journey(listOf(ShuttleModel.Leg.Walk(from, to, 100, 0, 2)))
+        assertFalse(TripTracker.needsLive(TripTracker.Trip(mon, from, to, walk)))
+        assertFalse(TripTracker.needsLive(null))
     }
 
     @Test fun eachAlertOnce() {

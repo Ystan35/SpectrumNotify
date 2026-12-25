@@ -50,4 +50,52 @@ object OliActions {
         if (!OCC_WORD.containsMatchIn(q)) return null
         return OCC_TO.find(q.trim())?.groupValues?.get(1)?.lowercase(Locale.ROOT)
     }
+
+    // ------------------------------------------------------------ the to-do list
+    private const val LIST = """(?:(?:my|the)\s+)?(?:to[\s-]?do(?:[\s-]?list)?|list)"""
+    private const val POLITE = """^\s*(?:(?:please|pls|can you|could you)\s+)?"""
+
+    /** "add to my list: X" or "add X to my list". */
+    private val TODO_ADD = Regex(POLITE + """(?:add|put)\s+(?:(?:to|on|in)\s+$LIST(?:\s*[:,]\s*|\s+)(.+?)|""" +
+        """(.+?)\s+(?:to|on|in|onto|into)\s+$LIST(?:\s+(?:please|pls))?)\s*[.!?]*\s*$""", RegexOption.IGNORE_CASE)
+
+    /** The whole sentence must ask for the list: "how many classes left today" is about classes. */
+    private val TODO_LIST = Regex(POLITE + """(?:what(?:'s|s| is)?\s+(?:still\s+)?left(?:\s+for me)?(?:\s+to\s+do)?(?:\s+on\s+$LIST)?(?:\s+(?:for\s+)?today)?|""" +
+        """what(?:'s|s| is)?\s+(?:on\s+)?$LIST(?:\s+(?:for\s+)?today)?|""" +
+        """what\s+(?:else\s+)?(?:do i|have i)\s+(?:still\s+)?(?:have|need|got)\s+(?:left\s+)?to\s+do(?:\s+today)?|""" +
+        """(?:(?:show|open|see|view|check|read)(?:\s+me)?\s+)?(?:my|the)\s+(?:to[\s-]?do(?:[\s-]?list)?|list)|""" +
+        """to[\s-]?do(?:[\s-]?list)?)\s*[?.!]*\s*$""", RegexOption.IGNORE_CASE)
+
+    /** "done with X", "I've finished X". */
+    private val TODO_FINISHED = Regex("""^\s*(?:(?:i\s*am|i'?m|i(?:'ve|\s+have)?|ok|okay)\s+)?(?:(?:already|just)\s+)?""" +
+        """(?:done|finished)(?:\s+with)?\s+(.+?)\s*[.!]*\s*$""", RegexOption.IGNORE_CASE)
+    /** "tick off X", "mark X as done". */
+    private val TODO_MARK = Regex(POLITE + """(?:(?:tick|cross)\s+off\s+(.+?)|(?:mark|tick|cross)\s+(.+?)\s+(?:as\s+)?(?:done|off|finished|completed?))""" +
+        """\s*[.!?]*\s*$""", RegexOption.IGNORE_CASE)
+    private val TODO_FILLER = setOf("the", "a", "an", "my", "with", "task", "item", "to", "on", "off", "for", "of", "and", "it", "this", "that", "from", "list", "todo")
+
+    private fun plain(q: String) = q.replace('’', '\'')
+    private fun words(s: String) = plain(s).lowercase(Locale.ROOT).split(Regex("""[^\p{L}\d]+""")).filter { it.isNotEmpty() }
+    private fun said(m: MatchResult?) = m?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }?.trim()
+
+    private val NO_ITEM = setOf("list", "please", "pls", "it", "this", "that")
+
+    /** What to put on the list, as typed; null when the sentence does not ask for that, or names nothing to add. */
+    fun todoAdd(q: String): String? =
+        said(TODO_ADD.find(q))?.takeUnless { what -> words(what).let { w -> w.isNotEmpty() && w.all { it in NO_ITEM } } }
+
+    fun todoList(q: String): Boolean = TODO_LIST.containsMatchIn(plain(q))
+
+    /** The words naming what was finished; null when the sentence does not say something is done. */
+    fun todoDone(q0: String): String? {
+        val q = plain(q0.trim())
+        return said(TODO_MARK.find(q)) ?: if (q.endsWith("?")) null else said(TODO_FINISHED.find(q))
+    }
+
+    /** Is every word of [what] (little words aside) in [task]? A longer word may be its start ("calc" → calculator). */
+    fun namesTask(what: String, task: String): Boolean {
+        val wanted = words(what).filter { it !in TODO_FILLER }
+        val have = words(task)
+        return wanted.isNotEmpty() && wanted.all { w -> have.any { it == w || (w.length >= 4 && it.startsWith(w)) } }
+    }
 }

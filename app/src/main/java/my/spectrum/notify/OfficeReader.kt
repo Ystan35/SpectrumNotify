@@ -44,18 +44,23 @@ object OfficeReader {
 
     // ------------------------------------------------------------ XML helpers
 
-    private fun ZipFile.text(path: String): String? = getEntry(path)?.let { e -> getInputStream(e).use { it.readBytes().toString(Charsets.UTF_8) } }
     private fun ZipFile.bytes(path: String): ByteArray? = getEntry(path)?.let { e -> getInputStream(e).use { it.readBytes() } }
 
-    private fun parser(xml: String): XmlPullParser = android.util.Xml.newPullParser().apply {
-        setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        setInput(java.io.StringReader(xml))
-    }
+    /** [read] over a parser on the part's own stream; null when the file has no such part. */
+    private inline fun <T> ZipFile.part(path: String, read: (XmlPullParser) -> T): T? =
+        getEntry(path)?.let { e -> getInputStream(e).use { read(X.parser(it)) } }
 
     /** "w:p" → "p": prefixes are conventional, not fixed. */
     private val XmlPullParser.local: String get() = name.substringAfter(':')
-    private fun XmlPullParser.attr(local: String): String? =
-        (0 until attributeCount).firstOrNull { getAttributeName(it).substringAfter(':') == local }?.let { getAttributeValue(it) }
+    internal fun XmlPullParser.attr(local: String): String? {
+        // compared in place: no new string for every attribute of every element
+        for (i in 0 until attributeCount) {
+            val n = getAttributeName(i)
+            val at = n.length - local.length
+            if (at >= 0 && n.endsWith(local) && (at == 0 || n[at - 1] == ':')) return getAttributeValue(i)
+        }
+        return null
+    }
 
     /** The relationship id ("r:id") of an element; plain "id" is something else (a slide's number). */
     private fun XmlPullParser.relId(): String? =
@@ -63,15 +68,15 @@ object OfficeReader {
 
     /** Relationship id → part path, from a .rels file, resolved against [base] (the folder of the part). */
     private fun rels(z: ZipFile, relsPath: String, base: String): Map<String, String> {
-        val xml = z.text(relsPath) ?: return emptyMap()
         val out = HashMap<String, String>()
-        val p = parser(xml)
-        while (p.next() != XmlPullParser.END_DOCUMENT) {
-            if (p.eventType == XmlPullParser.START_TAG && p.local == "Relationship") {
-                val id = p.attr("Id") ?: continue
-                val target = p.attr("Target") ?: continue
-                if (p.attr("TargetMode") == "External") continue
-                out[id] = resolve(base, target)
+        z.part(relsPath) { p ->
+            while (p.next() != XmlPullParser.END_DOCUMENT) {
+                if (p.eventType == XmlPullParser.START_TAG && p.local == "Relationship") {
+                    val id = p.attr("Id") ?: continue
+                    val target = p.attr("Target") ?: continue
+                    if (p.attr("TargetMode") == "External") continue
+                    out[id] = resolve(base, target)
+                }
             }
         }
         return out
@@ -88,10 +93,12 @@ object OfficeReader {
     // ------------------------------------------------------------ Word
 
     private fun docx(z: ZipFile): Doc {
-        val xml = z.text("word/document.xml") ?: return Doc(note = "This file has no text to show.")
+        val entry = z.getEntry("word/document.xml") ?: return Doc(note = "This file has no text to show.")
         val media = rels(z, "word/_rels/document.xml.rels", "word")
         val out = ArrayList<Block>()
-        val p = parser(xml)
+        val pictures = HashMap<String, ByteArray?>()   // one copy of a picture used again and again
+        z.getInputStream(entry).use { input ->
+        val p = X.parser(input)
         var tableDepth = 0
         val rows = ArrayList<List<String>>()
         var row = ArrayList<String>()
@@ -118,7 +125,7 @@ object OfficeReader {
                     "t" -> text.append(p.nextText())
                     "tab" -> text.append('\t')
                     "br", "cr" -> text.append('\n')
-                    "blip" -> p.attr("embed")?.let { media[it] }?.let { z.bytes(it) }?.let { pics.add(it) }
+                    "blip" -> p.attr("embed")?.let { media[it] }?.let { m -> pictures.getOrPut(m) { z.bytes(m) } }?.let { pics.add(it) }
                 }
                 XmlPullParser.END_TAG -> when (p.local) {
                     "r" -> {
@@ -145,6 +152,7 @@ object OfficeReader {
                 }
             }
         }
+        }
         return Doc(out)
     }
 
@@ -163,8 +171,7 @@ object OfficeReader {
 
     private fun xlsx(z: ZipFile): Doc {
         val shared = ArrayList<String>()
-        z.text("xl/sharedStrings.xml")?.let { xml ->
-            val p = parser(xml)
+        z.part("xl/sharedStrings.xml") { p ->
             val si = StringBuilder()
             while (p.next() != XmlPullParser.END_DOCUMENT) when (p.eventType) {
                 XmlPullParser.START_TAG -> when (p.local) { "si" -> si.setLength(0); "t" -> si.append(p.nextText()); "rPh" -> skip(p) }
@@ -173,30 +180,28 @@ object OfficeReader {
         }
         val sheetRels = rels(z, "xl/_rels/workbook.xml.rels", "xl")
         val sheets = ArrayList<Pair<String, String>>()
-        z.text("xl/workbook.xml")?.let { xml ->
-            val p = parser(xml)
+        z.part("xl/workbook.xml") { p ->
             while (p.next() != XmlPullParser.END_DOCUMENT) if (p.eventType == XmlPullParser.START_TAG && p.local == "sheet") {
                 val path = p.relId()?.let { sheetRels[it] } ?: continue
                 if (p.attr("state") == "hidden" || p.attr("state") == "veryHidden") continue
                 sheets.add((p.attr("name") ?: "Sheet") to path)
             }
         }
-        return Doc(sheets = sheets.mapNotNull { (name, path) -> z.text(path)?.let { Sheet(name, sheetRows(it, shared)) } })
+        return Doc(sheets = sheets.mapNotNull { (name, path) -> z.part(path) { Sheet(name, sheetRows(it, shared)) } })
     }
 
-    private fun skip(p: XmlPullParser) { var d = 1; while (d > 0) when (p.next()) { XmlPullParser.START_TAG -> d++; XmlPullParser.END_TAG -> d-- } }
+    internal fun skip(p: XmlPullParser) { var d = 1; while (d > 0) when (p.next()) { XmlPullParser.START_TAG -> d++; XmlPullParser.END_TAG -> d-- } }
 
     /** "B12" → column 1 (A = 0). */
     internal fun column(ref: String): Int = ref.takeWhile { it.isLetter() }.uppercase().fold(0) { acc, ch -> acc * 26 + (ch - 'A' + 1) } - 1
 
-    private fun sheetRows(xml: String, shared: List<String>): List<List<String>> {
+    private fun sheetRows(p: XmlPullParser, shared: List<String>): List<List<String>> {
         val rows = java.util.TreeMap<Int, MutableMap<Int, String>>()
-        val p = parser(xml)
         var r = 0; var c = 0; var type = ""; var value = ""
         while (p.next() != XmlPullParser.END_DOCUMENT) {
             when (p.eventType) {
                 XmlPullParser.START_TAG -> when (p.local) {
-                    "row" -> r = (p.attr("r")?.toIntOrNull() ?: (r + 1))
+                    "row" -> { r = (p.attr("r")?.toIntOrNull() ?: (r + 1)); if (r > MAX_ROWS) skip(p) }
                     "c" -> { c = p.attr("r")?.let { column(it) } ?: (c + 1); type = p.attr("t").orEmpty(); value = "" }
                     "v" -> value = p.nextText()
                     "t" -> value += p.nextText()   // inline strings
@@ -229,21 +234,22 @@ object OfficeReader {
     private fun pptx(z: ZipFile): Doc {
         val presRels = rels(z, "ppt/_rels/presentation.xml.rels", "ppt")
         val order = ArrayList<String>()
-        z.text("ppt/presentation.xml")?.let { xml ->
-            val p = parser(xml)
+        z.part("ppt/presentation.xml") { p ->
             while (p.next() != XmlPullParser.END_DOCUMENT) if (p.eventType == XmlPullParser.START_TAG && p.local == "sldId")
                 p.relId()?.let { presRels[it] }?.let { order.add(it) }
         }
         val out = ArrayList<Block>()
+        val pictures = HashMap<String, ByteArray?>()
         order.forEachIndexed { i, path ->
-            val xml = z.text(path) ?: return@forEachIndexed
+            val entry = z.getEntry(path) ?: return@forEachIndexed
             val dir = path.substringBeforeLast('/')
             val media = rels(z, "$dir/_rels/${path.substringAfterLast('/')}.rels", dir)
-            val p = parser(xml)
             var title = ""; var isTitle = false
             val body = ArrayList<Block>()
             val para = StringBuilder()
             var level = 0
+            z.getInputStream(entry).use { input ->
+            val p = X.parser(input)
             while (p.next() != XmlPullParser.END_DOCUMENT) {
                 when (p.eventType) {
                     XmlPullParser.START_TAG -> when (p.local) {
@@ -253,7 +259,7 @@ object OfficeReader {
                         "pPr" -> level = p.attr("lvl")?.toIntOrNull() ?: 0
                         "t" -> para.append(p.nextText())
                         "br" -> para.append('\n')
-                        "blip" -> p.attr("embed")?.let { media[it] }?.let { z.bytes(it) }?.let { body.add(Block.Picture(it)) }
+                        "blip" -> p.attr("embed")?.let { media[it] }?.let { m -> pictures.getOrPut(m) { z.bytes(m) } }?.let { body.add(Block.Picture(it)) }
                     }
                     XmlPullParser.END_TAG -> if (p.local == "p") {
                         val t = para.toString().trim()
@@ -263,6 +269,7 @@ object OfficeReader {
                         }
                     }
                 }
+            }
             }
             out.add(Block.Slide(i + 1, title))
             out.addAll(body)

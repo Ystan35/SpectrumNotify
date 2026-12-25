@@ -2,7 +2,7 @@ package my.spectrum.notify
 
 import android.content.Context
 
-/** Settings → AI assistant → Floating Oli and Speak button (O7, S7). Kept in "oli" preferences. */
+/** Settings → AI assistant → Oli and Speak button (O7, S7). Kept in "oli" preferences. */
 class OliSettings(ctx: Context) {
     private val sp = ctx.applicationContext.getSharedPreferences("oli", Context.MODE_PRIVATE)
 
@@ -14,18 +14,10 @@ class OliSettings(ctx: Context) {
     var movement: Int
         get() = sp.getInt("movement", 0)
         set(v) { sp.edit().putInt("movement", v).apply() }
-    var hideInClass: Boolean
-        get() = sp.getBoolean("hideInClass", true)
-        set(v) { sp.edit().putBoolean("hideInClass", v).apply() }
-    /** Which side the owlet sits on: true = right (default). */
-    var right: Boolean
-        get() = sp.getBoolean("right", true)
-        set(v) { sp.edit().putBoolean("right", v).apply() }
-    /** How far above its usual place the owlet was dragged, in dp. */
-    var liftDp: Int
-        get() = sp.getInt("liftDp", 0)
-        set(v) { sp.edit().putInt("liftDp", v).apply() }
-    fun resetPosition() = sp.edit().remove("right").remove("liftDp").apply()
+    /** No offers while a class is on. Its own key: the old "Hide during class" meant something else and is not read. */
+    var quietInClass: Boolean
+        get() = sp.getBoolean("quietInClass", true)
+        set(v) { sp.edit().putBoolean("quietInClass", v).apply() }
 
     var speakButton: Boolean
         get() = sp.getBoolean("speak", true)
@@ -40,15 +32,23 @@ class OliSettings(ctx: Context) {
         set(v) { sp.edit().putInt("speed", v).apply() }
     val speed: Float get() = OliSpeech.SPEEDS.getOrElse(speedIdx) { 1f }
 
-    /** The one-time "Oli floats now" note for people updating from a version with Oli in the header. */
-    var floatsNoted: Boolean
-        get() = sp.getBoolean("floatsNoted", false)
-        set(v) { sp.edit().putBoolean("floatsNoted", v).apply() }
 
     companion object {
         const val VOICE_PHONE = 0
         const val VOICE_AI = 1
     }
+}
+
+/**
+ * How Oli sounds, for Read aloud and Walk me there alike: bright and youthful, like a cheerful friend (the owner's pick).
+ * The phone voice gets a slightly higher pitch; an AI voice is the provider's brightest (Gemini Leda, OpenAI nova) and,
+ * for Gemini, a few words on how to say it.
+ */
+object OliVoiceStyle {
+    const val PITCH = 1.18f
+    const val GEMINI = "Leda"
+    const val OPENAI = "nova"
+    const val STYLE = "Say this in a bright, youthful, friendly voice, warm and smiling, like a cheerful friend"
 }
 
 /** Oli's six states (O4) and speaking (S5), shared by the floating owlet, its sheet and the chat. */

@@ -44,6 +44,10 @@ object Feedback {
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("feedback", Context.MODE_PRIVATE)
 
+    /** The message being typed, kept until it is sent. */
+    fun draft(ctx: Context): String = sp(ctx).getString("draft", "").orEmpty()
+    fun keepDraft(ctx: Context, text: String) = sp(ctx).edit().putString("draft", text).apply()
+
     fun tickets(ctx: Context): List<Ticket> {
         val a = try { JSONArray(sp(ctx).getString("tickets", "[]")) } catch (_: Exception) { JSONArray() }
         return (0 until a.length()).map { Ticket(a.getJSONObject(it)) }.sortedByDescending { it.created }
@@ -195,8 +199,12 @@ object Feedback {
         }
     } catch (_: Exception) { null }
 
+    /** Tests must never reach the real inbox: AppFixture sets this, for good, before every test. */
+    @androidx.annotation.VisibleForTesting @Volatile internal var postForTest: ((String) -> String)? = null
+
     // Google answers a POST with a redirect to the result; it must be fetched with GET (as curl -L does)
     private fun post(json: String): String {
+        postForTest?.let { return it(json) }
         val c = URL(URL_EXEC).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 15000; c.readTimeout = 30000
@@ -249,8 +257,8 @@ class FeedbackActivity : BaseActivity() {
         col.chips(Feedback.KINDS.map { it.second }, setOf(Feedback.KINDS.indexOfFirst { it.first == kind }.coerceAtLeast(0)), false) {
             kind = Feedback.KINDS[it.firstOrNull() ?: 0].first
         }
-        col.label("Message", Type.LABEL, Ui.TEXT, 16).setTypeface(null, android.graphics.Typeface.BOLD)
-        val msg = col.field(intent.getStringExtra("message") ?: "", "What happened, or what would help?").apply {
+        col.label("Message", Type.LABEL, Ui.TEXT, 16).bold()
+        val msg = col.field(intent.getStringExtra("message") ?: Feedback.draft(this), "What happened, or what would help?").apply {
             setSingleLine(false)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             minLines = 4
@@ -261,13 +269,13 @@ class FeedbackActivity : BaseActivity() {
         val warn = col.label("", Type.CAPTION, Ui.RED, 6)
         // from "How is Oli doing? Bad": the question and Oli's answer go with it unless switched off (Q5)
         val attached = intent.getStringExtra("attach").orEmpty()
-        val attach = if (attached.isEmpty()) null else android.widget.Switch(this).apply {
+        val attach = if (attached.isEmpty()) null else this.appSwitch().apply {
             text = "Attach my last question and Oli's answer"
             setTextColor(Ui.TEXT); textSize = Type.BODY * Ui.fontScale
             minHeight = dp(Ui.touch(48)); isChecked = true
         }.also { col.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }) }
         if (attach != null) col.label(attached, Type.CAPTION, Ui.DIM, 2).maxLines = 6
-        col.label("What will be sent", Type.LABEL, Ui.TEXT, 16).setTypeface(null, android.graphics.Typeface.BOLD)
+        col.label("What will be sent", Type.LABEL, Ui.TEXT, 16).bold()
         col.label("Your message, any screenshots, ${Feedback.appLine(this)} and ${Feedback.deviceLine()}. For a bug, also the names of the " +
             "app's last errors (where in the app, not your data). Never your login or password. " +
             "It goes to the app's developer as a private ticket. Check a screenshot shows nothing private (names, matric number, messages).",
@@ -276,10 +284,14 @@ class FeedbackActivity : BaseActivity() {
         col.addView(thumbs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         addPic = button("Add screenshot", Emphasis.SECONDARY) { pickImage() }
         col.addView(addPic, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        var keep = true   // off while Send empties the box: an unsent draft behind a prefilled message stays
         msg.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) { warn.text = Feedback.secretProblem(this@FeedbackActivity, s.toString()) ?: "" }
+            override fun afterTextChanged(s: Editable?) {
+                warn.text = Feedback.secretProblem(this@FeedbackActivity, s.toString()) ?: ""
+                if (keep) Feedback.keepDraft(this@FeedbackActivity, if (warn.text.isEmpty()) s.toString() else "")   // never a password
+            }
         })
         col.addView(button("Send", Emphasis.PRIMARY, Ui.SIGNAL) {
             val typed = msg.text.toString().trim()
@@ -287,13 +299,14 @@ class FeedbackActivity : BaseActivity() {
             val problem = if (typed.isEmpty()) "Write a message first." else Feedback.secretProblem(this, text)
             if (problem != null) { warn.text = problem; return@button }
             val t = Feedback.create(this, kind, text, picked.toList())
-            msg.setText("")
+            if (Feedback.draft(this).trim() == typed) Feedback.keepDraft(this, "")
+            keep = false; msg.setText(""); keep = true
             picked.clear(); showThumbs()
             Toast.makeText(this, "Ticket ${t.id} created. You will be told when it is fixed.", Toast.LENGTH_LONG).show()
             showList()
             Thread { Feedback.sync(this); runOnUiThread { if (!isFinishing) showList() } }.start()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
-        col.label("My feedback", Type.TITLE, Ui.TEXT, 24).setTypeface(null, android.graphics.Typeface.BOLD)
+        col.label("My feedback", Type.TITLE, Ui.TEXT, 24).bold()
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(list)
         showList()

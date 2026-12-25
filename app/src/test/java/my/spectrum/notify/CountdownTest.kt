@@ -9,8 +9,8 @@ class CountdownTest {
     private val end = start + 2 * 3600
 
     // B3: 41 minutes into a 2-hour class it said "in under a minute"
-    @Test fun runningClassSaysNowAndWhenItEnds() = assertEquals("Now · ends in 1h 19m", nextClassCountdown(start, end, start + 41 * 60))
-    @Test fun upcomingClassCountsDown() = assertEquals("Starts in 2h 15m", nextClassCountdown(start, end, start - (2 * 3600 + 15 * 60)))
-    @Test fun soonClassInMinutes() = assertEquals("Starts in 12 min", nextClassCountdown(start, end, start - 12 * 60))
+    @Test fun runningClassSaysNowAndWhenItEnds() = assertEquals("Now · ends in 1h\u00a019m", nextClassCountdown(start, end, start + 41 * 60))
+    @Test fun upcomingClassCountsDown() = assertEquals("Starts in 2h\u00a015m", nextClassCountdown(start, end, start - (2 * 3600 + 15 * 60)))
+    @Test fun soonClassInMinutes() = assertEquals("Starts in 12\u00a0min", nextClassCountdown(start, end, start - 12 * 60))
     @Test fun atTheStartItIsNow() = assertEquals("Now · ends in 2h", nextClassCountdown(start, end, start))
 }

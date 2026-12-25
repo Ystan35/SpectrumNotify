@@ -27,12 +27,18 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         /** Rapid KL green and the stations' violet, as on the tags in lists (R6). */
         const val RAPID = 0xFF0F6E2C.toInt()
         const val RAIL = 0xFF6A3FB0.toInt()
+        /** Two road paths this far apart where they meet are still one line. */
+        const val JOIN_M = 40.0
+        private val PAREN = Regex("""\s*\(([^)]*)\)\s*$""")
+        private val KK = Regex("""KK\d+""")
+        private val STOP_CODE = Regex("""[A-Z]{2}\d+""")
     }
 
     val view: MapView
 
     /** What is drawn now, so a redraw with the same content keeps where you panned and zoomed. */
     private var shownKey = ""
+    private var drawn: List<Any?>? = null
 
     init {
         // osmdroid keeps its settings and tile cache in the app's own folders; the user agent is required by OSM
@@ -83,7 +89,10 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
 
     private fun pt(p: ShuttleModel.Place): GeoPoint? = if (p.lat != null && p.lng != null) GeoPoint(p.lat, p.lng) else null
 
-    private fun dotIcon(fill: Int, ring: Int, sizeDp: Int): BitmapDrawable {
+    /** Each kind of mark is drawn once and shared by its markers (colours are part of the key). */
+    private val icons = HashMap<String, BitmapDrawable>()
+
+    private fun dotIcon(fill: Int, ring: Int, sizeDp: Int): BitmapDrawable = icons.getOrPut("d$fill,$ring,$sizeDp") {
         val px = ctx.dp(sizeDp)
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -92,11 +101,11 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         c.drawCircle(px / 2f, px / 2f, px / 2f, paint)
         paint.color = fill
         c.drawCircle(px / 2f, px / 2f, px / 2f - ctx.dp(2), paint)
-        return BitmapDrawable(ctx.resources, bmp)
+        BitmapDrawable(ctx.resources, bmp)
     }
 
     /** A Rapid KL stop: a small rounded square (R6), [fill] inside a white edge. */
-    private fun squareIcon(fill: Int, sizeDp: Int): BitmapDrawable {
+    private fun squareIcon(fill: Int, sizeDp: Int): BitmapDrawable = icons.getOrPut("s$fill,$sizeDp") {
         val px = ctx.dp(sizeDp)
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -107,11 +116,11 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         paint.color = fill
         val e = ctx.dp(2).toFloat()
         c.drawRoundRect(e, e, px - e, px - e, r * 0.7f, r * 0.7f, paint)
-        return BitmapDrawable(ctx.resources, bmp)
+        BitmapDrawable(ctx.resources, bmp)
     }
 
     /** An LRT / MRT station: the train sign on a violet badge (R6). */
-    private fun railIcon(sizeDp: Int): BitmapDrawable {
+    private fun railIcon(sizeDp: Int): BitmapDrawable = icons.getOrPut("r$sizeDp") {
         val px = ctx.dp(sizeDp)
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -124,7 +133,7 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         ctx.getDrawable(R.drawable.ic_train)?.mutate()?.let { t ->
             val m = (px * 0.2f).toInt(); t.setBounds(m, m, px - m, px - m); t.setTint(0xFFFFFFFF.toInt()); t.draw(c)
         }
-        return BitmapDrawable(ctx.resources, bmp)
+        BitmapDrawable(ctx.resources, bmp)
     }
 
     private fun line(points: List<GeoPoint>, color: Int, widthDp: Int, dashed: Boolean): Polyline = Polyline(view).apply {
@@ -148,13 +157,20 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         return if (r.toIdx > r.fromIdx) (r.fromIdx until r.toIdx).toList() else (r.fromIdx until n - 1).toList() + (0 until r.toIdx).toList()
     }
 
-    /** The line along the road for [segs] of [route]; a segment without a road path is a straight line. */
-    private fun roadPoints(d: ShuttleModel.Data, route: ShuttleModel.Route, segs: List<Int>): List<GeoPoint> {
-        val out = ArrayList<GeoPoint>()
+    /**
+     * The lines along the road (or track) for [segs] of [route]. A segment with no path is left out and breaks the line,
+     * as does a path that starts more than [JOIN_M] from where the last one ended: nothing is ever drawn straight across.
+     */
+    private fun roadLines(route: ShuttleModel.Route, segs: List<Int>): List<List<GeoPoint>> {
+        val out = ArrayList<ArrayList<GeoPoint>>()
+        var joined = false
         for (i in segs) {
             val road = route.shape.getOrNull(i).orEmpty()
-            if (road.size >= 2) road.forEach { out.add(GeoPoint(it.first, it.second)) }
-            else listOf(route.stops[i], route.stops[i + 1]).mapNotNull { d.places[it]?.let(::pt) }.forEach { out.add(it) }
+            if (road.size >= 2) {
+                if (!joined || out.last().last().distanceToAsDouble(GeoPoint(road[0].first, road[0].second)) > JOIN_M) out.add(ArrayList())
+                road.forEach { out.last().add(GeoPoint(it.first, it.second)) }
+            }
+            joined = road.size >= 2
         }
         return out
     }
@@ -169,15 +185,29 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         val moved = key != shownKey
         shownKey = key
         last = { show(d, route, journey, from, to) }
+        // everything the drawing is made from: the same again leaves the map as it is
+        val content = listOf(
+            d, route, WalkRouter.loaded() != null,
+            journey?.legs?.map { leg -> when (leg) {
+                is ShuttleModel.Leg.Bus -> listOf(leg.ride.route, leg.ride.fromIdx, leg.ride.toIdx)
+                is ShuttleModel.Leg.Walk -> listOf(leg.from.id, pt(leg.from), leg.to.id, pt(leg.to))
+            } },
+            from?.id, from?.name, from?.let(::pt), to?.id, to?.name, to?.let(::pt),
+        )
+        if (content == drawn) return
+        drawn = content
         view.overlays.clear()
         val fit = ArrayList<GeoPoint>()
 
         if (journey != null) {
             for (leg in journey.legs) when (leg) {
                 is ShuttleModel.Leg.Bus -> {
-                    val pts = roadPoints(d, leg.ride.route, rideSegments(leg.ride))
-                    if (pts.size >= 2) view.overlays.add(line(pts, leg.ride.route.color, 5, false))
-                    fit.addAll(pts)
+                    for (pts in roadLines(leg.ride.route, rideSegments(leg.ride))) {
+                        view.overlays.add(line(pts, leg.ride.route.color, 5, false))
+                        fit.addAll(pts)
+                    }
+                    // the stops too, so a ride with a stretch left out is still all in view
+                    rideStops(leg.ride).forEach { id -> d.places[id]?.let(::pt)?.let(fit::add) }
                 }
                 is ShuttleModel.Leg.Walk -> {
                     val a = pt(leg.from); val b = pt(leg.to)
@@ -189,9 +219,11 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
                 }
             }
         } else if (route != null) {
-            val pts = roadPoints(d, route, (0 until route.stops.size - 1).toList())
-            if (pts.size >= 2) view.overlays.add(line(pts, route.color, 4, false))
-            fit.addAll(pts)
+            for (pts in roadLines(route, (0 until route.stops.size - 1).toList())) {
+                view.overlays.add(line(pts, route.color, 4, false))
+                fit.addAll(pts)
+            }
+            route.stops.forEach { id -> d.places[id]?.let(::pt)?.let(fit::add) }
         }
 
         // every place with coordinates: stops as dots, buildings as squares-ish (smaller, outlined)
@@ -329,7 +361,7 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
 
     /** A bus: a rounded badge with its route number. */
     private fun busIcon(label: String, color: Int): BitmapDrawable {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = ctx.dp(11).toFloat(); typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = ctx.dp(12).toFloat(); typeface = android.graphics.Typeface.DEFAULT_BOLD }
         val w = (paint.measureText(label) + ctx.dp(22)).toInt(); val h = ctx.dp(22)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -346,13 +378,13 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
      * "Za'ba (KK7)" for a college, Rapid KL stops without their KL code.
      */
     private fun label(p: ShuttleModel.Place): String {
-        val paren = Regex("""\s*\(([^)]*)\)\s*$""").find(p.name)
+        val paren = PAREN.find(p.name)
         val base = paren?.let { p.name.substring(0, it.range.first) } ?: p.name
         val inner = paren?.groupValues?.get(1).orEmpty()
-        val kk = p.aka.filter { Regex("""KK\d+""").matches(it) }
+        val kk = p.aka.filter { KK.matches(it) }
         val s = when {
             // a Rapid KL stop's code (KL1109, PJ251, SA14) is dropped: its name is what people know
-            inner.matches(Regex("""[A-Z]{2}\d+""")) -> base
+            inner.matches(STOP_CODE) -> base
             inner.isNotEmpty() && inner == inner.uppercase() -> inner
             base.startsWith("Faculty of ") -> base.removePrefix("Faculty of ") + if (inner.isNotEmpty()) " ($inner)" else ""
             base.endsWith(" RC") && kk.isNotEmpty() -> base.removeSuffix(" RC") + " (" + kk.joinToString("/") + ")"
@@ -364,7 +396,7 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
     /** Draws the names; a name that would cover a dot or an earlier name is skipped, so zooming in shows more. */
     private inner class LabelOverlay(private val items: List<Triple<GeoPoint, String, Boolean>>) : org.osmdroid.views.overlay.Overlay() {
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = ctx.dp(11).toFloat() * Ui.fontScale
+            textSize = ctx.dp(12).toFloat() * Ui.fontScale
             color = if (Ui.dark) 0xFFE8EAED.toInt() else 0xFF202124.toInt()
         }
         private val halo = Paint(text).apply {
@@ -375,31 +407,58 @@ class ShuttleMap(private val ctx: Context, private val onPlace: (ShuttleModel.Pl
         }
         private val bold = android.graphics.Typeface.DEFAULT_BOLD
 
+        // kept from frame to frame: each name is measured once, and panning makes next to no objects
+        private val widths = FloatArray(items.size) { -1f }
+        private val xs = IntArray(items.size)
+        private val ys = IntArray(items.size)
+        private val point = android.graphics.Point()
+        private val right = android.graphics.RectF()
+        private val left = android.graphics.RectF()
+        /** Boxes a name must not cover: the dots near the screen ([owner] = the item), then the names drawn (-1). */
+        private val taken = ArrayList<android.graphics.RectF>()
+        private val owner = IntArray(items.size * 2)
+
+        private fun free(b: android.graphics.RectF, i: Int, width: Int): Boolean {
+            if (b.left < 0 || b.right > width) return false
+            for (k in 0 until taken.size) if (owner[k] != i && android.graphics.RectF.intersects(taken[k], b)) return false
+            return true
+        }
+
         override fun draw(c: Canvas, mv: MapView, shadow: Boolean) {
             if (shadow) return
             val proj = mv.projection
-            val pts = items.map { proj.toPixels(it.first, null) }
-            val taken = ArrayList<android.graphics.RectF>()
             val r = ctx.dp(6).toFloat()
-            pts.forEach { taken.add(android.graphics.RectF(it.x - r, it.y - r, it.x + r, it.y + r)) }
             val gap = ctx.dp(9).toFloat()
-            items.forEachIndexed { i, (_, name, main) ->
-                val p = pts[i]
-                if (p.x < -200 || p.y < -50 || p.x > mv.width + 50 || p.y > mv.height + 50) return@forEachIndexed
+            val h = text.textSize
+            taken.clear()
+            for (i in items.indices) {
+                proj.toPixels(items[i].first, point)
+                val x = point.x; val y = point.y
+                xs[i] = x; ys[i] = y
+                // only these dots can be under a name: a name lies across the screen, beside a dot at most 50 px above or below it
+                if (x + r >= 0 && x - r <= mv.width && y + r >= -50 - h / 2 && y - r <= mv.height + 50 + h / 2) {
+                    owner[taken.size] = i
+                    taken.add(android.graphics.RectF(x - r, y - r, x + r, y + r))
+                }
+            }
+            for (i in items.indices) {
+                val x = xs[i]; val y = ys[i]
+                if (x < -200 || y < -50 || x > mv.width + 50 || y > mv.height + 50) continue
+                val name = items[i].second
+                val main = items[i].third
                 text.typeface = if (main) bold else android.graphics.Typeface.DEFAULT
                 halo.typeface = text.typeface
-                val w = text.measureText(name)
-                val h = text.textSize
+                if (widths[i] < 0) widths[i] = text.measureText(name)
+                val w = widths[i]
                 // right of the dot, else left of it
-                val right = android.graphics.RectF(p.x + gap, p.y - h / 2, p.x + gap + w, p.y + h / 2)
-                val left = android.graphics.RectF(p.x - gap - w, p.y - h / 2, p.x - gap, p.y + h / 2)
-                val box = listOf(right, left).firstOrNull { b ->
-                    b.left >= 0 && b.right <= mv.width && taken.withIndex().none { (k, t) -> k != i && android.graphics.RectF.intersects(t, b) }
-                } ?: if (main) right else return@forEachIndexed
-                taken.add(box)
-                val y = box.centerY() - (text.descent() + text.ascent()) / 2
-                c.drawText(name, box.left, y, halo)
-                c.drawText(name, box.left, y, text)
+                right.set(x + gap, y - h / 2, x + gap + w, y + h / 2)
+                left.set(x - gap - w, y - h / 2, x - gap, y + h / 2)
+                val box = if (free(right, i, mv.width)) right else if (free(left, i, mv.width)) left else if (main) right else continue
+                owner[taken.size] = -1
+                taken.add(android.graphics.RectF(box))
+                val base = box.centerY() - (text.descent() + text.ascent()) / 2
+                c.drawText(name, box.left, base, halo)
+                c.drawText(name, box.left, base, text)
             }
         }
     }

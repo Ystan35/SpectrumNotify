@@ -271,7 +271,8 @@ object ShuttleModel {
      */
     fun departures(d: Data, stopId: String, date: LocalDate, afterMin: Int = 0): List<Departure> {
         val out = ArrayList<Departure>()
-        for (r in d.routes) for (run in runs(r, date)) {
+        // only routes that pass the stop have their trips worked out (rail lines run hundreds a day)
+        for (r in d.routes) if (stopId in r.stops) for (run in runs(r, date)) {
             for (i in run.first until r.stops.size - 1) {
                 if (r.stops[i] == stopId && run.at(i) >= afterMin) out.add(Departure(run, i, run.at(i)))
             }
@@ -294,6 +295,7 @@ object ShuttleModel {
             if (b == null || c.depart > b.depart || (c.depart == b.depart && c.arrive < b.arrive)) best = c
         }
         for (r in d.routes) {
+            if (from !in r.stops || to !in r.stops) continue
             val rs = runs(r, date)
             for ((k, run) in rs.withIndex()) {
                 for (i in run.first until r.stops.size - 1) {
@@ -507,8 +509,7 @@ object ShuttleModel {
                 val r = d.routes[ri]
                 val rs = runs(ri)
                 if (r.loop) {
-                    // loops: the general rule (staying on into the next trip), kept to this stop
-                    for (k in rs.indices) for (i in 0 until r.stops.size - 1) ridesAt(ri, k, i).filterTo(out) { r.stops[it.toIdx] == stop }
+                    loopRidesTo(r, rs, stop, out)
                     continue
                 }
                 for (j in r.stops.indices) {
@@ -526,6 +527,39 @@ object ShuttleModel {
             }
             out
         }
+
+        /**
+         * The rides of loop [r] ending at [stop]: what [ridesAt] would give there for every run and stop, in the same
+         * order, without building all the others (tens of thousands on a long loop).
+         */
+        private fun loopRidesTo(r: Route, rs: List<Run>, stop: String, out: MutableList<Ride>) {
+            val n = r.stops.size
+            // the first time the stop comes after i, and the first time it comes at all after the start (the next lap)
+            val ahead = IntArray(n - 1)
+            var next = -1
+            for (i in n - 1 downTo 1) {
+                if (r.stops[i] == stop) next = i
+                ahead[i - 1] = next
+            }
+            val again = ahead[0]
+            for ((k, run) in rs.withIndex()) for (i in run.first until n - 1) {
+                if (r.stops[i] == stop) continue
+                val j = ahead[i]
+                val ride = if (j >= 0) {
+                    if (!r.isRail && isFar(r.stops[i]) && isFar(stop)) continue
+                    Ride(r, i, j, run.at(i), run.at(j) + run.wait, run.wait)
+                } else if (again < 0) {
+                    continue
+                } else if (r.frequent) {
+                    Ride(r, i, again, run.at(i), run.end + r.offsets[again] - r.offsets[0] + run.wait, run.wait)
+                } else {
+                    val on = rs.getOrNull(k + 1)
+                    if (on == null || on.first != 0 || on.start - run.end !in 0..STAY_ON_MAX_WAIT) continue
+                    Ride(r, i, again, run.at(i), on.at(again))
+                }
+                if (ride.arrive >= ride.depart) out.add(ride)
+            }
+        }
     }
     @Volatile private var ridesCache: DayRides? = null
 
@@ -536,6 +570,43 @@ object ShuttleModel {
 
     /** Every ride from [stop] on [date], soonest first (kept for the day, like the rest of the planner's rides). */
     fun ridesFrom(d: Data, date: LocalDate, stop: String): List<Ride> = day(d, date).from(stop)
+
+    /** Every ride ending at [stop] on [date]. */
+    internal fun ridesTo(d: Data, date: LocalDate, stop: String): List<Ride> = day(d, date).to(stop)
+
+    /**
+     * A stop's rides ready to be asked for the soonest one there that leaves late enough: by departure, and from each
+     * point on the soonest to arrive and the soonest on any other route (equal arrivals: the earlier in the list).
+     */
+    internal class Soonest(rides: List<Ride>) {
+        private val order = rides.indices.sortedBy { rides[it].depart }
+        private val departs = IntArray(rides.size) { rides[order[it]].depart }
+        private val best = arrayOfNulls<Ride>(rides.size)
+        private val other = arrayOfNulls<Ride>(rides.size)
+
+        init {
+            var a = -1
+            var b = -1
+            fun beats(i: Int, j: Int) = j < 0 || rides[i].arrive < rides[j].arrive || (rides[i].arrive == rides[j].arrive && i < j)
+            for (at in order.indices.reversed()) {
+                val c = order[at]
+                if (beats(c, a)) {
+                    if (a >= 0 && rides[a].route.id != rides[c].route.id) b = a
+                    a = c
+                } else if (rides[c].route.id != rides[a].route.id && beats(c, b)) b = c
+                best[at] = rides[a]
+                if (b >= 0) other[at] = rides[b]
+            }
+        }
+
+        /** The soonest to arrive of those leaving at [ready] or later, not on route [notRoute]. */
+        fun after(ready: Int, notRoute: String): Ride? {
+            var lo = 0; var hi = departs.size
+            while (lo < hi) { val m = (lo + hi) / 2; if (departs[m] < ready) lo = m + 1 else hi = m }
+            if (lo == departs.size) return null
+            return best[lo]?.takeIf { it.route.id != notRoute } ?: other[lo]
+        }
+    }
 
     /** A bus ride between two stops both this far from UM is left out: no trip from or to UM needs it (and it keeps
      *  the day's rides few enough for a phone now that long Rapid KL routes keep all their stops). Trains keep them. */
@@ -633,14 +704,14 @@ object ShuttleModel {
             .groupBy { Triple(it.route.stops[it.fromIdx], it.route.stops[it.toIdx], Math.floorDiv(it.depart, 10)) }
             .values.map { g -> g.minByOrNull { it.arrive }!! }
         // one change: first bus to x, walk to x' (or stay at x), second bus on to the destination
+        val soonest = HashMap<String, Soonest>()
         for (r1 in firsts) {
             val x = r1.route.stops[r1.toIdx]
             for ((x2, w) in changeMemo.getOrPut(x) { changes(d, x) }) {
                 val ready = r1.arrive + w + CHANGE_MIN
                 // the first second bus you can make (any route but the same one, which would just be staying on)
-                val r2 = byBoard[x2].orEmpty()
-                    .filter { it.depart >= ready && it.route.id != r1.route.id }
-                    .minByOrNull { it.arrive } ?: continue
+                val there = byBoard[x2] ?: continue
+                val r2 = soonest.getOrPut(x2) { Soonest(there) }.after(ready, r1.route.id) ?: continue
                 cand.add(build(r1, Pair(x2, w), r2))
             }
         }

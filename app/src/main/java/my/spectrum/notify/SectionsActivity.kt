@@ -26,7 +26,7 @@ class SectionsActivity : BaseActivity() {
             finish()
             return
         }
-        col.label(name, Type.HEADLINE, Ui.TEXT, 8).setTypeface(null, android.graphics.Typeface.BOLD)
+        col.addView(sectionLabel(name).apply { textSize = Type.TITLE * Ui.fontScale; setTextColor(Ui.CYAN); setPadding(0, dp(8), 0, 0) })
         col.label(
             "Which pages of this course notify you about new files and links. Sections inside a page are listed under it.",
             Type.CAPTION, Ui.DIM, 4,
@@ -38,17 +38,27 @@ class SectionsActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         recreateIfLookChanged()
-        if (cid > 0L) render()
+        if (cid <= 0L) return
+        render()
+        redrawWhenChanged(::pagesSig) { render() }
     }
 
+    /** The pages and your Occ: what this screen is drawn from. */
+    private fun pagesSig(): String = "${DataStamp.settingsVersion(this)}:${Sections.known(this, cid, State.readOnly(this))}"
+
     private fun render() {
+        draw()
+        markDrawn()
+    }
+
+    private fun draw() {
         box.removeAllViews()
         // the course announcements first, then the main pages in page order, each with its sub-sections under it
         val pages = Sections.known(this, cid)
         if (pages.isEmpty()) {
             box.label("The pages of this course are not known yet. Run a check first.", Type.LABEL, Ui.TEXT, 16)
             box.btn("Check Spectrum now") {
-                Scheduler.pollNow(this)
+                Scheduler.checkByHand(this)
                 Toast.makeText(this, "Checking Spectrum... come back in a minute", Toast.LENGTH_SHORT).show()
             }
             return
@@ -65,7 +75,7 @@ class SectionsActivity : BaseActivity() {
         val code = Courses.all(this).firstOrNull { it.id == cid }?.code ?: ""
         val p = Prefs(this)
         val sure = Groups.mineSure(p, code)
-        val mine = Groups.mine(State(this), p, code)
+        val mine = Groups.mine(State.readOnly(this), p, code)
         val myOcc = (sure.ifEmpty { mine }).mapNotNull { Regex("^occ(.+)").find(it)?.groupValues?.get(1) }
         box.label(when {
             sure.isNotEmpty() && myOcc.isNotEmpty() -> "Your Occ: ${myOcc.joinToString(", ")}. Other Occs' pages are muted, and you can switch any back on; announcements and forums always notify."
@@ -84,7 +94,7 @@ class SectionsActivity : BaseActivity() {
                 // sub-sections sit indented under their main page
                 setPadding(if (sub) dp(20) else 0, 0, 0, 0)
             }
-            val sw = Switch(this)
+            val sw = this.appSwitch()
             sw.text = pg.name.ifEmpty { "(unnamed page)" }
             sw.setTextColor(Ui.TEXT)
             sw.textSize = (if (sub) Type.BODY else Type.BODY_L) * Ui.fontScale
@@ -109,6 +119,7 @@ class SectionsActivity : BaseActivity() {
             }
             if (note != null) wrap.addView(tv(note.first, Type.CAPTION, note.second, true).apply { setPadding(dp(4), 0, 0, dp(8)) })
             box.addView(wrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            box.addView(android.view.View(this).apply { setBackgroundColor(Ui.BORDER) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
         }
         for (top in tops) {
             row(top, sub = false, parentOff = false)

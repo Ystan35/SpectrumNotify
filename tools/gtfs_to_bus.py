@@ -43,6 +43,8 @@ BUS_JSON = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "
 # GTFS stop_id -> existing bus.json place id, where a Rapid stop is the same place as a UM shuttle stop
 SAME_PLACE = {
     "1006747": "CFS",  # KL1108 PUSAT ASASI SAINS UM = Centre for Foundation in Science (PASUM)
+    "12000801": "TAZ",  # KOLEJ KEDIAMAN KESEPULUH = Tun Ahmad Zaidi RC (KK8, KK10), 51 m away
+    "12000804": "KBZ",  # KOLEJ KEDIAMAN KEEMPAT = Kurshiah / Bestari / Za'ba RC (KK3, KK4, KK7), 53 m away
 }
 
 UM_CENTRAL = (3.121085, 101.653628)

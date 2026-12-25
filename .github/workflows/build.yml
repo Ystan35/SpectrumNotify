@@ -35,15 +35,6 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
           restore-keys: robolectric-
-      - name: Write Firebase config
-        env:
-          FIREBASE_CONFIG: ${{ secrets.FIREBASE_CONFIG }}
-        run: |
-          if [ -z "$FIREBASE_CONFIG" ]; then
-            echo "FIREBASE_CONFIG secret is not set — add the contents of app/google-services.json as a repo secret"
-            exit 1
-          fi
-          echo "$FIREBASE_CONFIG" > app/google-services.json
       - name: Unit tests + build debug and release APKs
         run: |
           chmod +x gradlew

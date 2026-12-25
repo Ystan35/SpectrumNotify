@@ -4,8 +4,8 @@ import android.content.Context
 import org.json.JSONObject
 
 /**
- * When the floating owlet may offer help (O5). Offers come from data on the phone only; nothing is sent to the AI.
- * Limits: at most 1 per screen and 3 per day; none during a class, from 11 pm to 8 am, or in the first 30 s after the
+ * When Oli may offer help (O5). Offers come from data on the phone only; nothing is sent to the AI.
+ * Limits: at most 1 per screen and 3 per day; none during a class (a setting), from 11 pm to 8 am, or in the first 30 s after the
  * app opens; a kind dismissed twice pauses for 7 days; three ignored in a row drop to a wave only for the rest of the day.
  * [decide] is pure (tests); [OliOffers.load] / [save] keep the counters in "oli" preferences.
  */
@@ -15,7 +15,7 @@ object OliOffers {
     /** One offer: [key] stops the same thing (this class, this task) being offered twice. */
     class Offer(val kind: Kind, val key: String, val text: String)
 
-    /** Offers setting (Settings → AI assistant → Floating Oli). */
+    /** Offers setting (Settings → AI assistant → Oli). */
     const val MODE_OFF = 0
     const val MODE_WAVE = 1
     const val MODE_GENTLE = 2
@@ -107,14 +107,14 @@ object OliOffers {
         if (!sp(ctx).getBoolean("firstOfferDone", false)) out.add(Offer(Kind.FIRST, "first",
             "Hi, I'm Oli. Tap me to ask about your classes, deadlines or the bus."))
         val ov = try { Checker.overview(ctx) } catch (_: Exception) { null }
-        ov?.classes?.firstOrNull { it.start - nowS in 60..15 * 60 }?.let { c ->
+        ov?.classes?.firstOrNull { it.start - nowS in 60..15 * 60 && !Timetable.awayAt(ctx, it.code.ifEmpty { it.course }, it.start) }?.let { c ->
             val code = c.code.ifEmpty { c.course }
             val mins = ((c.start - nowS + 59) / 60).toInt()
             val room = Timetable.roomAt(ctx, code, c.start)
             out.add(Offer(Kind.CLASS_SOON, "class:$code:${c.start}",
                 "$code starts in $mins min" + (if (room.isNotEmpty()) " in $room" else "") + ". Want the way there?"))
         }
-        ov?.due?.firstOrNull { it.ts - nowS in 0..24 * 3600 }?.let { d ->
+        ov?.due?.firstOrNull { it.ts - nowS in 0..24 * 3600 && !Checker.isTaskDone(ctx, it.name, it.eventId, it.ts) }?.let { d ->
             val h = ((d.ts - nowS) / 3600).toInt()
             out.add(Offer(Kind.DUE_SOON, "due:${d.eventId}:${d.ts}",
                 "${d.name.take(40)} is due " + (if (h < 1) "within the hour" else "in $h h") + ". Want a reminder?"))

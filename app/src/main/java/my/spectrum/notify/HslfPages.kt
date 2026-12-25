@@ -30,12 +30,14 @@ object HslfPages {
         HSLFSlideShow(s).use { show ->
             val atom = show.documentRecord.documentAtom
             val w = atom.slideSizeX / MASTER; val h = atom.slideSizeY / MASTER
+            // POI copies a picture's bytes each time it is asked: one copy for a logo on every slide
+            val pictures = java.util.IdentityHashMap<org.apache.poi.hslf.usermodel.HSLFPictureData, ByteArray>()
             show.slides.map { slide ->
                 val items = ArrayList<Draw.Item>()
                 try {
-                    if (slide.followMasterObjects) slide.masterSheet?.let { m -> for (sh in m.shapes) shape(sh, m, items, template = true, map = null) }
+                    if (slide.followMasterObjects) slide.masterSheet?.let { m -> for (sh in m.shapes) shape(sh, m, items, template = true, map = null, pictures = pictures) }
                 } catch (_: Throwable) { }
-                for (sh in slide.shapes) shape(sh, slide, items, template = false, map = null)
+                for (sh in slide.shapes) shape(sh, slide, items, template = false, map = null, pictures = pictures)
                 Draw.Page(w, h, items, background(slide) ?: Color.WHITE)
             }
         }
@@ -71,7 +73,8 @@ object HslfPages {
         return null
     }
 
-    private fun shape(sh: HSLFShape, sheet: HSLFSheet, out: MutableList<Draw.Item>, template: Boolean, map: ((RectF) -> RectF)?) {
+    private fun shape(sh: HSLFShape, sheet: HSLFSheet, out: MutableList<Draw.Item>, template: Boolean, map: ((RectF) -> RectF)?,
+                      pictures: MutableMap<org.apache.poi.hslf.usermodel.HSLFPictureData, ByteArray>) {
         try {
             if (sh is HSLFGroupShape) {
                 val outer = anchor(sh, map) ?: return
@@ -81,7 +84,7 @@ object HslfPages {
                     val sx = outer.width() / (spgr.rectX2 - spgr.rectX1); val sy = outer.height() / (spgr.rectY2 - spgr.rectY1)
                     RectF(outer.left + (r.left - spgr.rectX1) * sx, outer.top + (r.top - spgr.rectY1) * sy, outer.left + (r.right - spgr.rectX1) * sx, outer.top + (r.bottom - spgr.rectY1) * sy)
                 } else { r -> RectF(r.left / MASTER, r.top / MASTER, r.right / MASTER, r.bottom / MASTER) }
-                for (k in sh.shapes) shape(k, sheet, out, template, inner)
+                for (k in sh.shapes) shape(k, sheet, out, template, inner, pictures)
                 return
             }
             // a master's placeholders are prompts, not content
@@ -89,7 +92,7 @@ object HslfPages {
             val r = anchor(sh, map) ?: return
             val rot = try { (sh as? org.apache.poi.hslf.usermodel.HSLFSimpleShape)?.rotation?.toFloat() ?: 0f } catch (_: Throwable) { 0f }
             if (sh is HSLFPictureShape) {
-                sh.pictureData?.data?.let { out.add(Draw.Picture(r, it, rot)) }
+                sh.pictureData?.let { d -> out.add(Draw.Picture(r, pictures.getOrPut(d) { d.data }, rot)) }
                 return
             }
             // fill and line from the shape's properties (a text box has none unless set)

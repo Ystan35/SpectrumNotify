@@ -154,7 +154,7 @@ object Shortcuts {
         }
         sp(ctx).edit().putString("list", arr.toString()).commit()
         // committed first: the widget reads the list back straight away
-        try { UmLinksWidget.updateAll(ctx) } catch (_: Exception) { }
+        try { AppWidgets.updateAll(ctx) } catch (_: Exception) { }
     }
 
     /**
